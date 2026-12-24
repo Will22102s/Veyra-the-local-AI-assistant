@@ -6,23 +6,31 @@
 
 ## 0. Resume snapshot (2026-12-24)
 
-- **Phase 0 finalized (2026-12-24); Phase 1 not started — PARTIALLY AUTHORIZED.** No Cargo
-  workspace, crate, binary, test or UI exists. The repository contains research,
-  specifications, architecture, governance, review and finalization docs.
-- **Owner approvals recorded 2026-12-24:** D-01 Apache-2.0 core license (ADR-0013);
-  D-02 platform priorities — Windows 11 x64, Linux x64 Ubuntu 24.04 primary/22.04 where
-  practical, macOS 14+ Apple Silicon primary/Intel best-effort; future clients Android then
-  iOS/iPadOS (ADR-0014); D-03 Phase 1 scope with conditions (ADR-0019); D-23 execution waves
-  1A/1B (ADR-0019). See [reviews/PHASE_0_FINALIZATION_REPORT.md](reviews/PHASE_0_FINALIZATION_REPORT.md).
-- **Authorization now:** **M0 and Wave 1A start are AUTHORIZED** (M0, M1 core, M2 runtime
-  abstraction + spikes S-1/S-2/S-3 may begin). **Wave 1B (M3) is NOT YET authorized** — starts
-  after M2 and M1 schema freeze (S-3 + D-07), with D-18 provisional constants before M3-08.
-  **Phase 1 completion is NOT YET authorized.** See [PHASE_0_READINESS.md](PHASE_0_READINESS.md) §5
-  for the milestone matrix. Verdict: **PHASE 0 FINALIZED — PHASE 1 PARTIALLY AUTHORIZED**.
+- **Phase 1 in progress — M0 COMPLETE WITH CONDITIONS (2026-12-24).** A Cargo workspace now
+  exists: ten skeleton library crates + two skeleton binaries (ADR-0001), `Cargo.lock`,
+  `rust-toolchain.toml` (MSRV 1.95.0), `deny.toml`, `clippy.toml`, `LICENSE`, `NOTICE`,
+  architecture guard tests, CI/release workflows and the M0 report
+  [reviews/PHASE_1_M0_COMPLETION_REPORT.md](reviews/PHASE_1_M0_COMPLETION_REPORT.md). Only M0
+  scaffolding exists: no domain/ports, protocol DTOs, storage schema, hardware probes,
+  inference adapters, engine, host service, CLI commands or UI. M0 condition: remote
+  three-OS CI has not run (GitHub credentials unavailable); Windows/macOS evidence pending.
+- **Phase 0 finalized; owner approvals recorded 2026-12-24:** D-01 Apache-2.0 core license
+  (ADR-0013); D-02 platform priorities — Windows 11 x64, Linux x64 Ubuntu 24.04
+  primary/22.04 where practical, macOS 14+ Apple Silicon primary/Intel best-effort; future
+  clients Android then iOS/iPadOS (ADR-0014); D-03 Phase 1 scope with conditions (ADR-0019);
+  D-23 execution waves 1A/1B (ADR-0019). See
+  [reviews/PHASE_0_FINALIZATION_REPORT.md](reviews/PHASE_0_FINALIZATION_REPORT.md).
+- **Authorization now:** **M1 core, M2 runtime abstraction + spikes S-1/S-2/S-3 are
+  AUTHORIZED to begin** (not started). **Wave 1B (M3) is NOT YET authorized** — starts after
+  M2 and M1 schema freeze (S-3 + D-07), with D-18 provisional constants before M3-08.
+  **Phase 1 completion is NOT YET authorized.** See
+  [PHASE_0_READINESS.md](PHASE_0_READINESS.md) §5 and
+  [PHASE_1_BACKLOG.md](PHASE_1_BACKLOG.md) for gates.
 - **Remaining gates:** S-3 + D-07 before M1-04 schema v1 freeze / M7; S-1 + D-05 before M4
   (+ D-04 packaging); S-2 + D-06 + D-21 before M6; D-15 before M1-06/M6-02; D-09 before
   M5-07; D-18 before M3-08; D-22 at S-2/M6/M7. Phase 2 decisions D-08, D-10, D-12,
   D-16…D-20, D-24 remain open. See [OPEN_DECISIONS.md](OPEN_DECISIONS.md) (D-01…D-24).
+  P1-DEC-04 resolved in M0 (edition 2024, MSRV 1.95, toolchain 1.95.0, stable 1.100.1 CI).
 - **Addendum + closure review + owner approvals complete (2026-12-24):** [MODEL_SELECTION_AND_ONBOARDING.md](MODEL_SELECTION_AND_ONBOARDING.md)
   specifies General/Coding Assistant profiles, independent optional voice input (STT) and
   voice output (TTS) as separate components, hardware-based and manual HF selection modes,
@@ -34,10 +42,12 @@
   pairing/TLS crypto + local-admin auth prototype (before M6), S-3 SQLCipher vs AEAD
   (**before M1-04 schema v1 freeze** / M7 / real user data).
 - **Phase 1 task list:** [PHASE_1_BACKLOG.md](PHASE_1_BACKLOG.md) (M0–M7).
-- **Environment observed:** Linux x86_64, 8 logical CPUs, 18 GiB RAM, NVIDIA GeForce MX250
-  (2 GiB VRAM), Rust 1.100.1 at `~/.cargo/bin` (not on non-interactive `PATH`), `graphify`
-  0.9.115, Obsidian vault config present. Global OpenCode config and the Python Desktop
-  Release Auditor project were not modified.
+- **Environment observed at M0:** Linux x86_64 (Ubuntu 26.04.1 local; CI baseline Ubuntu
+  24.04), 8 logical CPUs, 18 GiB RAM, NVIDIA GeForce MX250 (2 GiB VRAM), Rust 1.95.0 pinned
+  + stable 1.100.1 at `~/.cargo/bin` (not on non-interactive `PATH`), `cargo-deny` 0.22.3
+  and `cargo-cyclonedx` 0.5.10 used from `/tmp/opencode`, `graphify` 0.9.115, Obsidian vault
+  config present. Global OpenCode config and the Python Desktop Release Auditor project were
+  not modified.
 
 ## 1. What Veyra is
 
@@ -53,10 +63,13 @@ Quick Invoke and Companions are not Phase 1 targets.
 
 ## 2. Architecture at a glance
 
-- **Workspace:** modular monolith in one Cargo workspace. Crates: `veyra-core`,
-  `veyra-protocol`, `veyra-engine`, `veyra-inference`, `veyra-hardware`, `veyra-models`,
-  `veyra-storage`, `veyra-platform`, `veyra-host`, `veyra-client`; binaries
+- **Workspace:** modular monolith in one Cargo workspace (M0 skeleton created). Crates:
+  `veyra-core`, `veyra-protocol`, `veyra-engine`, `veyra-inference`, `veyra-hardware`,
+  `veyra-models`, `veyra-storage`, `veyra-platform`, `veyra-host`, `veyra-client`; binaries
   `apps/veyra-hostd`, `apps/veyra-cli`; Phase 2 `apps/veyra-desktop` (Tauri v2 proposed).
+  M0 scaffolding: `VeyraError` skeleton + `FakeClock`/`FakeIdGenerator` in `veyra-core`;
+  `logging::init_logging` in `veyra-platform`; other crates/binaries are documented
+  skeletons. Architecture guard tests live in `crates/veyra-core/tests/architecture.rs`.
 - **Engine depends only on `veyra-core` ports.** Runtime adapters live in `veyra-inference`.
 - **Initial inference (proposed, ADR-0009):** managed `llama-server` (llama.cpp) sidecar over
   loopback HTTP with per-launch token and built-in tools/UI/MCP disabled; generic
@@ -108,13 +121,15 @@ Quick Invoke and Companions are not Phase 1 targets.
 - Planning/review: [PHASE_1_BACKLOG.md](PHASE_1_BACKLOG.md), [PHASE_0_READINESS.md](PHASE_0_READINESS.md),
   [reviews/PHASE_0_CLOSURE_REVIEW.md](reviews/PHASE_0_CLOSURE_REVIEW.md),
   [reviews/PHASE_0_OWNER_DECISION_BRIEF.md](reviews/PHASE_0_OWNER_DECISION_BRIEF.md),
+  [reviews/PHASE_1_M0_COMPLETION_REPORT.md](reviews/PHASE_1_M0_COMPLETION_REPORT.md),
   [status/CURRENT_STATUS.md](status/CURRENT_STATUS.md), [phases/PHASE_0_FOUNDATION.md](phases/PHASE_0_FOUNDATION.md)
 - Process: [ENGINEERING_CONVENTIONS.md](ENGINEERING_CONVENTIONS.md), [Home.md](Home.md)
 
 ## 4. Non-negotiables for any agent session
 
-1. Do not implement beyond the authorized phase. Phase 1 requires owner approval of D-01,
-   D-02, D-03 first.
+1. Do not implement beyond the authorized phase. Phase 1 owner approvals D-01, D-02, D-03,
+   D-23 are recorded; M0 is complete with conditions; M1 core/M2/spikes are authorized;
+   Wave 1B/M3 and gated milestones M4–M7 require their gates.
 2. Do not claim privacy/security guarantees the architecture cannot enforce; follow
    SECURITY_RESEARCH §7.1 wording guidance.
 3. Never silently turn an assumption or open decision into a decision. Use ADRs and the
@@ -131,12 +146,17 @@ Quick Invoke and Companions are not Phase 1 targets.
 
 ## 5. Next action
 
-Owner approvals are recorded; **start Phase 1 at M0** and the authorized Wave 1A start
-(M1 core, M2 runtime abstraction/mock/contract suite; schedule S-3 first before M1-04 schema
-v1 freeze, plus S-1 and S-2). Wave 1B/M3 waits for M2 + M1 schema freeze (S-3/D-07) and
-D-18 provisional constants; M4 waits for S-1/D-05; M6 waits for S-2/D-06/D-21 and D-15;
-M5-07 waits for D-09; M7 waits for S-3/D-07, security review and real Windows 11/macOS 14+
-Apple Silicon evidence. Read [PHASE_1_BACKLOG.md](PHASE_1_BACKLOG.md),
+M0 is complete with conditions. First, if GitHub credentials become available, push the M0
+commit and run `.github/workflows/ci.yml` on `ubuntu-24.04`, `windows-2025` and `macos-15`
+(plus the 1.95.0 MSRV and best-effort Ubuntu 22.04 jobs), and record the results. Then begin
+the authorized Wave 1A work: **M1 core** (domain/protocol/storage skeleton; schema v1 must
+not be frozen before S-3 + D-07), **M2** runtime abstraction/mock/contract suite, and schedule
+**S-3 first** (critical path for M1-04 schema freeze), plus S-1 and S-2. Wave 1B/M3 waits for
+M2 + M1 schema freeze (S-3/D-07) and D-18 provisional constants; M4 waits for S-1/D-05; M6
+waits for S-2/D-06/D-21 and D-15; M5-07 waits for D-09; M7 waits for S-3/D-07, security
+review and real Windows 11/macOS 14+ Apple Silicon evidence. Read
+[PHASE_1_BACKLOG.md](PHASE_1_BACKLOG.md),
+[reviews/PHASE_1_M0_COMPLETION_REPORT.md](reviews/PHASE_1_M0_COMPLETION_REPORT.md),
 [reviews/PHASE_0_FINALIZATION_REPORT.md](reviews/PHASE_0_FINALIZATION_REPORT.md),
 [PHASE_0_READINESS.md](PHASE_0_READINESS.md) §5,
 [MODEL_SELECTION_AND_ONBOARDING.md](MODEL_SELECTION_AND_ONBOARDING.md) and

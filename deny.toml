@@ -1,0 +1,57 @@
+# cargo-deny configuration (verified with cargo-deny 0.22.3).
+# Policy: docs/RUST_WORKSPACE_DESIGN.md §10; license research: docs/LICENSING_RESEARCH.md §4.
+# Default checks never enable --all-features; SQLCipher/OpenSSL stays opt-in after D-07.
+
+[graph]
+# Check the full graph by default; target-specific dependencies are still evaluated.
+all-features = false
+no-default-features = false
+
+[advisories]
+ignore = []
+
+[licenses]
+# Policy allowlist: permissive licenses and Unicode-3.0. MPL-2.0 requires an explicit
+# reviewed exception entry (not allowlisted globally). GPL/AGPL/LGPL and unknown licenses
+# are denied because they are absent from this allowlist.
+#
+# TLS provider allowlist verification (M0-06; crates.io API metadata queried 2026-12-24):
+# - rustls 0.23.49: Apache-2.0 OR ISC OR MIT
+# - ring 0.17.14: Apache-2.0 AND ISC
+# - aws-lc-rs 1.20.0: ISC AND (Apache-2.0 OR ISC)
+# All are satisfied by this allowlist, but no TLS crate is a dependency in M0. Re-run
+# `cargo deny check licenses` and add any needed exception/ban entries when a provider is
+# actually added (S-2 / M6); the declarations must be re-verified from the fetched crate.
+allow = [
+    "Apache-2.0",
+    "MIT",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "ISC",
+    "Zlib",
+    "Unicode-3.0",
+    "CC0-1.0",
+]
+confidence-threshold = 0.93
+exceptions = []
+
+[licenses.private]
+ignore = false
+registries = []
+
+[bans]
+multiple-versions = "warn"
+wildcards = "deny"
+highlight = "all"
+workspace-default-features = "allow"
+external-default-features = "allow"
+allow = []
+deny = []
+skip = []
+skip-tree = []
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]
+allow-git = []

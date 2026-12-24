@@ -1,0 +1,43 @@
+# Veyra workspace manifest.
+#
+# Authoritative layout and dependency rules: docs/RUST_WORKSPACE_DESIGN.md
+# Architecture decision: docs/adr/ADR-0001-modular-monolith-workspace.md
+
+[workspace]
+resolver = "3"
+members = ["crates/*", "apps/veyra-hostd", "apps/veyra-cli"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.95"
+license = "Apache-2.0"
+repository = "https://github.com/Will22102s/Veyra-the-local-AI-assistant"
+publish = false
+
+[workspace.dependencies]
+# External dependencies. Versions are verified against crates.io on 2026-12-24;
+# see docs/RUST_WORKSPACE_DESIGN.md §10 for the dependency shortlist and policy.
+# Workspace path dependencies are added here when a member first consumes them.
+veyra-platform = { version = "0.1.0", path = "crates/veyra-platform" }
+thiserror = "2.0.24"
+tracing = "0.1.45"
+tracing-subscriber = { version = "0.3.24", features = ["env-filter"] }
+
+[workspace.lints.rust]
+unsafe_code = "deny"
+missing_docs = "warn"
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }
+pedantic = { level = "warn", priority = -1 }
+unwrap_used = "warn"
+expect_used = "warn"
+panic = "warn"
+
+[profile.dev]
+debug = true
+
+[profile.release]
+lto = "thin"
+codegen-units = 1

@@ -1,0 +1,6 @@
+# Clippy configuration (workspace root).
+# Tests may use unwrap/expect/panic assertions per docs/RUST_WORKSPACE_DESIGN.md §4;
+# production code keeps unwrap_used/expect_used/panic warnings from the workspace lints.
+allow-unwrap-in-tests = true
+allow-expect-in-tests = true
+allow-panic-in-tests = true

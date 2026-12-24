@@ -86,24 +86,32 @@ non-negotiables and the phase completion checklist.
 - Cross-platform evidence: Linux is not Windows evidence and macOS is not either. A claim
   about a platform requires a run on that platform (CI or recorded manual evidence).
 
-### 2.3 Verification commands (to be established in Phase 1 M0)
+### 2.3 Verification commands (established in Phase 1 M0)
 
-Expected baseline once the workspace exists:
+Baseline commands (also in `AGENTS.md`; `cargo` lives at `~/.cargo/bin` and may not be on a
+non-interactive `PATH`):
 
 ```bash
+export PATH="$HOME/.cargo/bin:$PATH"
 cargo fmt --all -- --check
-cargo clippy --workspace --all-targets -- -D warnings   # no --all-features by default (SQLCipher/OpenSSL is a separate job)
-cargo test --workspace
-cargo test --workspace --no-default-features
-cargo deny check
-cargo doc --workspace --no-deps
-# optional dedicated job (after D-07): cargo clippy --workspace --all-targets --all-features -- -D warnings
+cargo clippy --workspace --all-targets --locked -- -D warnings   # no --all-features by default (SQLCipher/OpenSSL is a separate opt-in job)
+cargo test --workspace --locked
+cargo test --workspace --locked --no-default-features
+cargo deny check   # cargo-deny 0.22.x; install: cargo install cargo-deny --locked --version 0.22.3
+RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --locked
+# optional dedicated job (after D-07): cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
 ```
 
-- `cargo` lives at `~/.cargo/bin` in the Phase 0 environment and may not be on a
-  non-interactive `PATH`; CI installs the pinned toolchain normally.
+- `rust-toolchain.toml` pins MSRV `1.95.0`; `RUSTUP_TOOLCHAIN=stable cargo ...` (1.100.1 at
+  M0) runs the current stable toolchain.
+- CI runs these on Ubuntu 24.04, Windows Server 2025 (Windows 11-compatible proxy),
+  macOS 15 arm64, and the MSRV; `ubuntu-22.04` is best-effort. CI jobs are pinned by full
+  commit SHA and runners use explicit labels.
+- Release SBOMs use `cargo cyclonedx --format json` (`cargo-cyclonedx` 0.5.10) in
+  `.github/workflows/release.yml`.
+- Architecture guard tests live in `crates/veyra-core/tests/architecture.rs`.
 - Phase-specific commands (spikes, env-gated integration, mobile checks) are recorded in the
-  phase record and added to `AGENTS.md` when they become standard.
+  phase/milestone record and added to `AGENTS.md` when they become standard.
 - Never claim a check passed unless you ran it and saw the output. Record skipped tests and
   why. A skipped check is not a pass.
 
@@ -167,8 +175,10 @@ authoritative design doc.
 
 ### 3.5 Architecture enforcement
 
-- Dependency rules in `RUST_WORKSPACE_DESIGN.md` are enforced by tests/CI (M0).
-- `cargo deny` enforces license/advisory/source policy.
+- Dependency rules in `RUST_WORKSPACE_DESIGN.md` are enforced by
+  `crates/veyra-core/tests/architecture.rs` (implemented in M0; synthetic violation tests
+  prove failure behavior; includes the conditional Phase 3 `veyra-ffi` boundary).
+- `cargo deny` enforces license/advisory/source policy (`deny.toml`, implemented in M0).
 - New crates, dependencies or trust boundaries require explicit review against ADR-0001 and
   ADR-0007.
 - Security review is required at every phase that changes a trust boundary.

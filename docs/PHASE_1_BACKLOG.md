@@ -1,6 +1,6 @@
 # Veyra — Phase 1 Implementation Backlog
 
-- **Status:** **Owner-approved scope and waves 2026-12-24** (D-03 with conditions, D-23; ADR-0019); Phase 1 not started. Authorization: M0, M1 core and M2 + S-1/S-2/S-3 may begin; Wave 1B/M3 and gated milestones M4–M7 require their listed gates.
+- **Status:** **M0 COMPLETE WITH CONDITIONS (2026-12-24)**; owner-approved scope and waves 2026-12-24 (D-03 with conditions, D-23; ADR-0019). M1 core/M2 + S-1/S-2/S-3 are authorized to begin (not started); Wave 1B/M3 and gated milestones M4–M7 require their listed gates. See [reviews/PHASE_1_M0_COMPLETION_REPORT.md](reviews/PHASE_1_M0_COMPLETION_REPORT.md).
 - **Related:** [PHASE_0_READINESS.md](PHASE_0_READINESS.md), [PRODUCT_SCOPE.md](PRODUCT_SCOPE.md), [ARCHITECTURE.md](ARCHITECTURE.md), [RUST_WORKSPACE_DESIGN.md](RUST_WORKSPACE_DESIGN.md), [INTERFACE_CONTRACTS.md](INTERFACE_CONTRACTS.md), [OPEN_DECISIONS.md](OPEN_DECISIONS.md), [ADR-0018](adr/ADR-0018-phase1-model-selection-contract-subset.md), [ADR-0019](adr/ADR-0019-phase1-scope-and-execution-waves.md), [PHASE_0_FINALIZATION_REPORT.md](reviews/PHASE_0_FINALIZATION_REPORT.md)
 
 Tasks are ordered by dependency and priority. `P0` = blocks the phase; `P1` = required for
@@ -34,6 +34,10 @@ bypassed. See ADR-0019 and `PHASE_0_READINESS.md` §5 for the authorization matr
 | P1-DEC-10 | Decide Phase 1 execution split/waves (D-23) | Owner | Phase 1 start | **APPROVED 2026-12-24 — split 1A + 1B** |
 | P1-DEC-11 | Record D-18 provisional estimator constants (headroom, fit thresholds, unified working-set cap) | Architect + owner | M3-08 (Wave 1B) | P1 |
 
+**P1-DEC-04 resolved 2026-12-24 (M0-06):** edition 2024, MSRV 1.95 (`rust-version`),
+`rust-toolchain.toml` pinned to 1.95.0, current stable 1.100.1 tested in CI, PATH guidance
+(`export PATH="$HOME/.cargo/bin:$PATH"`) in `AGENTS.md` and `RUST_WORKSPACE_DESIGN.md` §4.
+
 ## 1. Milestones
 
 ```
@@ -43,6 +47,13 @@ M0 Workspace/CI ─┬─► M1 Domain/Protocol/Storage ─┬─► M2 Runtime 
 ```
 
 ### M0 — Workspace, toolchain and quality gates
+
+**Status: M0 COMPLETE WITH CONDITIONS (2026-12-24).** P1-M0-01..08 implemented (M0-05
+scaffolding only; full ports/domain deferred to M1 as planned). Local Linux verification
+passed on Rust 1.95.0 and 1.100.1; `cargo deny check` passed; architecture guard tests
+enforce the dependency rules. **Condition:** the CI workflow on Ubuntu/Windows/macOS has
+not run remotely because GitHub credentials are unavailable; Windows/macOS verification
+remains pending. See [reviews/PHASE_1_M0_COMPLETION_REPORT.md](reviews/PHASE_1_M0_COMPLETION_REPORT.md).
 
 | ID | Task | Deliverable / exit | Priority |
 |---|---|---|---|

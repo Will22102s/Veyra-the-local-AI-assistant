@@ -1,0 +1,16 @@
+Veyra
+Copyright 2026 The Veyra Project Contributors
+
+This product includes software developed by the Veyra project
+(https://github.com/Will22102s/Veyra-the-local-AI-assistant).
+
+Licensed under the Apache License, Version 2.0 (see LICENSE).
+
+Third-party notices
+-------------------
+The Veyra source tree at Phase 1 M0 contains no bundled third-party components.
+Third-party Rust dependencies are recorded in Cargo.lock, their licenses are checked
+with cargo-deny (deny.toml), and required attribution/NOTICE entries are added when
+dependencies or bundled components are introduced (for example llama.cpp, SQLCipher,
+or OpenSSL). Model weights are not distributed with Veyra and remain under their
+publishers' licenses.

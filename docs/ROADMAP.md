@@ -12,7 +12,7 @@ its entry conditions are met and ends only when its exit criteria are verified.
 | Phase | Name | Primary outcome | Status |
 |---|---|---|---|
 | 0 | Foundation, Research & Architectural Blueprint | Implementation-ready docs, research, ADRs, readiness gate | **Complete / finalized (2026-12-24)** |
-| 1 | Headless Assistant Core, Host & CLI | Workspace, domain, storage, hardware profile, inference adapters, engine, permissions, host service, pairing, CLI client | **Partially authorized** — M0/Wave 1A start authorized; gated milestones pending; not started |
+| 1 | Headless Assistant Core, Host & CLI | Workspace, domain, storage, hardware profile, inference adapters, engine, permissions, host service, pairing, CLI client | **In progress** — M0 complete with conditions (2026-12-24); M1 core/M2/spikes authorized; gated milestones/Wave 1B pending |
 | 2 | Desktop Client, Model Selection/Onboarding, Recommendation & Memory | Tauri desktop shell, HF model intelligence, explainable recommendations, benchmarks, memory v1, verified downloader | Not started |
 | 3 | Mobile Clients & Cross-Device Polish | Android + iOS/iPadOS clients, offline cache, packaging/signing, accessibility | Not started |
 | 4 | Quick Invoke | Shortcuts, platform assistant integrations, Quick Panel, optional wake word | Not started |
@@ -44,15 +44,22 @@ Delivered:
 
 ## Phase 1 — Headless Assistant Core, Host & CLI
 
+**Current status (2026-12-24):** **M0 COMPLETE WITH CONDITIONS** — workspace, skeleton
+crates/binaries, toolchain/lints, architecture guard tests, CI/release workflows and
+`LICENSE`/`NOTICE` exist; local Linux checks passed on Rust 1.95.0 and 1.100.1. Condition:
+remote three-OS CI has not run (no GitHub credentials); Windows/macOS evidence remains
+pending. See [reviews/PHASE_1_M0_COMPLETION_REPORT.md](reviews/PHASE_1_M0_COMPLETION_REPORT.md).
+M1 core/M2/spikes are authorized to begin but not started; Wave 1B/M3 and M4–M7 remain gated.
+
 **Entry conditions / authorization (as of 2026-12-24):**
 
 - **Owner approvals recorded 2026-12-24:** D-01 (Apache-2.0 core), D-02 (platform priorities),
   D-03 (Phase 1 scope with conditions), D-23 (execution waves 1A/1B).
-- **M0 and Wave 1A start are authorized.** Technical spikes S-1 (llama.cpp sidecar), S-2
-  (pairing + TLS + local-admin auth) and S-3 (encryption at rest) are scheduled/time-boxed
-  and must complete before their dependent milestones: **S-1 before M4; S-2 before M6;
-  S-3 before the M1-04 schema v1 freeze and M7**. S-1/S-2 may run alongside suitable M1/M2
-  work.
+- **M0 is complete with conditions; M1 core/M2 and spikes S-1/S-2/S-3 are authorized to
+  begin.** Technical spikes S-1 (llama.cpp sidecar), S-2 (pairing + TLS + local-admin auth)
+  and S-3 (encryption at rest) are scheduled/time-boxed and must complete before their
+  dependent milestones: **S-1 before M4; S-2 before M6; S-3 before the M1-04 schema v1
+  freeze and M7**. S-1/S-2 may run alongside suitable M1/M2 work.
 - **Wave 1B is not yet authorized to begin:** it starts after M2 mock/contract suite and the
   M1 schema freeze (requires S-3/D-07); M3-08 also requires D-18 provisional constants.
 - D-05/D-06/D-07 are accepted at their milestone gates (M4/M6/M7); D-08 (desktop UI stack)

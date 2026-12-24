@@ -24,14 +24,18 @@ operating systems. Provisional slogan: **"Private by design. Local by default."*
 - Essential privacy, security and core local inference capabilities must remain in the free
   core edition.
 
-**Current phase: Phase 0 finalized (2026-12-24); Phase 1 not started — partially authorized.**
-Owner approvals D-01 (Apache-2.0 core license), D-02 (platform priorities), D-03 (Phase 1
-scope with conditions) and D-23 (execution waves 1A/1B) are recorded. **M0 and the Wave 1A
-start are authorized; Wave 1B/M3 and gated milestones M4–M7 remain gated by spikes and
-decisions; Phase 1 completion is not yet authorized.** This repository contains research,
-specifications, architecture, governance, review and finalization docs only. There is no
-application code, no Cargo workspace and no UI. Do not describe planned behavior as
-implemented.
+**Current phase: Phase 1 in progress — M0 complete with conditions (2026-12-24); M1 core/M2
+and spikes S-1/S-2/S-3 authorized to begin; Wave 1B/M3 and gated milestones M4–M7 remain
+gated; Phase 1 completion is not yet authorized.**
+Phase 0 is finalized and owner approvals D-01 (Apache-2.0 core license), D-02 (platform
+priorities), D-03 (Phase 1 scope with conditions) and D-23 (execution waves 1A/1B) are
+recorded. The repository now contains a Cargo workspace with ten skeleton crates and two
+skeleton binaries, toolchain/lint configuration, architecture guard tests, CI/SBOM
+workflows, `LICENSE`/`NOTICE` and `docs/reviews/PHASE_1_M0_COMPLETION_REPORT.md`. **Only M0
+scaffolding exists:** no domain logic, ports, protocol DTOs, storage schema, inference
+adapters, engine, host service, CLI commands or UI are implemented yet. M0's condition is
+that remote three-OS CI has not run (GitHub credentials unavailable in the M0 environment).
+Do not describe planned behavior as implemented.
 
 ## Non-negotiables
 
@@ -100,6 +104,7 @@ implemented.
 | What is the Phase 1 task list? | `docs/PHASE_1_BACKLOG.md` |
 | Is Phase 1 ready / authorized? | `docs/PHASE_0_READINESS.md` + `docs/reviews/PHASE_0_FINALIZATION_REPORT.md` (+ `docs/reviews/PHASE_0_CLOSURE_REVIEW.md`) |
 | What exists right now? | `docs/status/CURRENT_STATUS.md` |
+| What did M0 deliver and how was it verified? | `docs/reviews/PHASE_1_M0_COMPLETION_REPORT.md` |
 | How do I write docs, test, and govern architecture? | `docs/ENGINEERING_CONVENTIONS.md` |
 | Where do I start in the vault? | `docs/Home.md` |
 
@@ -185,10 +190,36 @@ A phase is not complete until every item is true:
 
 ## Verification
 
-Phase 0 has no build or test suite. Verification is documentation consistency:
+### Phase 1 Rust verification (M0 baseline)
+
+Rust lives at `~/.cargo/bin` and may not be on a non-interactive `PATH`:
 
 ```bash
-# Every required document exists
+export PATH="$HOME/.cargo/bin:$PATH"
+cargo fmt --all -- --check
+cargo clippy --workspace --all-targets --locked -- -D warnings
+cargo test --workspace --locked
+cargo test --workspace --locked --no-default-features
+RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --locked
+cargo deny check   # cargo-deny 0.22.x; install: cargo install cargo-deny --locked --version 0.22.3
+```
+
+- `rust-toolchain.toml` pins MSRV `1.95.0`; `RUSTUP_TOOLCHAIN=stable cargo ...` (1.100.1 at
+  M0) runs the current stable toolchain.
+- CI (`.github/workflows/ci.yml`) runs these checks on `ubuntu-24.04`, `windows-2025`,
+  `macos-15`, the `1.95.0` MSRV job, and a best-effort `ubuntu-22.04` job. Never use
+  `--all-features` in the default matrix (`sqlcipher`/OpenSSL is opt-in after D-07).
+- Release SBOM (`.github/workflows/release.yml`): `cargo cyclonedx --format json` with
+  `cargo-cyclonedx` 0.5.10.
+- Architecture guard tests: `crates/veyra-core/tests/architecture.rs` (run by
+  `cargo test --workspace`).
+- Cross-platform evidence rule: Linux CI is not Windows or macOS evidence; real Windows 11
+  and macOS 14+ Apple Silicon evidence remains an M7 requirement.
+
+### Phase 0 documentation consistency checks
+
+```bash
+# Every required document exists (Phase 0 set 34 + M0 completion report = 35)
 ls docs/PROJECT_BRIEF.md docs/PRODUCT_REQUIREMENTS.md docs/PRODUCT_SCOPE.md \
    docs/NON_GOALS.md docs/ROADMAP.md docs/ARCHITECTURE.md docs/SYSTEM_COMPONENTS.md \
    docs/RUST_WORKSPACE_DESIGN.md docs/INTERFACE_CONTRACTS.md docs/DATA_FLOW.md \
@@ -200,6 +231,7 @@ ls docs/PROJECT_BRIEF.md docs/PRODUCT_REQUIREMENTS.md docs/PRODUCT_SCOPE.md \
    docs/ASSUMPTIONS.md docs/OPEN_DECISIONS.md docs/ADR_INDEX.md \
    docs/PHASE_0_READINESS.md docs/PHASE_1_BACKLOG.md docs/reviews/PHASE_0_CLOSURE_REVIEW.md \
    docs/reviews/PHASE_0_OWNER_DECISION_BRIEF.md docs/reviews/PHASE_0_FINALIZATION_REPORT.md \
+   docs/reviews/PHASE_1_M0_COMPLETION_REPORT.md \
    docs/ENGINEERING_CONVENTIONS.md docs/agent-context.md docs/Home.md \
    docs/status/CURRENT_STATUS.md docs/phases/PHASE_0_FOUNDATION.md AGENTS.md
 
@@ -209,9 +241,7 @@ grep -o 'ADR-[0-9]\{4\}[a-z0-9-]*\.md' docs/ADR_INDEX.md | sort -u | while read 
 done
 ```
 
-Phase 1+ verification commands (Rust toolchain at `~/.cargo/bin` is installed but may not be
-on a non-interactive `PATH`) will be defined in the Phase 1 workspace and added here before
-implementation begins. Never claim a check passed unless you ran it.
+Never claim a check passed unless you ran it and saw the output.
 
 ## Status
 
@@ -223,11 +253,20 @@ implementation begins. Never claim a check passed unless you ran it.
   (`docs/reviews/PHASE_0_FINALIZATION_REPORT.md`). Verdict:
   **PHASE 0 FINALIZED — PHASE 1 PARTIALLY AUTHORIZED** (M0 and Wave 1A start authorized;
   gated milestones, Wave 1B and Phase 1 completion pending). See `docs/PHASE_0_READINESS.md` §5.
-- **Phase 1 — not started.** No Cargo workspace, crate, binary or test exists yet. Only M0,
-  M1 core, M2 runtime abstraction and spikes S-1/S-2/S-3 are authorized to begin; never bypass
-  gates (S-3 + D-07 before M1-04 schema freeze; S-1 + D-05 before M4; S-2 + D-06 + D-21 before
-  M6; D-15 before M1-06/M6-02; D-09 before M5-07; D-18 before M3-08; D-07/S-3 before M7).
-- Environment observed in Phase 0: Linux x86_64, 8 logical CPUs, 18 GiB RAM, NVIDIA GeForce
-  MX250 (2 GiB VRAM), Rust 1.100.1 at `~/.cargo/bin`, `graphify` 0.9.115, Obsidian vault
-  configuration present. No application dependencies were installed and no global
-  configuration was modified.
+- **Phase 1 — M0 complete with conditions (2026-12-24).** The Cargo workspace, ten skeleton
+  crates, two skeleton binaries, core error/testing scaffolding, platform logging scaffold,
+  architecture guard tests, CI/release workflows, `LICENSE`/`NOTICE` and
+  `docs/reviews/PHASE_1_M0_COMPLETION_REPORT.md` exist. Local Linux verification passed on
+  Rust 1.95.0 (MSRV) and 1.100.1 (stable): fmt, clippy, 24 tests, 24 no-default-features
+  tests, docs, `cargo deny check` (0.22.3). **Condition:** remote CI on
+  Ubuntu/Windows/macOS has not run because GitHub credentials are unavailable; Windows/macOS
+  evidence remains pending. No M1/M2 implementation exists yet; M1 core, M2 runtime
+  abstraction and spikes S-1/S-2/S-3 are authorized to begin. Never bypass gates
+  (S-3 + D-07 before M1-04 schema freeze; S-1 + D-05 before M4; S-2 + D-06 + D-21 before M6;
+  D-15 before M1-06/M6-02; D-09 before M5-07; D-18 before M3-08; D-07/S-3 before M7).
+- Environment observed at M0: Linux x86_64 (Ubuntu 26.04.1 local; CI baseline Ubuntu 24.04),
+  8 logical CPUs, 18 GiB RAM, NVIDIA GeForce MX250 (2 GiB VRAM), Rust 1.95.0 pinned +
+  stable 1.100.1 at `~/.cargo/bin`, `cargo-deny` 0.22.3 used from `/tmp/opencode/bin`,
+  `cargo-cyclonedx` 0.5.10 tested from `/tmp/opencode/cargo-tools/bin`, `graphify` 0.9.115,
+  Obsidian vault configuration present. No global OpenCode configuration or Python Desktop
+  Release Auditor files were modified.

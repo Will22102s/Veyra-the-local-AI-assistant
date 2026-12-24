@@ -1,8 +1,8 @@
 # Veyra — Rust Workspace Design
 
-- **Status:** Phase 0 baseline; workspace layout **Accepted** (ADR-0001), crate contents **Proposed** until Phase 1 spike
-- **Date:** 2026-12-24
-- **Related:** [ARCHITECTURE.md](ARCHITECTURE.md), [SYSTEM_COMPONENTS.md](SYSTEM_COMPONENTS.md), [INTERFACE_CONTRACTS.md](INTERFACE_CONTRACTS.md), [ENGINEERING_CONVENTIONS.md](ENGINEERING_CONVENTIONS.md)
+- **Status:** Phase 1 M0 implemented (2026-12-24); workspace layout **Accepted** (ADR-0001); crate contents are being implemented milestone by milestone (M0 skeleton only)
+- **Date:** 2026-12-24 (M0 update)
+- **Related:** [ARCHITECTURE.md](ARCHITECTURE.md), [SYSTEM_COMPONENTS.md](SYSTEM_COMPONENTS.md), [INTERFACE_CONTRACTS.md](INTERFACE_CONTRACTS.md), [ENGINEERING_CONVENTIONS.md](ENGINEERING_CONVENTIONS.md), [reviews/PHASE_1_M0_COMPLETION_REPORT.md](reviews/PHASE_1_M0_COMPLETION_REPORT.md)
 
 ## 1. Goals
 
@@ -14,32 +14,43 @@
   dragging the core.
 - Dependency additions are deliberate and license-checked.
 
-## 2. Workspace layout (target for Phase 1)
+## 2. Workspace layout (Phase 1; M0 skeleton created)
 
 ```
 Project_Veyra/
-├── Cargo.toml                  # [workspace] + [workspace.dependencies] + shared lints
-├── Cargo.lock                  # committed for binaries/host; workspace has binaries
-├── rust-toolchain.toml         # pinned stable channel + components (rustfmt, clippy)
+├── Cargo.toml                  # [workspace] + [workspace.package] + [workspace.dependencies] + shared lints
+├── Cargo.lock                  # committed; CI uses --locked
+├── rust-toolchain.toml         # pinned MSRV toolchain 1.95.0 + rustfmt, clippy
 ├── deny.toml                   # cargo-deny: licenses, advisories, bans, sources
+├── clippy.toml                 # test-only unwrap/expect/panic allowances
+├── LICENSE                     # Apache-2.0 (ADR-0013)
+├── NOTICE                      # project notice + third-party notice policy
+├── .gitattributes              # stable LF line endings
+├── .github/workflows/
+│   ├── ci.yml                  # quality matrix, cargo-deny, dependency review, optional SQLCipher
+│   └── release.yml             # CycloneDX SBOM generation at release (tag v* / manual)
 ├── crates/
-│   ├── veyra-core/
-│   ├── veyra-protocol/
-│   ├── veyra-engine/
-│   ├── veyra-inference/
-│   ├── veyra-hardware/
-│   ├── veyra-models/
-│   ├── veyra-storage/
-│   ├── veyra-platform/
-│   ├── veyra-host/
-│   └── veyra-client/
+│   ├── veyra-core/             # error taxonomy skeleton + test fakes + architecture guard tests (M0)
+│   ├── veyra-protocol/         # skeleton (M1-03)
+│   ├── veyra-engine/           # skeleton (M5)
+│   ├── veyra-inference/        # skeleton (M2/M4)
+│   ├── veyra-hardware/         # skeleton (M3, Wave 1B)
+│   ├── veyra-models/           # skeleton (M1/M3, Wave 1B)
+│   ├── veyra-storage/          # skeleton (M1-04/M1-05; schema v1 not frozen before S-3/D-07)
+│   ├── veyra-platform/         # logging init scaffold (M0); OS services in M1-06/M3
+│   ├── veyra-host/             # skeleton (M6)
+│   └── veyra-client/           # skeleton (M6)
 ├── apps/
-│   ├── veyra-hostd/
-│   └── veyra-cli/
+│   ├── veyra-hostd/            # skeleton binary; exits with honest not-implemented message
+│   └── veyra-cli/              # skeleton binary (`veyra`); exits with honest not-implemented message
 ├── docs/                       # canonical documentation / Obsidian vault
 ├── AGENTS.md
 └── opencode.json
 ```
+
+M0 creates skeleton members only; domain types, ports, storage schema, protocol DTOs, runtime
+adapters, engine, host and CLI are implemented in their respective milestones (M1–M7) and
+must not be assumed to exist yet.
 
 Phase 2 adds `apps/veyra-desktop/` (Tauri v2). Phase 3 adds `apps/veyra-mobile/` shells and a
 `crates/veyra-ffi/` UniFFI binding crate when mobile work starts. Phase 4/5 add optional
@@ -123,7 +134,14 @@ Rules:
 - No cycles. CI runs `cargo tree`/`cargo deny` checks; an architecture test can assert the
   engine's dependency set.
 
-## 4. Workspace manifest sketch
+## 4. Workspace manifest and toolchain decisions (resolved in M0)
+
+**P1-DEC-04 resolved 2026-12-24 (M0-06):** edition **2024**, MSRV **1.95** (`rust-version`),
+`rust-toolchain.toml` pinned to **1.95.0** with `rustfmt` and `clippy`; CI tests both the MSRV
+`1.95.0` and the current stable toolchain `1.100.1`. The MSRV floor is driven by
+`sysinfo` 0.40.5 (MSRV 1.95) and all shortlisted crates verified on 2026-12-24 have MSRV
+≤ 1.95; re-validate when dependencies are introduced. Cargo is at `~/.cargo/bin`; local
+commands need `export PATH="$HOME/.cargo/bin:$PATH"` (documented in `AGENTS.md`).
 
 ```toml
 [workspace]
@@ -133,43 +151,53 @@ members = ["crates/*", "apps/veyra-hostd", "apps/veyra-cli"]
 [workspace.package]
 version = "0.1.0"
 edition = "2024"
-rust-version = "1.95"        # provisional floor (sysinfo 0.40.5 MSRV; pin in M0)
-license = "Apache-2.0"       # pending owner approval (D-01 / ADR-0013)
-repository = "…"
+rust-version = "1.95"
+license = "Apache-2.0"        # owner-approved D-01 / ADR-0013
+repository = "https://github.com/Will22102s/Veyra-the-local-AI-assistant"
+publish = false
 
 [workspace.dependencies]
-# Shared exact versions; crates inherit with `workspace = true`.
-tokio = { version = "…", features = ["rt-multi-thread", "macros", "sync", "time", "signal", "net"] }
-serde = { version = "…", features = ["derive"] }
-serde_json = "…"
-thiserror = "…"
-tracing = "…"
-uuid = { version = "…", features = ["v7", "serde"] }
-# etc. — pinned during Phase 1
+# M0 external dependencies only; path and further external deps are added when consumed.
+thiserror = "2.0.24"
+tracing = "0.1.45"
+tracing-subscriber = { version = "0.3.24", features = ["env-filter"] }
 
 [workspace.lints.rust]
-unsafe_code = "deny"            # audited platform FFI modules may `allow` locally with safety comment + ADR if non-trivial
+unsafe_code = "deny"          # audited FFI modules may `allow` locally with safety comment + ADR if non-trivial
 missing_docs = "warn"
 
 [workspace.lints.clippy]
-all = "warn"
-pedantic = "warn"
+all = { level = "warn", priority = -1 }
+pedantic = { level = "warn", priority = -1 }
 unwrap_used = "warn"
 expect_used = "warn"
 panic = "warn"
 ```
 
-Workspace-level choices to confirm in Phase 1:
+M0 decisions and conventions:
 
-- **Edition / MSRV:** Rust edition 2024; MSRV **≥ 1.95** (sysinfo 0.40.5 MSRV; Tauri
-  global-shortcut plugin requires ≥ 1.94), pinned in `rust-toolchain.toml`. The Phase 0
-  environment has Rust 1.100.1. Document per-OS toolchain prerequisites (MSVC Build Tools,
-  Xcode CLT, C compiler/pkg-config for bundled SQLite, NASM/CMake if `aws-lc-rs` is chosen).
 - **Unsafe policy:** `unsafe_code = "deny"` workspace-wide; only audited platform FFI
   modules may `allow` locally with a safety comment and an ADR if non-trivial (`forbid`
-  cannot be overridden locally).
-- **Lints:** `clippy::all` and `pedantic` at warn, `unwrap_used`/`expect_used` warn (tests may
-  allow), CI treats warnings as errors.
+  cannot be overridden locally). No `unsafe` exists in M0.
+- **Lints:** `clippy::all` and `pedantic` at warn, `unwrap_used`/`expect_used`/`panic` warn;
+  every member declares `[lints] workspace = true`. CI treats warnings as errors
+  (`-D warnings`). `clippy.toml` allows unwrap/expect/panic in tests only; production code
+  keeps the warnings.
+- **Profiles:** `dev` keeps debug symbols; `release` uses thin LTO and `codegen-units = 1`
+  (no `panic = "abort"`).
+- **Dependencies at M0:** only `thiserror` (core error taxonomy), `tracing` and
+  `tracing-subscriber` (platform logging scaffold). Workspace/member path dependencies are
+  added when a member first consumes them; Cargo 1.100 warns on unused dependencies and
+  workspace entries. `cargo-machete` is deferred to M1 when real dependency edges exist.
+  `Cargo.lock` is committed and CI uses `--locked`.
+- **Architecture enforcement:** `crates/veyra-core/tests/architecture.rs` enforces the
+  dependency rules in §3 (including conditional Phase 3 `veyra-ffi` boundary) and exact
+  ADR-0001 member set, with synthetic violation tests proving failures. Skeleton crates do
+  not declare unused design edges yet; the guard permits the target graph when edges are
+  added with consuming code.
+- **Features:** the table in §5 is the target contract; only `veyra-core`'s non-default
+  `test-util` feature is declared at M0. Product features are introduced with consuming
+  code; `sqlcipher` only after S-3/D-07.
 
 ## 5. Feature flags
 
@@ -178,6 +206,7 @@ Feature flags are used for optional capability and build isolation, not for prod
 
 | Crate | Feature | Default | Effect |
 |---|---|---|---|
+| `veyra-core` | `test-util` | off | Deterministic test clock/ID fakes (`veyra_core::testing`); unit tests get them automatically; non-test crates must opt in for tests only |
 | `veyra-inference` | `llamacpp` | on | Managed `llama-server` adapter (no C++ linkage; process supervision + HTTP) |
 | `veyra-inference` | `openai-compat` | on | External local OpenAI-compatible endpoints |
 | `veyra-inference` | `mock` | dev/test | Deterministic mock runtime |
@@ -188,6 +217,12 @@ Feature flags are used for optional capability and build isolation, not for prod
 Rules: features are additive and never change wire formats; mutually exclusive backends use
 runtime configuration, not compile-time exclusivity; CI builds default and
 `--no-default-features` for core crates.
+
+**M0 status:** only `veyra-core`'s non-default `test-util` feature is declared (gates the
+deterministic test fakes so production builds cannot accidentally use them); the remaining
+features in the table are target contracts and enter with their consuming milestone.
+`cargo test --workspace --no-default-features` runs and passes on the skeleton. `sqlcipher`
+remains gated by S-3/D-07 (ADR-0011; ADR-0019).
 
 ## 6. Async and concurrency conventions
 
@@ -252,24 +287,49 @@ runtime configuration, not compile-time exclusivity; CI builds default and
 - Avoid crates that pull C/C++ build systems into the core; keep such dependencies in
   feature-gated crates or external sidecars.
 
-Candidate dependency shortlist (versions pinned in Phase 1, not commitments yet):
+**M0 enforcement (implemented):**
 
-| Area | Candidates | Notes |
-|---|---|---|
-| Async | `tokio`, `tokio-util`, `futures` | Runtime, cancellation, utilities |
-| Serialization | `serde`, `serde_json`, `toml` | DTOs, config |
-| HTTP server/client | `axum`, `hyper`, `reqwest` (rustls) or `ureq` for blocking CLI | One stack per side |
-| TLS/crypto | `rustls`, `ring`/`aws-lc-rs`, `ed25519-dalek`, `x25519-dalek`, `chacha20poly1305`, `argon2`, `spake2`, `sha2` | Pairing, AEAD, hashing |
-| Storage | `rusqlite` (bundled), migration crate, optional `bundled-sqlcipher` | See STORAGE_DESIGN |
-| Observability | `tracing`, `tracing-subscriber`, `tracing-appender` | Logs/spans |
-| CLI | `clap` (derive) | Subcommands |
-| IDs/time | `uuid` (v7), `time`/`jiff` | Stable IDs, timestamps |
-| Config | `figment` | Layered config |
-| Discovery | `mdns-sd` | mDNS advertise/browse |
-| Hardware | `sysinfo`, `wgpu`, `nvml-wrapper`, `raw-cpuid` | Cross-platform probes |
-| Runtime client | `reqwest` + `eventsource-stream` (or custom SSE parser) | llama-server/OAI-compat |
-| Testing | `tokio::test`, `insta`, `proptest`, `wiremock`/local server, `tempfile` | Deterministic tests |
-| Errors | `thiserror`, `anyhow` (binaries) | Typed errors |
+- `deny.toml` (verified with cargo-deny 0.22.3; CI action pins cargo-deny 0.22.2) allows
+  `Apache-2.0`, `MIT`, `BSD-2-Clause`, `BSD-3-Clause`, `ISC`, `Zlib`, `Unicode-3.0`,
+  `CC0-1.0`; denies unknown/denied licenses by allowlist; `MPL-2.0` requires a reviewed
+  per-crate exception; GPL/AGPL/LGPL are not allowlisted. `wildcards = "deny"`,
+  `multiple-versions = "warn"`, `sources.unknown-registry = "deny"`,
+  `sources.unknown-git = "deny"`, crates.io only.
+- **TLS provider allowlist verification (M0-06, crates.io metadata 2026-12-24):**
+  `rustls` 0.23.x is `Apache-2.0 OR ISC OR MIT`; `ring` 0.17.x is `Apache-2.0 AND ISC`;
+  `aws-lc-rs` 1.20.x is `ISC AND (Apache-2.0 OR ISC)`. All are satisfied by the allowlist.
+  No TLS crate is a dependency in M0; re-run `cargo deny check licenses` when a provider is
+  added (S-2/M6). SQLCipher's OpenSSL (Apache-2.0) stays behind the optional job after D-07.
+- **M0 actual dependencies:** `thiserror` 2.0.24 (MIT OR Apache-2.0),
+  `tracing` 0.1.45 (MIT), `tracing-subscriber` 0.3.24 (MIT) and their transitive crates,
+  all passing `cargo deny check`. No unused dependencies remain.
+
+Dependency shortlist (latest stable versions and licenses verified from crates.io metadata
+on 2026-12-24; **shortlist, not yet dependencies** — pin when introduced):
+
+| Area | Candidate(s) | Verified version | License | MSRV |
+|---|---|---|---|---|
+| Errors | `thiserror` | 2.0.24 (in use) | MIT OR Apache-2.0 | 1.77 |
+| Observability | `tracing` / `tracing-subscriber` | 0.1.45 / 0.3.24 (in use) | MIT | 1.71 |
+| Serialization | `serde` / `serde_json` / `toml` | 1.0.230 / 1.0.157 / 1.2.3+spec-1.1.0 | MIT OR Apache-2.0 | 1.71 / 1.71 / 1.85 |
+| Async | `tokio` / `tokio-util` | 1.55.0 / 0.7.20 | MIT | 1.85 |
+| IDs/time | `uuid` (v7) / `time` / `jiff` | 1.30.0 / 0.3.55 / 1.1.1 | Apache-2.0 OR MIT / MIT OR Apache-2.0 / Unlicense OR MIT | 1.89 / 1.88 / 1.85 |
+| CLI | `clap` (derive) | 4.6.10 | MIT OR Apache-2.0 | 1.85 |
+| Binaries | `anyhow` | 1.0.105 | MIT OR Apache-2.0 | 1.68 |
+| HTTP server/client | `axum` / `reqwest` | 0.8.9 / 0.13.5 | MIT / MIT OR Apache-2.0 | 1.80 / 1.85 |
+| TLS/crypto | `rustls` / `ring` / `aws-lc-rs` | 0.23.49 / 0.17.14 / 1.20.0 | Apache-2.0 OR ISC OR MIT / Apache-2.0 AND ISC / ISC AND (Apache-2.0 OR ISC) | 1.85 / 1.66 / 1.71 |
+| Crypto/auth | `sha2` / `ed25519-dalek` / `x25519-dalek` / `chacha20poly1305` / `argon2` / `spake2` | 0.11.3 / 3.0.0 / 3.0.0 / 0.11.0 / 0.6.0 / 0.4.0 | MIT OR Apache-2.0 / BSD-3-Clause / BSD-3-Clause / Apache-2.0 OR MIT / MIT OR Apache-2.0 / MIT OR Apache-2.0 | 1.88 / 1.85 / 1.85 / 1.85 / 1.85 / 1.85 |
+| Storage | `rusqlite` (bundled) | 0.44.0 | MIT | 1.89 |
+| Config | `figment` | 0.10.19 | MIT OR Apache-2.0 | — |
+| Discovery | `mdns-sd` | 0.23.1 | Apache-2.0 OR MIT | 1.71 |
+| Hardware | `sysinfo` | 0.40.5 | MIT | **1.95** |
+| Testing | `tempfile` / `insta` / `proptest` / `wiremock` | 3.27.0 / 1.49.0 / 1.12.0 / 0.6.5 | MIT OR Apache-2.0 / Apache-2.0 / MIT OR Apache-2.0 / MIT OR Apache-2.0 | 1.63 / 1.66 / 1.88 / — |
+| SBOM | `cargo-cyclonedx` (tool, release job) | 0.5.10 | Apache-2.0 | 1.86 |
+
+All shortlisted crates' MSRV is ≤ 1.95; the effective MSRV is the maximum of the workspace
+and added dependencies and is re-validated in CI when dependencies land. Other candidates
+(`wgpu`, `nvml-wrapper`, `raw-cpuid`, `eventsource-stream`) are evaluated when their
+milestone adds them; no version is claimed here without the same metadata check.
 
 ## 11. Testing layout
 
@@ -281,25 +341,89 @@ Candidate dependency shortlist (versions pinned in Phase 1, not commitments yet)
   llama.cpp binary integration and GPU smoke tests.
 - Full strategy: [ENGINEERING_CONVENTIONS.md](ENGINEERING_CONVENTIONS.md) §3.
 
-## 12. Build and CI outline
+## 12. Build, CI and supply chain (M0 implemented)
 
-- Default commands (do **not** use `--all-features` in the default matrix because
-  `sqlcipher` pulls OpenSSL/SQLCipher before D-07): `cargo fmt --check`,
-  `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace`,
-  `cargo test --workspace --no-default-features`, `cargo deny check`, `cargo doc --no-deps`.
-- Dedicated optional `sqlcipher` job runs `--all-features` with its toolchain prerequisites.
-- CI matrix pins explicit images matching the platform baseline: e.g. `ubuntu-22.04` (glibc
-  baseline), `windows-2022`/Windows 11-compatible runner, `macos-14` arm64 (Apple Silicon
-  primary), Rust stable + MSRV. Record the mapping in M0/ROADMAP.
-- Supply chain: GitHub Actions pinned by full commit SHA, dependency review, SBOM generation
-  at release; caching via `Swatinem/rust-cache`.
-- Release builds use LTO + `codegen-units = 1` for host/CLI; debug builds keep symbols.
-- Mobile target checks (`cargo check --target aarch64-linux-android`, `aarch64-apple-ios`)
-  are compile-only checks and not runtime evidence; Phase 3 adds NDK/Xcode/UniFFI setup.
+**Local verification commands (Rust at `~/.cargo/bin`; use `export PATH="$HOME/.cargo/bin:$PATH"`):**
+
+```bash
+cargo fmt --all -- --check
+cargo clippy --workspace --all-targets --locked -- -D warnings
+cargo test --workspace --locked
+cargo test --workspace --locked --no-default-features
+RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --locked
+cargo deny check        # requires cargo-deny 0.22.x (cargo install cargo-deny --locked --version 0.22.3)
+```
+
+`rust-toolchain.toml` pins `1.95.0`; `RUSTUP_TOOLCHAIN=stable` (1.100.1 at M0) or
+`cargo +stable` runs the current stable toolchain. Default commands never use
+`--all-features` because `sqlcipher` pulls OpenSSL/SQLCipher before D-07.
+
+**CI workflow (`.github/workflows/ci.yml`, authored and statically validated in M0; remote
+run pending credentials):**
+
+- **Quality matrix** (`quality`): `ubuntu-24.04` (primary validation), `windows-2025`
+  (Windows 11-compatible proxy; GitHub-hosted Windows Server 2025 image, **not** Windows 11
+  evidence), `macos-15` (arm64; satisfies the owner-approved macOS 14+ Apple Silicon baseline;
+  the old `macos-14` label is no longer listed in current `actions/runner-images` labels as
+  of 2026-12-24). Toolchains: `1.100.1` on all three primary OSes plus `1.95.0` MSRV on
+  `ubuntu-24.04`; an `ubuntu-22.04` compatibility entry runs with `continue-on-error: true`
+  ("where practical" per ADR-0014). Each job installs the toolchain with `rustup`, sets
+  `RUSTUP_TOOLCHAIN`, and runs `cargo fmt --all -- --check` (primary Ubuntu entry only),
+  `cargo clippy --workspace --all-targets --locked -- -D warnings`,
+  `cargo test --workspace --locked`, `cargo test --workspace --locked --no-default-features`,
+  and `RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --locked`.
+- **Runners:** explicit labels only (never `*-latest`); GitHub-hosted labels are not
+  byte-immutable, so exact image versions are recorded in CI logs; exact self-hosted image
+  pinning remains a future option. Real Windows 11 and macOS 14+ Apple Silicon evidence is
+  still required in M7 (M0-03 is a runner baseline, not platform runtime evidence).
+- **Supply chain jobs:** `deny` runs pinned `EmbarkStudios/cargo-deny-action` (`v2.1.5`,
+  cargo-deny 0.22.2) with `arguments: --workspace` (overrides the action's default
+  `--all-features`; verified locally with cargo-deny 0.22.2 in the same action-style
+  invocation); `dependency-review` runs pinned `actions/dependency-review-action` (`v5.0.1`,
+  `fail-on-severity: moderate`) on pull requests without a checkout; `sqlcipher-optional` is
+  `workflow_dispatch` only with OpenSSL (`libssl-dev`, `pkg-config`) prerequisites and
+  `--all-features`, and is a documented placeholder until `veyra-storage` defines
+  `sqlcipher` after S-3/D-07. Checkouts use `persist-credentials: false`.
+  `.github/dependabot.yml` requests weekly individual Cargo and GitHub Actions update PRs
+  through the same gates.
+- **Pinned actions (full 40-hex commit SHA):** `actions/checkout`
+  `3d3c42e5aac5ba805825da76410c181273ba90b1` (v7.0.1), `Swatinem/rust-cache`
+  `d1527c8f67ef9af357290475d4af4b0fab8f12e0` (v2.9.3), `EmbarkStudios/cargo-deny-action`
+  `bb119f768ea239e765aeaef5769558d4f21213aa` (v2.1.5), `actions/dependency-review-action`
+  `bbc44d14a204704ccc493733616cd1e93a0321ec` (v5.0.1), `actions/upload-artifact`
+  `cf430e030ddbb5b0abf93d22962f4752f3646cd9` (v7.0.2).
+- **SBOM at release (`.github/workflows/release.yml`):** triggered by `v*` tags or manual
+  dispatch; installs pinned `cargo-cyclonedx` 0.5.10 and runs
+  `cargo cyclonedx --format json`, producing a CycloneDX JSON SBOM per workspace member
+  (`crates/*/*.cdx.json`, `apps/*/*.cdx.json`) uploaded as an artifact. The command was
+  verified locally on 2026-12-24 (12 SBOMs generated, 26 components for `veyra-hostd`); the
+  workflow itself has not run on GitHub yet.
+- **Workflow permissions:** top-level `contents: read`; dependency review job adds
+  `pull-requests: read`; no write permissions or secret interpolation in run scripts.
+- **Release builds** use thin LTO + `codegen-units = 1`; debug builds keep symbols.
+- **Mobile target checks** (`cargo check --target aarch64-linux-android`,
+  `aarch64-apple-ios`) are compile-only checks and not runtime evidence; Phase 3 adds
+  NDK/Xcode/UniFFI setup.
+
+**Per-OS build prerequisites (M0-06):**
+
+| Platform | M0 skeleton | Prerequisites when later dependencies land |
+|---|---|---|
+| Windows 11 x64 | Rust 1.95.0 + MSVC linker (GitHub `windows-2025` includes MSVC) | MSVC Build Tools (Desktop C++ workload) + Windows SDK; CMake/NASM if `aws-lc-rs` is chosen; OpenSSL only for optional SQLCipher job |
+| Linux x64 (Ubuntu 24.04 primary; 22.04 where practical) | Rust 1.95.0; `gcc`/`cc` linker | `build-essential`/`gcc`, `pkg-config`; `libssl-dev` + `pkg-config` only for optional SQLCipher; CMake/NASM if `aws-lc-rs` |
+| macOS 14+ (Apple Silicon primary; Intel best-effort) | Rust 1.95.0 + Xcode CLT (`macos-15` arm64) | Xcode Command Line Tools; CMake/pkg-config/NASM if needed for selected native deps |
+
+Rust toolchain installation is via `rustup` (components `rustfmt`, `clippy`); the M0
+workspace itself requires only the Rust toolchain and a C linker for the proc-macro crates.
 
 ## 13. Decisions and open items
 
 - **ADR-0001 (Accepted):** modular monolith workspace with the crate boundaries above.
-- **Open:** MSRV/edition finalization (provisional ≥1.95), `figment` vs hand-rolled config,
-  SQLCipher feature, `veyra-ffi` layout and mobile platform boundary (D-24), whether desktop
-  embeds host or connects to `veyra-hostd` (D-12).
+- **Resolved in M0 (2026-12-24):** P1-DEC-04 — edition 2024, MSRV 1.95, toolchain pinned
+  1.95.0, stable 1.100.1 in CI, PATH guidance; dependency license allowlist and supply-chain
+  policy (`deny.toml`, pinned actions, dependency review, release SBOM); lint/test allowance
+  policy; runner baseline mapping (Ubuntu 24.04 primary / 22.04 best-effort, Windows Server
+  2025 proxy, macOS 15 arm64).
+- **Open:** `figment` vs hand-rolled config; SQLCipher feature (after S-3/D-07); `veyra-ffi`
+  layout and mobile platform boundary (D-24); whether desktop embeds host or connects to
+  `veyra-hostd` (D-12); dependency choices at their consuming milestones (M1–M6).

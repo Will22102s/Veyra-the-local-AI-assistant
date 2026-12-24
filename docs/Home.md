@@ -8,9 +8,10 @@ inference, user-controlled data, hardware-aware model recommendations and intero
 - [[AGENTS|Agent contract]] — mandatory workflow, non-negotiables, doc map, completion checklist
 - [[agent-context]] — persistent brief for agents (loaded by `opencode.json`)
 - [[ENGINEERING_CONVENTIONS]] — documentation, testing, architecture governance, knowledge management
-- [[status/CURRENT_STATUS|Current status]] — verified state (Phase 0 finalized; Phase 1 partially authorized; no code yet)
+- [[status/CURRENT_STATUS|Current status]] — verified state (Phase 1 M0 complete with conditions; workspace skeleton exists; M1/M2/spikes authorized; no M1+ implementation yet)
 - [[PHASE_0_READINESS|Phase 0 readiness assessment]] — verdict: **PHASE 0 FINALIZED — PHASE 1 PARTIALLY AUTHORIZED** (M0/Wave 1A start authorized; gated milestones pending)
 - [[reviews/PHASE_0_FINALIZATION_REPORT|Phase 0 finalization report]] — owner approvals D-01/D-02/D-03/D-23 and authorization matrix
+- [[reviews/PHASE_1_M0_COMPLETION_REPORT|Phase 1 M0 completion report]] — **M0 COMPLETE WITH CONDITIONS** (workspace, toolchain, quality gates, CI/SBOM, verification)
 - [[PHASE_1_BACKLOG|Phase 1 backlog]] — milestones M0–M7 and spikes
 - [[OPEN_DECISIONS]] — unresolved decisions requiring owner/architect input
 - [[RISK_REGISTER]] — engineering risks
@@ -82,6 +83,7 @@ inference, user-controlled data, hardware-aware model recommendations and intero
 - [[reviews/PHASE_0_CLOSURE_REVIEW|Phase 0 closure review]] — independent architecture review, reconciliation and Phase 1 readiness
 - [[reviews/PHASE_0_OWNER_DECISION_BRIEF|Phase 0 owner decision brief]] — D-01, D-02, D-03, D-23 approval preparation
 - [[reviews/PHASE_0_FINALIZATION_REPORT|Phase 0 finalization report]] — owner approvals recorded 2026-12-24; Phase 0 finalized; Phase 1 partially authorized
+- [[reviews/PHASE_1_M0_COMPLETION_REPORT|Phase 1 M0 completion report]] — M0 COMPLETE WITH CONDITIONS (2026-12-24); workspace, toolchain, quality gates, CI/SBOM, local verification evidence
 
 - [[phases/PHASE_0_FOUNDATION|Phase 0 — Foundation, Research & Architectural Blueprint]] — complete 2026-12-24
 
@@ -106,18 +108,24 @@ graphify explain "RuntimeManager"
 graphify update .        # after structural changes; AST-only
 ```
 
-Phase 0 is docs-only; the graph is optional. No paid API, Graphify Cloud or external upload
-is enabled.
+No paid API, Graphify Cloud or external upload is enabled.
 
 ## Current status
 
+- **Phase 1 M0 complete with conditions (2026-12-24).** The Cargo workspace (10 skeleton
+  crates + 2 skeleton binaries), toolchain/lint config, architecture guard tests, CI/release
+  workflows, `LICENSE`/`NOTICE` and the M0 completion report exist. Local Linux verification
+  passed on Rust 1.95.0 and 1.100.1; `cargo deny check` passed. Condition: remote three-OS
+  CI has not run (GitHub credentials unavailable). See
+  [[reviews/PHASE_1_M0_COMPLETION_REPORT]] and [[status/CURRENT_STATUS]].
 - **Phase 0 finalized (2026-12-24), including the Model Intelligence & Selection addendum,
   closure review and owner approvals.** All required documents, research notes, ADRs (20 files:
   14 accepted, 6 proposed) and governance registers exist; verification performed (see
   [[status/CURRENT_STATUS]]).
-- **Phase 1 not started; partially authorized.** M0 and Wave 1A start are authorized; Wave 1B
-  (M3) starts after M2 and the M1 schema freeze (S-3 + D-07) and D-18 provisional constants;
-  M4/M5/M6/M7 and Phase 1 completion remain gated by S-1/S-2/S-3 and decisions D-05/D-06/D-07/
-  D-09/D-15/D-21/D-22. No Cargo workspace, crate, binary, test or UI exists.
-- **Verdict: PHASE 0 FINALIZED — PHASE 1 PARTIALLY AUTHORIZED.** See [[PHASE_0_READINESS]] §5
-  and [[reviews/PHASE_0_FINALIZATION_REPORT]].
+- **M1 core, M2 and spikes S-1/S-2/S-3 are authorized to begin (not started).** Wave 1B (M3)
+  starts after M2 and the M1 schema freeze (S-3 + D-07) and D-18 provisional constants;
+  M4/M5/M6/M7 and Phase 1 completion remain gated by S-1/S-2/S-3 and decisions
+  D-05/D-06/D-07/D-09/D-15/D-21/D-22.
+- **Verdict: PHASE 0 FINALIZED — PHASE 1 PARTIALLY AUTHORIZED** (M0 now complete with
+  conditions). See [[PHASE_0_READINESS]] §5, [[reviews/PHASE_0_FINALIZATION_REPORT]] and
+  [[reviews/PHASE_1_M0_COMPLETION_REPORT]].

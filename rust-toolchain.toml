@@ -1,0 +1,7 @@
+# Phase 1 M0 toolchain decision (P1-DEC-04): edition 2024, MSRV 1.95.
+# The pinned channel is the MSRV so local checks catch MSRV regressions by default.
+# CI also runs the current stable toolchain (1.100.1 at M0) on all three desktop OSes.
+[toolchain]
+channel = "1.95.0"
+profile = "minimal"
+components = ["rustfmt", "clippy"]
