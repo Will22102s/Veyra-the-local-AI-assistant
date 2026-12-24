@@ -24,9 +24,14 @@ operating systems. Provisional slogan: **"Private by design. Local by default."*
 - Essential privacy, security and core local inference capabilities must remain in the free
   core edition.
 
-**Current phase: Phase 0 complete; Phase 1 not started.** This repository contains
-research, specifications and architecture only. There is no application code, no Cargo
-workspace and no UI. Do not describe planned behavior as implemented.
+**Current phase: Phase 0 finalized (2026-12-24); Phase 1 not started — partially authorized.**
+Owner approvals D-01 (Apache-2.0 core license), D-02 (platform priorities), D-03 (Phase 1
+scope with conditions) and D-23 (execution waves 1A/1B) are recorded. **M0 and the Wave 1A
+start are authorized; Wave 1B/M3 and gated milestones M4–M7 remain gated by spikes and
+decisions; Phase 1 completion is not yet authorized.** This repository contains research,
+specifications, architecture, governance, review and finalization docs only. There is no
+application code, no Cargo workspace and no UI. Do not describe planned behavior as
+implemented.
 
 ## Non-negotiables
 
@@ -93,7 +98,7 @@ workspace and no UI. Do not describe planned behavior as implemented.
 | What is still undecided and who decides? | `docs/OPEN_DECISIONS.md` |
 | What decisions are recorded? | `docs/ADR_INDEX.md` + `docs/adr/` |
 | What is the Phase 1 task list? | `docs/PHASE_1_BACKLOG.md` |
-| Is Phase 1 ready? | `docs/PHASE_0_READINESS.md` + `docs/reviews/PHASE_0_CLOSURE_REVIEW.md` |
+| Is Phase 1 ready / authorized? | `docs/PHASE_0_READINESS.md` + `docs/reviews/PHASE_0_FINALIZATION_REPORT.md` (+ `docs/reviews/PHASE_0_CLOSURE_REVIEW.md`) |
 | What exists right now? | `docs/status/CURRENT_STATUS.md` |
 | How do I write docs, test, and govern architecture? | `docs/ENGINEERING_CONVENTIONS.md` |
 | Where do I start in the vault? | `docs/Home.md` |
@@ -194,6 +199,7 @@ ls docs/PROJECT_BRIEF.md docs/PRODUCT_REQUIREMENTS.md docs/PRODUCT_SCOPE.md \
    docs/LICENSING_RESEARCH.md docs/THREAT_MODEL.md docs/RISK_REGISTER.md \
    docs/ASSUMPTIONS.md docs/OPEN_DECISIONS.md docs/ADR_INDEX.md \
    docs/PHASE_0_READINESS.md docs/PHASE_1_BACKLOG.md docs/reviews/PHASE_0_CLOSURE_REVIEW.md \
+   docs/reviews/PHASE_0_OWNER_DECISION_BRIEF.md docs/reviews/PHASE_0_FINALIZATION_REPORT.md \
    docs/ENGINEERING_CONVENTIONS.md docs/agent-context.md docs/Home.md \
    docs/status/CURRENT_STATUS.md docs/phases/PHASE_0_FOUNDATION.md AGENTS.md
 
@@ -209,12 +215,18 @@ implementation begins. Never claim a check passed unless you ran it.
 
 ## Status
 
-- **Phase 0 — Foundation, Research & Architectural Blueprint: complete (2026-12-24).**
-  Includes the Model Intelligence & Selection addendum (`docs/MODEL_SELECTION_AND_ONBOARDING.md`,
-  ADR-0015…0018, ADR-0005 Amendment 1, D-16…D-24) and the independent closure review
-  (`docs/reviews/PHASE_0_CLOSURE_REVIEW.md`, five subagent reviews). Verdict:
-  **READY WITH CONDITIONS** for Phase 1. See `docs/PHASE_0_READINESS.md`.
-- **Phase 1 — not started.** No Cargo workspace, crate, binary or test exists yet.
+- **Phase 0 — Foundation, Research & Architectural Blueprint: complete / finalized
+  (2026-12-24).** Includes the Model Intelligence & Selection addendum
+  (`docs/MODEL_SELECTION_AND_ONBOARDING.md`, ADR-0015…0019, ADR-0005 Amendment 1, D-16…D-24),
+  the independent closure review (`docs/reviews/PHASE_0_CLOSURE_REVIEW.md`, five subagent
+  reviews), owner decision brief and owner approvals D-01/D-02/D-03/D-23
+  (`docs/reviews/PHASE_0_FINALIZATION_REPORT.md`). Verdict:
+  **PHASE 0 FINALIZED — PHASE 1 PARTIALLY AUTHORIZED** (M0 and Wave 1A start authorized;
+  gated milestones, Wave 1B and Phase 1 completion pending). See `docs/PHASE_0_READINESS.md` §5.
+- **Phase 1 — not started.** No Cargo workspace, crate, binary or test exists yet. Only M0,
+  M1 core, M2 runtime abstraction and spikes S-1/S-2/S-3 are authorized to begin; never bypass
+  gates (S-3 + D-07 before M1-04 schema freeze; S-1 + D-05 before M4; S-2 + D-06 + D-21 before
+  M6; D-15 before M1-06/M6-02; D-09 before M5-07; D-18 before M3-08; D-07/S-3 before M7).
 - Environment observed in Phase 0: Linux x86_64, 8 logical CPUs, 18 GiB RAM, NVIDIA GeForce
   MX250 (2 GiB VRAM), Rust 1.100.1 at `~/.cargo/bin`, `graphify` 0.9.115, Obsidian vault
   configuration present. No application dependencies were installed and no global

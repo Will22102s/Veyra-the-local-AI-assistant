@@ -1,8 +1,8 @@
 # Phase 0 — Foundation, Research & Architectural Blueprint
 
-- **Status:** Complete (2026-12-24)
-- **Verdict:** READY WITH CONDITIONS for Phase 1
-- **Canonical gate:** [PHASE_0_READINESS.md](../PHASE_0_READINESS.md)
+- **Status:** Complete / finalized (2026-12-24)
+- **Verdict:** **PHASE 0 FINALIZED — PHASE 1 PARTIALLY AUTHORIZED** (owner approvals D-01/D-02/D-03/D-23 recorded 2026-12-24; M0/Wave 1A start authorized; gated milestones/Wave 1B/Phase 1 completion not yet)
+- **Canonical gate:** [PHASE_0_READINESS.md](../PHASE_0_READINESS.md), [reviews/PHASE_0_FINALIZATION_REPORT.md](../reviews/PHASE_0_FINALIZATION_REPORT.md)
 - **Related:** [AGENTS.md](../../AGENTS.md), [Home.md](../Home.md), [status/CURRENT_STATUS.md](../status/CURRENT_STATUS.md), [PHASE_1_BACKLOG.md](../PHASE_1_BACKLOG.md)
 
 ## Objective
@@ -45,15 +45,17 @@ Governance:
 - `docs/THREAT_MODEL.md`
 - `docs/RISK_REGISTER.md`
 - `docs/ASSUMPTIONS.md`
-- `docs/OPEN_DECISIONS.md` (D-01…D-24)
+- `docs/OPEN_DECISIONS.md` (D-01…D-24; D-01/D-02/D-03/D-23 approved 2026-12-24)
 - `docs/ADR_INDEX.md`
-- `docs/adr/ADR-0001` … `ADR-0018` + `ADR-0005-amendment-1` (19 files: 11 accepted, 8 proposed)
+- `docs/adr/ADR-0001` … `ADR-0019` + `ADR-0005-amendment-1` (20 files: 14 accepted, 6 proposed)
 
 Planning and instructions:
 
 - `docs/PHASE_0_READINESS.md`
 - `docs/PHASE_1_BACKLOG.md`
 - `docs/reviews/PHASE_0_CLOSURE_REVIEW.md` (independent closure review, five subagent reviews)
+- `docs/reviews/PHASE_0_OWNER_DECISION_BRIEF.md` (D-01/D-02/D-03/D-23 decision preparation)
+- `docs/reviews/PHASE_0_FINALIZATION_REPORT.md` (owner approvals, final readiness, authorization matrix)
 - `docs/ENGINEERING_CONVENTIONS.md`
 - `docs/agent-context.md`
 - `docs/Home.md`
@@ -79,8 +81,10 @@ Planning and instructions:
    separately licensed; dependency allowlist and CI enforcement planned.
 7. **Cross-platform:** shared Rust core + native shells; platform capability matrix;
    Android/iOS background limits documented; Tauri v2 proposed for desktop only.
-8. **Readiness:** READY WITH CONDITIONS — owner approvals D-01/D-02/D-03 and spikes
-   S-1/S-2/S-3 required before dependent milestones.
+8. **Readiness/finalization:** owner approvals D-01 (Apache-2.0), D-02 (platforms), D-03
+   (Phase 1 scope with conditions) and D-23 (waves 1A/1B) recorded 2026-12-24; verdict
+   **PHASE 0 FINALIZED — PHASE 1 PARTIALLY AUTHORIZED**; spikes S-1/S-2/S-3 and remaining
+   decisions gate dependent milestones.
 9. **Addendum — model intelligence & selection:** General Assistant and Coding Assistant
    profiles; STT/LLM/TTS as separate components with independent optional voice input/output
    (default off); hardware-based automatic/manual-candidate selection and validated manual
@@ -105,15 +109,15 @@ Phase 0 has no build or test suite. The following documentation checks were run 
 
 ### Verification results
 
-- Required files: **32/32 present** (30 original + `docs/MODEL_SELECTION_AND_ONBOARDING.md` + `docs/reviews/PHASE_0_CLOSURE_REVIEW.md`), 0 missing (see deliverables list).
-- ADR index references: **19/19 ADR files present**; ADR status headers match `ADR_INDEX.md`.
+- Required files: **34/34 present** (incl. addendum, closure review, owner decision brief, finalization report), 0 missing (see deliverables list).
+- ADR index references: **20/20 ADR files present**; ADR status headers match `ADR_INDEX.md`.
 - Internal relative links in `docs/**/*.md`: **0 broken** (script check, 2026-12-24).
 - Obsidian wikilinks (vault-root aware): **0 broken** (script check, 2026-12-24).
 - Application code: **none** (`Cargo.toml`, `crates/`, `apps/` absent).
 - Research dates/sources: **present in all research/addendum documents**.
-- Graphify: `graphify update . --no-cluster` succeeded on 2026-12-24 after the closure
-  review — 630 nodes / 922 edges from 35 Markdown files; follow-up query resolved expected
-  notes. Output lives in gitignored `graphify-out/`. Graphify MCP repository
+- Graphify: `graphify update . --no-cluster` succeeded on 2026-12-24 after Phase 0
+  finalization — 707 nodes / 1035 edges; follow-up query resolved expected notes. Output
+  lives in gitignored `graphify-out/`. Graphify MCP repository
   `Will22102s/Veyra-the-local-AI-assistant` (repository ID
   `02d91c47-635a-456a-8b63-a5f2cdc963dd`) is connected/queryable; durable project notes were
   saved with `remember` (pending review/consolidation).
@@ -135,13 +139,16 @@ Phase 0 has no build or test suite. The following documentation checks were run 
 - Some OS behavior details (permission prompts, background rules, local-network changes)
   must be re-verified per target OS version and on real devices.
 - Licensing research is not legal advice.
-- The 8 Proposed ADRs (ADR-0009…0014, 0016, 0017) and open decisions D-01…D-24 remain
-  unresolved by design; Phase 1 is conditioned on the listed approvals and spikes. The
-  independent Phase 0 closure review (2026-12-24) and its applied corrections are recorded in
+- The 6 remaining Proposed ADRs (ADR-0009…0012, 0016, 0017) and open decisions remain
+  unresolved by design; owner approvals D-01/D-02/D-03/D-23 (2026-12-24) are recorded in
+  ADR-0013, ADR-0014, ADR-0018, ADR-0019 and the finalization report. The independent Phase 0
+  closure review and its applied corrections are recorded in
   `docs/reviews/PHASE_0_CLOSURE_REVIEW.md`.
 
 ## Next phase
 
-Phase 1 starts only after owner approval of D-01, D-02, D-03. Begin with M0 (workspace, CI,
-quality gates) and M1 (domain, protocol, storage skeleton), and schedule spikes S-1/S-2/S-3.
-See [PHASE_1_BACKLOG.md](../PHASE_1_BACKLOG.md).
+Phase 0 is finalized and Phase 1 is **partially authorized**: begin **M0** and the authorized
+Wave 1A start (M1 core, M2 runtime abstraction; schedule S-3 before M1-04 schema freeze,
+plus S-1 and S-2). Wave 1B/M3, M4, M5, M6, M7 and Phase 1 completion remain gated by the
+owner-approved conditions and technical spikes. See [PHASE_1_BACKLOG.md](../PHASE_1_BACKLOG.md)
+and [reviews/PHASE_0_FINALIZATION_REPORT.md](../reviews/PHASE_0_FINALIZATION_REPORT.md).

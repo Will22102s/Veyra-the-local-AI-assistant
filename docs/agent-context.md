@@ -6,28 +6,30 @@
 
 ## 0. Resume snapshot (2026-12-24)
 
-- **Phase 0 complete including the closure review; Phase 1 not started.** No Cargo
+- **Phase 0 finalized (2026-12-24); Phase 1 not started — PARTIALLY AUTHORIZED.** No Cargo
   workspace, crate, binary, test or UI exists. The repository contains research,
-  specifications, architecture, governance and review docs.
-- **Phase 1 verdict: READY WITH CONDITIONS** — see [PHASE_0_READINESS.md](PHASE_0_READINESS.md)
-  and [reviews/PHASE_0_CLOSURE_REVIEW.md](reviews/PHASE_0_CLOSURE_REVIEW.md). Five independent
-  read-only subagent reviews (systems architecture, AI/model intelligence, security,
-  cross-platform, independent architecture reviewer) were executed and reconciled; their
-  corrections are applied to the canonical docs.
-- **Owner decisions needed before Phase 1 start:** D-01 license (recommended Apache-2.0),
-  D-02 platform priorities (ADR-0014), D-03 Phase 1 scope (including ADR-0018 Phase 1
-  contract subset), D-23 execution waves. Gates: D-21 local-admin auth before M6-02/M6-04;
-  D-15 headless secret fallback before M1-06/M6-02; D-07/S-3 encryption at rest **before
-  M1-04 schema v1 freeze**/M7; D-05/S-1 before M4; D-06/S-2 before M6; D-09 before M5.
-  Phase 2 decisions D-16…D-20, D-24, D-08, D-10, D-12, D-14 remain open. See
-  [OPEN_DECISIONS.md](OPEN_DECISIONS.md) (D-01…D-24).
-- **Addendum + closure review complete (2026-12-24):** [MODEL_SELECTION_AND_ONBOARDING.md](MODEL_SELECTION_AND_ONBOARDING.md)
+  specifications, architecture, governance, review and finalization docs.
+- **Owner approvals recorded 2026-12-24:** D-01 Apache-2.0 core license (ADR-0013);
+  D-02 platform priorities — Windows 11 x64, Linux x64 Ubuntu 24.04 primary/22.04 where
+  practical, macOS 14+ Apple Silicon primary/Intel best-effort; future clients Android then
+  iOS/iPadOS (ADR-0014); D-03 Phase 1 scope with conditions (ADR-0019); D-23 execution waves
+  1A/1B (ADR-0019). See [reviews/PHASE_0_FINALIZATION_REPORT.md](reviews/PHASE_0_FINALIZATION_REPORT.md).
+- **Authorization now:** **M0 and Wave 1A start are AUTHORIZED** (M0, M1 core, M2 runtime
+  abstraction + spikes S-1/S-2/S-3 may begin). **Wave 1B (M3) is NOT YET authorized** — starts
+  after M2 and M1 schema freeze (S-3 + D-07), with D-18 provisional constants before M3-08.
+  **Phase 1 completion is NOT YET authorized.** See [PHASE_0_READINESS.md](PHASE_0_READINESS.md) §5
+  for the milestone matrix. Verdict: **PHASE 0 FINALIZED — PHASE 1 PARTIALLY AUTHORIZED**.
+- **Remaining gates:** S-3 + D-07 before M1-04 schema v1 freeze / M7; S-1 + D-05 before M4
+  (+ D-04 packaging); S-2 + D-06 + D-21 before M6; D-15 before M1-06/M6-02; D-09 before
+  M5-07; D-18 before M3-08; D-22 at S-2/M6/M7. Phase 2 decisions D-08, D-10, D-12,
+  D-16…D-20, D-24 remain open. See [OPEN_DECISIONS.md](OPEN_DECISIONS.md) (D-01…D-24).
+- **Addendum + closure review + owner approvals complete (2026-12-24):** [MODEL_SELECTION_AND_ONBOARDING.md](MODEL_SELECTION_AND_ONBOARDING.md)
   specifies General/Coding Assistant profiles, independent optional voice input (STT) and
   voice output (TTS) as separate components, hardware-based and manual HF selection modes,
   model-card contract, resource estimation with ranges/confidence, installation/verification
   workflow, separated model-intelligence responsibilities and target-device scoping.
-  ADR-0015 and ADR-0018 accepted; ADR-0005 Amendment 1 accepted (role + artifact manifest in
-  identity); ADR-0016/0017 remain proposed for policy/voice engines.
+  Accepted ADRs: 0001–0008, 0005 Amendment 1, 0013 (Apache-2.0), 0014 (platforms), 0015,
+  0018, 0019 (Phase 1 scope/waves); remaining Proposed: 0009–0012, 0016, 0017.
 - **Spikes required before dependent milestones:** S-1 llama.cpp sidecar (before M4), S-2
   pairing/TLS crypto + local-admin auth prototype (before M6), S-3 SQLCipher vs AEAD
   (**before M1-04 schema v1 freeze** / M7 / real user data).
@@ -129,14 +131,14 @@ Quick Invoke and Companions are not Phase 1 targets.
 
 ## 5. Next action
 
-If the owner approves D-01/D-02/D-03/D-23, start Phase 1 at **M0** (workspace, CI, quality
-gates) and **M1** core (protocol/storage skeleton, model roles/profiles, selection
-interfaces), while scheduling spikes S-3 (before M1-04 schema v1 freeze), S-1 and S-2. Phase
-1 also includes M2 runtime abstraction/mock/contract suite, estimator v0 (performance
-`Unknown` allowed; D-18 provisional constants), local-import selection/preflight/
-verification/license recording, host `/v1/events`, idempotency, local-admin auth (D-21), and
-real Windows/macOS evidence in M7. Read [PHASE_1_BACKLOG.md](PHASE_1_BACKLOG.md),
-[reviews/PHASE_0_CLOSURE_REVIEW.md](reviews/PHASE_0_CLOSURE_REVIEW.md),
+Owner approvals are recorded; **start Phase 1 at M0** and the authorized Wave 1A start
+(M1 core, M2 runtime abstraction/mock/contract suite; schedule S-3 first before M1-04 schema
+v1 freeze, plus S-1 and S-2). Wave 1B/M3 waits for M2 + M1 schema freeze (S-3/D-07) and
+D-18 provisional constants; M4 waits for S-1/D-05; M6 waits for S-2/D-06/D-21 and D-15;
+M5-07 waits for D-09; M7 waits for S-3/D-07, security review and real Windows 11/macOS 14+
+Apple Silicon evidence. Read [PHASE_1_BACKLOG.md](PHASE_1_BACKLOG.md),
+[reviews/PHASE_0_FINALIZATION_REPORT.md](reviews/PHASE_0_FINALIZATION_REPORT.md),
+[PHASE_0_READINESS.md](PHASE_0_READINESS.md) §5,
 [MODEL_SELECTION_AND_ONBOARDING.md](MODEL_SELECTION_AND_ONBOARDING.md) and
 [ENGINEERING_CONVENTIONS.md](ENGINEERING_CONVENTIONS.md) before writing code. Never start
 dependent implementation on an unresolved decision or before its spike evidence.

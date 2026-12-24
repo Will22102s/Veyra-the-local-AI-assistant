@@ -1,6 +1,6 @@
 # ADR-0013 — Core License: Apache-2.0
 
-- **Status:** Proposed — requires owner approval (D-01)
+- **Status:** Accepted — owner-approved 2026-12-24 (D-01)
 - **Date:** 2026-12-24
 - **Deciders:** Project owner
 - **Related:** [LICENSING_RESEARCH.md](../LICENSING_RESEARCH.md), [PRODUCT_REQUIREMENTS.md](../PRODUCT_REQUIREMENTS.md), [RISK_REGISTER.md](../RISK_REGISTER.md)
@@ -47,6 +47,16 @@ Safeguards:
   the free core open; requires NOTICE/attribution hygiene.
 - Not irreversible yet: before public release and external contributions, the license can
   still change. After that, changes require contributor consent.
+
+## Owner approval (2026-12-24)
+
+D-01 was approved by the project owner with these conditions:
+
+- The core application and libraries use **Apache-2.0**.
+- Future Pro components must remain compatible with the licensing strategy.
+- Essential privacy, security and local inference remain available in the free core.
+- Downloaded model weights retain their respective publishers' licenses.
+- Third-party dependencies must undergo license compatibility checks.
 
 ## Compliance
 

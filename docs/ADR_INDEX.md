@@ -21,12 +21,13 @@ future phases must not silently contradict.
 | [0010](adr/ADR-0010-host-client-transport-discovery-pairing.md) | Host–client transport, discovery and pairing | **Proposed** | Spike S-2 (D-06) |
 | [0011](adr/ADR-0011-encryption-at-rest.md) | Encryption at rest | **Proposed** | Spike S-3 + owner (D-07) |
 | [0012](adr/ADR-0012-desktop-ui-stack-tauri-v2.md) | Desktop UI stack: Tauri v2 | **Proposed** | Owner (D-08), Phase 2 |
-| [0013](adr/ADR-0013-apache-2-core-license.md) | Core license: Apache-2.0 | **Proposed** | Owner (D-01) |
-| [0014](adr/ADR-0014-platform-priorities-and-minimum-targets.md) | Platform priorities and minimum targets | **Proposed** | Owner (D-02) |
+| [0013](adr/ADR-0013-apache-2-core-license.md) | Core license: Apache-2.0 | **Accepted** | Owner-approved 2026-12-24 (D-01) |
+| [0014](adr/ADR-0014-platform-priorities-and-minimum-targets.md) | Platform priorities and minimum targets | **Accepted** | Owner-approved 2026-12-24 (D-02) |
 | [0015](adr/ADR-0015-model-intelligence-responsibility-separation.md) | Separated model intelligence responsibilities and target-scoped selection | **Accepted** | Phase 0 architect (implementation details Proposed) |
 | [0016](adr/ADR-0016-model-selection-onboarding-workflow.md) | Model selection modes and onboarding workflow | **Proposed** | Owner (D-17, D-18, D-20) + Phase 2 |
 | [0017](adr/ADR-0017-independent-optional-voice-components.md) | Independent optional voice components (STT / LLM / TTS) | **Proposed** | Owner (D-16, D-19) + Phase 2 (Phase 1 contract subset accepted by ADR-0018) |
 | [0018](adr/ADR-0018-phase1-model-selection-contract-subset.md) | Phase 1 model-selection and voice-profile contract subset | **Accepted** | Phase 0 closure review (policy/engines remain Proposed in 0016/0017) |
+| [0019](adr/ADR-0019-phase1-scope-and-execution-waves.md) | Phase 1 scope and execution waves (owner-approved) | **Accepted** | Owner-approved 2026-12-24 (D-03 with conditions, D-23) |
 
 ## Status meanings
 
@@ -59,3 +60,4 @@ future phases must not silently contradict.
 | Runtime & platform | 0009, 0012, 0014 |
 | Licensing | 0013 |
 | Model selection, onboarding, voice | 0015, 0016, 0017, 0018 |
+| Phase 1 scope and execution waves | 0018, 0019 |

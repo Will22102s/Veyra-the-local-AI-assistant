@@ -1,6 +1,6 @@
 # Veyra — Product Scope
 
-- **Status:** Phase 0 baseline; **Proposed** for owner sign-off
+- **Status:** Phase 0 finalized (2026-12-24); Phase 1 scope **Approved with conditions** (D-03, ADR-0019); Phase 0 baseline otherwise **Proposed**
 - **Date:** 2026-12-24
 - **Related:** [PRODUCT_REQUIREMENTS.md](PRODUCT_REQUIREMENTS.md), [NON_GOALS.md](NON_GOALS.md), [ROADMAP.md](ROADMAP.md), [PHASE_1_BACKLOG.md](PHASE_1_BACKLOG.md)
 
@@ -21,10 +21,12 @@ In scope:
 
 - Cargo workspace with the crate boundaries in [RUST_WORKSPACE_DESIGN.md](RUST_WORKSPACE_DESIGN.md).
 - Domain model, ports, protocol v1, SQLite storage with migrations.
-- Hardware profile v1 on Windows/Linux/macOS: CPU, RAM, GPU identity, memory, disk, OS, and
-  runtime backend probing.
+- Hardware profile v1 on Windows 11 x64, Linux x64 (Ubuntu 24.04 primary validation, 22.04
+  compatibility where practical) and macOS 14+ (Apple Silicon primary, Intel best-effort):
+  CPU, RAM, GPU identity, memory, disk, OS, and runtime backend probing.
 - Inference adapter layer plus a managed **llama.cpp** (`llama-server`) adapter over
-  loopback HTTP, and an OpenAI-compatible HTTP adapter for externally managed local servers.
+  loopback HTTP (production integration only after successful S-1 investigation), and an
+  OpenAI-compatible HTTP adapter for externally managed local servers.
 - Local GGUF model import with hash verification; immutable identity; user-editable display
   name; basic Hugging Face metadata lookup (search/inspect only).
 - Model roles (`llm`, `stt`, `tts`, `embedding`) and the **General Assistant** / **Coding
@@ -49,10 +51,14 @@ In scope:
 - Verification: unit, contract, protocol, storage-migration and integration tests; CI on
   Windows/Linux/macOS; dependency/license checks.
 
-Out of scope for Phase 1: GUI, animations, Quick Invoke, wake word, Companions, full model
-downloader UX, recommendation engine v1 (metadata groundwork only), model-card UI, voice
-capture/playback and STT/TTS pipelines, embeddings/memory retrieval, distributed inference,
-mobile apps, payments.
+**Mandatory exclusions for Phase 1 (owner-approved D-03):** no graphical UI; no complete
+recommendation engine v1; no online model downloader; no voice pipeline implementation; no
+Quick Invoke implementation; no Veyra Companions implementation; no distributed inference
+implementation. Also out of scope: model-card UI, embeddings/memory retrieval, mobile apps,
+payments. Technical gates: production llama.cpp sidecar integration after successful S-1;
+schema v1 not frozen before S-3/D-07; preserve ADR-0018; do not implement future-phase
+functionality prematurely. The approved [PHASE_1_BACKLOG.md](PHASE_1_BACKLOG.md) is the
+authoritative scope reference.
 
 ### 2.2 Phase 2 — Desktop client, model selection/onboarding, recommendation, memory and benchmarks
 
@@ -117,15 +123,18 @@ mobile apps, payments.
 
 | Platform | Phase 1 | Phase 2 | Phase 3 | Later |
 |---|---|---|---|---|
-| Windows 11 x64 | Host + CLI | Desktop client (developer build) | Signing/packaging polish | Quick Invoke, companions |
-| Linux x64 | Host + CLI | Desktop client (developer build) | Packaging (deb/AppImage/Flatpak research) | Quick Invoke (portal-dependent) |
-| macOS 14+ (Apple Silicon primary) | Host + CLI | Desktop client (developer build) | Signing/notarization + distribution | Quick Invoke (App Intents on macOS where supported; Swift extension design required) |
-| Android | — | — | Client | Assistant role, Quick Invoke |
-| iOS / iPadOS | — | — | Client | App Intents, Shortcuts, Action Button |
+| Windows 11 x64 (priority 1) | Host + CLI | Desktop client (developer build) | Signing/packaging polish | Quick Invoke, companions |
+| Linux x64 — Ubuntu 24.04 primary validation, 22.04 where practical (priority 2) | Host + CLI | Desktop client (developer build) | Packaging (deb/AppImage/Flatpak research) | Quick Invoke (portal-dependent) |
+| macOS 14+ — Apple Silicon primary, Intel best-effort (priority 3) | Host + CLI | Desktop client (developer build) | Signing/notarization + distribution | Quick Invoke (App Intents on macOS where supported; Swift extension design required) |
+| Android (future client priority 4) | — | — | Client | Assistant role, Quick Invoke |
+| iOS / iPadOS (future client priority 5) | — | — | Client | App Intents, Shortcuts, Action Button |
 
-Mobile **hosting** (running the AI engine on a phone/tablet) is a future, best-effort goal. It
-is not part of the initial product because of background execution limits, thermal
-constraints and memory pressure documented in [CROSS_PLATFORM_RESEARCH.md](CROSS_PLATFORM_RESEARCH.md).
+All five operating systems remain in the long-term product vision. Mobile implementation is
+postponed, not abandoned. Mobile **hosting** (running the AI engine on a phone/tablet) is a
+future, best-effort goal and is **not** part of the initial product; no initial mobile hosting
+commitment is implied. It is not part of the initial product because of background execution
+limits, thermal constraints and memory pressure documented in
+[CROSS_PLATFORM_RESEARCH.md](CROSS_PLATFORM_RESEARCH.md).
 
 ## 5. Scope boundaries that must not drift
 

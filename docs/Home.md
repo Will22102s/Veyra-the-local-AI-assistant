@@ -8,8 +8,9 @@ inference, user-controlled data, hardware-aware model recommendations and intero
 - [[AGENTS|Agent contract]] — mandatory workflow, non-negotiables, doc map, completion checklist
 - [[agent-context]] — persistent brief for agents (loaded by `opencode.json`)
 - [[ENGINEERING_CONVENTIONS]] — documentation, testing, architecture governance, knowledge management
-- [[status/CURRENT_STATUS|Current status]] — verified state (Phase 0 complete; no code yet)
-- [[PHASE_0_READINESS|Phase 0 readiness assessment]] — verdict: **READY WITH CONDITIONS**
+- [[status/CURRENT_STATUS|Current status]] — verified state (Phase 0 finalized; Phase 1 partially authorized; no code yet)
+- [[PHASE_0_READINESS|Phase 0 readiness assessment]] — verdict: **PHASE 0 FINALIZED — PHASE 1 PARTIALLY AUTHORIZED** (M0/Wave 1A start authorized; gated milestones pending)
+- [[reviews/PHASE_0_FINALIZATION_REPORT|Phase 0 finalization report]] — owner approvals D-01/D-02/D-03/D-23 and authorization matrix
 - [[PHASE_1_BACKLOG|Phase 1 backlog]] — milestones M0–M7 and spikes
 - [[OPEN_DECISIONS]] — unresolved decisions requiring owner/architect input
 - [[RISK_REGISTER]] — engineering risks
@@ -63,22 +64,24 @@ inference, user-controlled data, hardware-aware model recommendations and intero
   - [[adr/ADR-0006-sqlite-system-of-record|0006 — SQLite system of record]]
   - [[adr/ADR-0007-deny-by-default-permissions|0007 — Deny-by-default permissions]]
   - [[adr/ADR-0008-documentation-and-knowledge-governance|0008 — Documentation and knowledge governance]]
+  - [[adr/ADR-0013-apache-2-core-license|0013 — Apache-2.0 core license (owner-approved 2026-12-24)]]
+  - [[adr/ADR-0014-platform-priorities-and-minimum-targets|0014 — Platform priorities (owner-approved 2026-12-24)]]
   - [[adr/ADR-0015-model-intelligence-responsibility-separation|0015 — Separated model-intelligence responsibilities & target-scoped selection]]
+  - [[adr/ADR-0018-phase1-model-selection-contract-subset|0018 — Phase 1 model-selection/voice-profile contract subset]]
+  - [[adr/ADR-0019-phase1-scope-and-execution-waves|0019 — Phase 1 scope and execution waves (owner-approved 2026-12-24)]]
 - Proposed (require approval/spikes):
   - [[adr/ADR-0009-initial-inference-runtime-llamacpp-sidecar|0009 — llama.cpp sidecar strategy (S-1, D-05)]]
   - [[adr/ADR-0010-host-client-transport-discovery-pairing|0010 — Transport, discovery, pairing (S-2, D-06)]]
   - [[adr/ADR-0011-encryption-at-rest|0011 — Encryption at rest (S-3, D-07)]]
   - [[adr/ADR-0012-desktop-ui-stack-tauri-v2|0012 — Desktop UI: Tauri v2 (D-08)]]
-  - [[adr/ADR-0013-apache-2-core-license|0013 — Apache-2.0 core license (D-01)]]
-  - [[adr/ADR-0014-platform-priorities-and-minimum-targets|0014 — Platform priorities (D-02)]]
   - [[adr/ADR-0016-model-selection-onboarding-workflow|0016 — Model selection modes & onboarding workflow (D-17/D-18/D-20)]]
   - [[adr/ADR-0017-independent-optional-voice-components|0017 — Independent optional voice components (D-16/D-19)]]
-  - [[adr/ADR-0018-phase1-model-selection-contract-subset|0018 — Phase 1 model-selection/voice-profile contract subset (accepted)]]
 
 ## Phase records and reviews
 
 - [[reviews/PHASE_0_CLOSURE_REVIEW|Phase 0 closure review]] — independent architecture review, reconciliation and Phase 1 readiness
-- [[reviews/PHASE_0_OWNER_DECISION_BRIEF|Phase 0 owner decision brief]] — D-01, D-02, D-03, D-23 approval preparation (not approved)
+- [[reviews/PHASE_0_OWNER_DECISION_BRIEF|Phase 0 owner decision brief]] — D-01, D-02, D-03, D-23 approval preparation
+- [[reviews/PHASE_0_FINALIZATION_REPORT|Phase 0 finalization report]] — owner approvals recorded 2026-12-24; Phase 0 finalized; Phase 1 partially authorized
 
 - [[phases/PHASE_0_FOUNDATION|Phase 0 — Foundation, Research & Architectural Blueprint]] — complete 2026-12-24
 
@@ -108,10 +111,13 @@ is enabled.
 
 ## Current status
 
-- **Phase 0 complete (2026-12-24), including the Model Intelligence & Selection addendum.**
-  All required documents, research notes, ADRs (19 files: 11 accepted, 8 proposed) and governance
-  registers exist; verification performed (see [[status/CURRENT_STATUS]]).
-- **Phase 1 not started.** No Cargo workspace, crate, binary, test or UI exists.
-- **Verdict: READY WITH CONDITIONS** — owner approvals (D-01, D-02, D-03) and spikes
-  S-1/S-2/S-3 required before dependent milestones; addendum decisions D-16…D-20 required
-  before Phase 2 selection/voice work. See [[PHASE_0_READINESS]].
+- **Phase 0 finalized (2026-12-24), including the Model Intelligence & Selection addendum,
+  closure review and owner approvals.** All required documents, research notes, ADRs (20 files:
+  14 accepted, 6 proposed) and governance registers exist; verification performed (see
+  [[status/CURRENT_STATUS]]).
+- **Phase 1 not started; partially authorized.** M0 and Wave 1A start are authorized; Wave 1B
+  (M3) starts after M2 and the M1 schema freeze (S-3 + D-07) and D-18 provisional constants;
+  M4/M5/M6/M7 and Phase 1 completion remain gated by S-1/S-2/S-3 and decisions D-05/D-06/D-07/
+  D-09/D-15/D-21/D-22. No Cargo workspace, crate, binary, test or UI exists.
+- **Verdict: PHASE 0 FINALIZED — PHASE 1 PARTIALLY AUTHORIZED.** See [[PHASE_0_READINESS]] §5
+  and [[reviews/PHASE_0_FINALIZATION_REPORT]].

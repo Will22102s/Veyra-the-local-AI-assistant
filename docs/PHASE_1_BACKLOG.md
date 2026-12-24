@@ -1,7 +1,7 @@
 # Veyra — Phase 1 Implementation Backlog
 
-- **Status:** Proposed (2026-12-24; corrected by [PHASE_0_CLOSURE_REVIEW.md](reviews/PHASE_0_CLOSURE_REVIEW.md)); Phase 1 has not started
-- **Related:** [PHASE_0_READINESS.md](PHASE_0_READINESS.md), [PRODUCT_SCOPE.md](PRODUCT_SCOPE.md), [ARCHITECTURE.md](ARCHITECTURE.md), [RUST_WORKSPACE_DESIGN.md](RUST_WORKSPACE_DESIGN.md), [INTERFACE_CONTRACTS.md](INTERFACE_CONTRACTS.md), [OPEN_DECISIONS.md](OPEN_DECISIONS.md), [ADR-0018](adr/ADR-0018-phase1-model-selection-contract-subset.md)
+- **Status:** **Owner-approved scope and waves 2026-12-24** (D-03 with conditions, D-23; ADR-0019); Phase 1 not started. Authorization: M0, M1 core and M2 + S-1/S-2/S-3 may begin; Wave 1B/M3 and gated milestones M4–M7 require their listed gates.
+- **Related:** [PHASE_0_READINESS.md](PHASE_0_READINESS.md), [PRODUCT_SCOPE.md](PRODUCT_SCOPE.md), [ARCHITECTURE.md](ARCHITECTURE.md), [RUST_WORKSPACE_DESIGN.md](RUST_WORKSPACE_DESIGN.md), [INTERFACE_CONTRACTS.md](INTERFACE_CONTRACTS.md), [OPEN_DECISIONS.md](OPEN_DECISIONS.md), [ADR-0018](adr/ADR-0018-phase1-model-selection-contract-subset.md), [ADR-0019](adr/ADR-0019-phase1-scope-and-execution-waves.md), [PHASE_0_FINALIZATION_REPORT.md](reviews/PHASE_0_FINALIZATION_REPORT.md)
 
 Tasks are ordered by dependency and priority. `P0` = blocks the phase; `P1` = required for
 Phase 1 exit; `P2` = nice-to-have inside Phase 1 if time permits. Every milestone ends with
@@ -9,25 +9,30 @@ tests, documentation sync and status update. Nothing from Phase 2+ (GUI, downloa
 recommendation engine v1, model-card UI, voice pipeline, embeddings, Quick Invoke,
 Companions, distributed inference) is in scope.
 
-**Execution waves (D-23):** Phase 1 may be executed as one phase or split into **1A** (M0,
-M1 core, M2, M4, M5 core, M6, M7 core host/CLI) and **1B** (M3 hardware/model import/
-estimator/selection/profile plus addendum CLI surfaces). The owner decides D-23 before
-Phase 1 start; either way the dependency order below applies.
+**Execution waves (D-23 — APPROVED 2026-12-24):** Phase 1 is split into **Wave 1A — Core
+Host and CLI Foundation** (M0, M1 core, M2, M4, M5 core, M6, M7 core host/CLI) and **Wave 1B
+— Model Intelligence and Selection Foundations** (M3 hardware/model import/estimator/
+selection/profile plus addendum CLI surfaces). **Both waves are required for Phase 1
+completion.** M0 before dependent implementation; **S-3 before M1-04 schema freeze**; **S-1
+before M4**; **S-2 before M6**; S-1 and S-2 investigations may run alongside suitable M1/M2
+work; all milestone dependencies and security gates are preserved and spikes must not be
+bypassed. See ADR-0019 and `PHASE_0_READINESS.md` §5 for the authorization matrix.
 
 ## 0. Decisions and prerequisites (before dependent milestones)
 
 | ID | Item | Owner | Blocks | Priority |
 |---|---|---|---|---|
-| P1-DEC-01 | Approve license (D-01 / ADR-0013) so Cargo metadata and `cargo deny` allowlist are final | Owner | M0 dependency checks | P0 |
-| P1-DEC-02 | Approve platform priority and minimum targets (D-02 / ADR-0014) | Owner | M0 CI matrix | P0 |
-| P1-DEC-03 | Approve Phase 1 scope (D-03, explicitly including ADR-0018 Phase 1 contract subset) | Owner | Phase 1 start | P0 |
+| P1-DEC-01 | Approve license (D-01 / ADR-0013) so Cargo metadata and `cargo deny` allowlist are final | Owner | M0 dependency checks | **APPROVED 2026-12-24 — Apache-2.0** |
+| P1-DEC-02 | Approve platform priority and minimum targets (D-02 / ADR-0014) | Owner | M0 CI matrix | **APPROVED 2026-12-24** |
+| P1-DEC-03 | Approve Phase 1 scope (D-03, including ADR-0018 subset; exclusions and gates per ADR-0019) | Owner | Phase 1 start | **APPROVED WITH CONDITIONS 2026-12-24** |
 | P1-DEC-04 | Confirm Phase 1 toolchain/MSRV (≥1.95) and PATH handling (`~/.cargo/bin`) | Architect | M0 | P0 |
 | P1-DEC-05 | Run spikes S-1/S-2/S-3 and approve D-05/D-06/D-07 (ADR-0009/0010/0011); S-3 before M1-04 schema v1 freeze | Architect + owner | M4 (runtime), M6 (pairing), M1-04 freeze/M7 (encryption) | P0 |
 | P1-DEC-06 | Decide runtime binary distribution (D-04) | Owner + architect | M4 packaging, Phase 2 | P1 |
 | P1-DEC-07 | Decide headless secure-storage fallback UX (D-15) | Architect + owner | M1-06 / M6-02 key storage | P0 |
 | P1-DEC-08 | Decide memory scope for Phase 1 (D-09) | Owner | M5 minimal memory | P1 |
 | P1-DEC-09 | Decide local-admin authentication mechanism (D-21) | Architect + owner | M6-02/M6-04 | P0 |
-| P1-DEC-10 | Decide Phase 1 execution split/waves (D-23) | Owner | Phase 1 start | P1 |
+| P1-DEC-10 | Decide Phase 1 execution split/waves (D-23) | Owner | Phase 1 start | **APPROVED 2026-12-24 — split 1A + 1B** |
+| P1-DEC-11 | Record D-18 provisional estimator constants (headroom, fit thresholds, unified working-set cap) | Architect + owner | M3-08 (Wave 1B) | P1 |
 
 ## 1. Milestones
 
@@ -60,15 +65,15 @@ deny` passes; dependency rules enforced; verification commands documented.
 | P1-M1-01 | `veyra-core`: IDs, `ModelIdentity` (role + artifact manifest + hash_source per ADR-0005 Amendment 1), `Installation`, `AssistantProfile` (General/Coding, role bindings, independent voice settings default off), `Conversation`, `Turn`, `Message`, permissions, capabilities, `VeyraError` taxonomy | Unit tests for canonical identity hash (incl. role/manifest), serialization, error codes | P0 |
 | P1-M1-02 | `veyra-core::ports`: canonical list in INTERFACE_CONTRACTS §4 — `InferenceRuntime` (engine-facing port), `ConversationStore` (incl. turn lookup/guarded transitions), `MemoryStore` (scoped/scored retrieval), `PermissionGate` (request id + cancel), `ToolRegistry`/`ToolExecutor`, `HardwareProbe`, `ModelSource` (single discovery port), `SecretStore`, `Clock`, `IdGenerator` + in-memory fakes | Engine can be written against fakes | P0 |
 | P1-M1-03 | `veyra-protocol`: v1 DTOs, event envelope (`event_seq`), SSE formatting/parsing, host-level `/v1/events` shapes, error mapping, capability negotiation, pairing message shapes, platform capabilities | Golden JSON fixtures + compatibility tests (unknown fields ignored) | P0 |
-| P1-M1-04 | `veyra-storage`: SQLite open/pragmas, schema v1 per STORAGE_DESIGN §3 (models incl. manifest/hash_source, conversations, turns/messages with input_modality, profiles, devices/pairing/grants, audit, settings, migrations, `idempotency_key`, `selection_session`, `license_acceptance`, `installation_estimate_snapshot`, `metadata_cache`, `hardware_profile_cache`); **download_job/attachments are not v1**; migration harness | Repository contract tests, migration tests from v0, sequence/idempotency transaction tests; schema v1 frozen only after S-3 decision or neutral ciphertext columns | P0 |
+| P1-M1-04 | `veyra-storage`: SQLite open/pragmas, schema v1 per STORAGE_DESIGN §3 (models incl. manifest/hash_source, conversations, turns/messages with input_modality, profiles, devices/pairing/grants, audit, settings, migrations, `idempotency_key`, `selection_session`, `license_acceptance`, `installation_estimate_snapshot`, `metadata_cache`, `hardware_profile_cache`); **download_job/attachments are not v1**; migration harness | Repository contract tests, migration tests from v0, sequence/idempotency transaction tests; **schema v1 NOT frozen before S-3 and D-07 are resolved** (owner D-03 condition) | P0 |
 | P1-M1-05 | `veyra-storage`: export model (`ExportBundle`), encrypted backup/export baseline, delete cascades | Round-trip/delete/encrypted-backup tests | P1 |
 | P1-M1-06 | `veyra-platform`: paths, OS info, secure random, `SecretStore` trait + OS implementations + capability reporting (D-15 fallback) | Tests with fake keychain; Linux headless capability path | P1 |
 | P1-M1-07 | Addendum domain: `ModelRole` (`llm`, `stt`, `tts`, `embedding`; `vision_projector` reserved), General/Coding `AssistantProfile` kinds, role bindings, independent voice input/output settings (default off), `ModelCardData` (rating may be `Unrated`), selection/estimate DTOs (`CandidateRef`, `TargetDeviceRef`, `EstimateInputsSnapshot`) | Protocol golden fixtures + storage/profile tests; voice default off; missing voice model blocks only voice | P0 |
 | P1-M1-08 | Addendum ports/state: `ModelSource` (single), `ResourceEstimator`, `RecommendationEngine`, `SelectionService` state machine, `InstallPlan`/`InstallPreflight`/`ConfirmationId`, `DownloadManager`/`VerificationService` traits with fakes; `TargetDeviceRef` threaded through requests; no `ModelDiscovery` duplicate | Contract tests: no download without persisted confirmed plan; target device passed explicitly; estimator deterministic per version; stale snapshot invalidates | P0 |
 
 **Exit:** protocol/storage contract tests pass without network or runtime; schema v1
-established (after S-3 or with neutral ciphertext columns); export/delete behavior tested;
-model roles/profile/voice schema and selection interfaces established.
+established only after S-3 and D-07 are resolved; export/delete behavior tested; model
+roles/profile/voice schema and selection interfaces established.
 
 ### M2 — Runtime abstraction, contract suite and spikes (parallel with M1/M3)
 
@@ -89,7 +94,7 @@ model roles/profile/voice schema and selection interfaces established.
 | P1-M3-05 | `veyra-models`: GGUF format allowlist, bounded metadata parser, SHA-256 verification, artifact manifest (`artifact_manifest_sha256`), `hash_source` provenance, canonical `ModelIdentityId`, installation/display-name logic, local import (local-admin/configured import dir, containment) | Import/reject tests (pickle rejected, hash mismatch rejected, locally-computed hash warning/ack, rename preserves identity, shared artifact preserved) | P0 |
 | P1-M3-06 | Hugging Face metadata client (search/inspect/tree/README + bounded config.json/GGUF header Range) with fixtures and no download; explicit metadata sources; server/client filter coverage; gated enum; token only to `huggingface.co`, redirect auth strip; metadata cache + 429/pagination handling | Wiremock/recorded fixture tests; no default network in tests | P1 |
 | P1-M3-07 | Compatibility check (format/arch/runtime support, capability evidence tiers) and warnings; tool calling as scoring/warning pre-install + runtime gate | Unit tests with fixture metadata | P1 |
-| P1-M3-08 | **ResourceEstimator v0** (pure, versioned, core types only): download/installed disk/staging_peak/free_space_required, RAM/VRAM ranges with per-field source/confidence, fit class with provisional D-18 constants, performance `Unknown` unless versioned heuristic published, assumptions/warnings, profile resource plan including optional STT/TTS; deterministic (injected clock) | Unit/property tests for GGUF LLM metadata fixtures; unified memory single-headroom; no fabricated values; estimator/policy version recorded | P0 |
+| P1-M3-08 | **ResourceEstimator v0** (pure, versioned, core types only; Wave 1B; requires P1-DEC-11/D-18 provisional constants): download/installed disk/staging_peak/free_space_required, RAM/VRAM ranges with per-field source/confidence, fit class with provisional D-18 constants, performance `Unknown` unless versioned heuristic published, assumptions/warnings, profile resource plan including optional STT/TTS; deterministic (injected clock) | Unit/property tests for GGUF LLM metadata fixtures; unified memory single-headroom; no fabricated values; estimator/policy version recorded | P0 |
 | P1-M3-09 | **Selection/install pipeline for local import:** selection session state machine, `InstallPreflight`, explicit confirmation → persisted `InstallPlan` + estimate snapshot + pending license, `VerificationService` (allowlist, bounded metadata, SHA-256/size, manifest), atomic registration of identity + installation + finalized license acceptance; separate discovery/estimation/recommendation/selection/download/verification/management/runtime interfaces | Tests: preflight blockers (disk/format/license/hash policy), no registration before verification, stale estimate invalidates choice, pickle rejected, license recorded in same transaction, local path restricted | P0 |
 | P1-M3-10 | `ModelCardData` assembly (data only; no UI) from candidate + estimate + compatibility + license + provenance; rating may be `Unrated` | Contract tests against fixture candidates; ranges/confidence/source labels present | P1 |
 | P1-M3-11 | *(removed from Phase 1)* Recommendation engine v1 is Phase 2; no product ranking in Phase 1 | — | — |

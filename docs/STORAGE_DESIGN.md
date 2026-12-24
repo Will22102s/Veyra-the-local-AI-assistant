@@ -364,8 +364,8 @@ may lack a Secret Service.
 **Recommendation (proposed):** run spike S-3 in Phase 1 comparing Option A, Option B and
 Option C on all three desktop targets (and mobile cross-compile feasibility) for build
 complexity, performance and key recovery UX, then accept one via ADR-0011 **before the
-M1-04 schema v1 freeze** (or include neutral ciphertext envelope/key-version columns and a
-declared FTS strategy in v1). Until then, Phase 1 development uses non-sensitive test data
+M1-04 schema v1 freeze** (owner-approved D-03 condition: schema v1 must not be frozen before
+S-3 and D-07 are resolved). Until then, Phase 1 development uses non-sensitive test data
 and isolates a `StorageCipher` abstraction:
 
 ```rust

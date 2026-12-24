@@ -11,8 +11,8 @@ its entry conditions are met and ends only when its exit criteria are verified.
 
 | Phase | Name | Primary outcome | Status |
 |---|---|---|---|
-| 0 | Foundation, Research & Architectural Blueprint | Implementation-ready docs, research, ADRs, readiness gate | **Complete (2026-12-24)** |
-| 1 | Headless Assistant Core, Host & CLI | Workspace, domain, storage, hardware profile, inference adapters, engine, permissions, host service, pairing, CLI client | Not started |
+| 0 | Foundation, Research & Architectural Blueprint | Implementation-ready docs, research, ADRs, readiness gate | **Complete / finalized (2026-12-24)** |
+| 1 | Headless Assistant Core, Host & CLI | Workspace, domain, storage, hardware profile, inference adapters, engine, permissions, host service, pairing, CLI client | **Partially authorized** — M0/Wave 1A start authorized; gated milestones pending; not started |
 | 2 | Desktop Client, Model Selection/Onboarding, Recommendation & Memory | Tauri desktop shell, HF model intelligence, explainable recommendations, benchmarks, memory v1, verified downloader | Not started |
 | 3 | Mobile Clients & Cross-Device Polish | Android + iOS/iPadOS clients, offline cache, packaging/signing, accessibility | Not started |
 | 4 | Quick Invoke | Shortcuts, platform assistant integrations, Quick Panel, optional wake word | Not started |
@@ -32,36 +32,47 @@ Delivered:
   estimation, installation/verification), hardware profiling, cross-platform, security,
   licensing — all dated 2026-12-24 with sources.
 - Governance: threat model, risk register, assumptions, open decisions (D-01…D-24), ADR
-  index and 19 ADR files (11 accepted, 8 proposed).
+  index and 20 ADR files (14 accepted, 6 proposed); owner approvals D-01/D-02/D-03/D-23
+  recorded 2026-12-24.
 - Project instructions: `AGENTS.md`, engineering conventions, Obsidian vault, Graphify config.
-- Readiness assessment and Phase 1 backlog.
+- Readiness assessment, Phase 1 backlog, closure review and owner decision brief.
 
-**Exit:** verified document set; verdict **READY WITH CONDITIONS** (see
-[PHASE_0_READINESS.md](PHASE_0_READINESS.md)).
+**Exit:** verified document set; owner approvals recorded; Phase 0 finalized with verdict
+**PHASE 0 FINALIZED — PHASE 1 PARTIALLY AUTHORIZED** (see
+[PHASE_0_READINESS.md](PHASE_0_READINESS.md) and
+[reviews/PHASE_0_FINALIZATION_REPORT.md](reviews/PHASE_0_FINALIZATION_REPORT.md)).
 
 ## Phase 1 — Headless Assistant Core, Host & CLI
 
-**Entry conditions (from the readiness gate):**
+**Entry conditions / authorization (as of 2026-12-24):**
 
-- Owner approves D-01 (license), D-02 (platform priorities), D-03 (Phase 1 scope, explicitly
-  including the addendum Phase 1 contract subset accepted in ADR-0018).
-- Technical spikes S-1 (llama.cpp sidecar on loopback), S-2 (pairing + TLS transport), and
-  S-3 (SQLCipher vs app-level AEAD cross-platform build) are **scheduled and time-boxed**,
-  and must complete before their dependent milestones: S-1 before M4; S-2 before M6 pairing;
-  S-3 before the M1-04 schema v1 freeze and M7 encryption work.
+- **Owner approvals recorded 2026-12-24:** D-01 (Apache-2.0 core), D-02 (platform priorities),
+  D-03 (Phase 1 scope with conditions), D-23 (execution waves 1A/1B).
+- **M0 and Wave 1A start are authorized.** Technical spikes S-1 (llama.cpp sidecar), S-2
+  (pairing + TLS + local-admin auth) and S-3 (encryption at rest) are scheduled/time-boxed
+  and must complete before their dependent milestones: **S-1 before M4; S-2 before M6;
+  S-3 before the M1-04 schema v1 freeze and M7**. S-1/S-2 may run alongside suitable M1/M2
+  work.
+- **Wave 1B is not yet authorized to begin:** it starts after M2 mock/contract suite and the
+  M1 schema freeze (requires S-3/D-07); M3-08 also requires D-18 provisional constants.
 - D-05/D-06/D-07 are accepted at their milestone gates (M4/M6/M7); D-08 (desktop UI stack)
-  is a Phase 2 decision, not a Phase 1 entry condition. D-09 is needed before M5 minimal
-  memory; D-15 before M1-06/M6-02 key storage; D-16…D-20 are Phase 2 gates.
-- Rust toolchain confirmed on CI runners for Windows/Linux/macOS (pinned runner images).
+  is a Phase 2 decision. D-09 before M5-07; D-15 before M1-06/M6-02; D-21 before M6-02/M6-04;
+  D-16…D-20 are Phase 2 gates; D-24 is Phase 3.
+- Rust toolchain confirmed on CI runners for Windows/Linux/macOS (pinned runner images:
+  Ubuntu 24.04 primary, Ubuntu 22.04 compatibility where practical, Windows 11 x64,
+  macOS 14+ Apple Silicon primary).
 
-**Scope:** see [PRODUCT_SCOPE.md](PRODUCT_SCOPE.md) §2.1 and [PHASE_1_BACKLOG.md](PHASE_1_BACKLOG.md).
-Phase 1 also includes the model-role/profile schema (General/Coding; voice slots default
-off), resource estimator v0 with provenance/confidence (performance may be `Unknown` until
-benchmarks exist), `SelectionService`/`InstallPlan`/preflight, separated model-intelligence
-interfaces, local-import verification/license recording, and basic HF metadata lookup per
-[PHASE_0_CLOSURE_REVIEW.md](reviews/PHASE_0_CLOSURE_REVIEW.md) and
-[MODEL_SELECTION_AND_ONBOARDING.md](MODEL_SELECTION_AND_ONBOARDING.md) §14. It does not
-include the downloader, recommendation engine v1, model-card UI or voice pipeline.
+**Scope (D-03 approved with conditions; authoritative reference: `PHASE_1_BACKLOG.md`):**
+headless host, CLI, core Rust libraries, workspace/CI foundations, domain models and
+interface contracts, SQLite foundations, hardware profiling foundations, model identity and
+metadata, inference abstractions, model selection and installation contracts, local GGUF
+import workflow, resource estimator v0, General Assistant and Coding Assistant profiles,
+independent voice settings default off, host service, tools and permission foundations.
+**Mandatory exclusions:** no graphical UI, no complete recommendation engine v1, no online
+model downloader, no voice pipeline implementation, no Quick Invoke, no Veyra Companions, no
+distributed inference. Technical gates: S-1 before production llama.cpp sidecar integration;
+schema v1 not frozen before S-3/D-07; preserve ADR-0018; do not implement future-phase
+functionality prematurely.
 
 **Exit criteria:**
 
@@ -96,16 +107,17 @@ recommendation/benchmark scope and resolves D-16 (voice engines/phase), D-17 (au
 policy), D-18 (calibration thresholds), D-19 (voice runtime/audio retention), D-20 (candidate
 catalog) as needed.
 
-**Scope:** Tauri v2 desktop client; model selection and onboarding workflow (General and
-Coding Assistant profiles; independent optional voice input/output toggles; hardware-based
-automatic recommendation or manual pick from recommended candidates; manual HF search/filter
-with mandatory validation); model-card UI (detail, comparison, keyboard/arrow navigation,
-accessible list view); explainable per-task/profile recommendations with relative ratings;
-resource estimation calibrated by the local benchmark harness; verified resumable downloader
-with preflight, explicit confirmation, cancel/recovery, license acceptance and storage
-management; memory v1 (local embeddings/keyword, provenance, edit/delete); optional STT/TTS
-model selection and independent voice settings (voice pipeline/adapters per D-16). Quick
-Panel and Quick Invoke remain Phase 4.
+**Scope:** Tauri v2 desktop client (Windows 11 x64, Linux x64 Ubuntu 24.04 primary/22.04
+where practical, macOS 14+ Apple Silicon primary); model selection and onboarding workflow
+(General and Coding Assistant profiles; independent optional voice input/output toggles;
+hardware-based automatic recommendation or manual pick from recommended candidates; manual
+HF search/filter with mandatory validation); model-card UI (detail, comparison,
+keyboard/arrow navigation, accessible list view); explainable per-task/profile
+recommendations with relative ratings; resource estimation calibrated by the local benchmark
+harness; verified resumable downloader with preflight, explicit confirmation, cancel/recovery,
+license acceptance and storage management; memory v1 (local embeddings/keyword, provenance,
+edit/delete); optional STT/TTS model selection and independent voice settings (voice
+pipeline/adapters per D-16). Quick Panel and Quick Invoke remain Phase 4.
 
 **Exit:** desktop client builds and runs on all three OSes (developer builds; signing,
 notarization and distribution packaging are Phase 3); onboarding/selection flow works with
