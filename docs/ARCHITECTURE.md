@@ -1,0 +1,380 @@
+# Veyra — System Architecture
+
+- **Status:** Phase 0 baseline; architecture decisions recorded in [ADR_INDEX.md](ADR_INDEX.md)
+- **Date:** 2026-12-24
+- **Related:** [SYSTEM_COMPONENTS.md](SYSTEM_COMPONENTS.md), [RUST_WORKSPACE_DESIGN.md](RUST_WORKSPACE_DESIGN.md), [INTERFACE_CONTRACTS.md](INTERFACE_CONTRACTS.md), [DATA_FLOW.md](DATA_FLOW.md), [STORAGE_DESIGN.md](STORAGE_DESIGN.md), [THREAT_MODEL.md](THREAT_MODEL.md)
+
+## 1. Architectural summary
+
+Veyra is a **modular monolith** in a single Rust workspace, deployed as a **centralized
+host–client system**:
+
+- **Host** (`veyra-hostd`) — one device owns data and inference. It runs an embedded HTTP/TLS
+  service, the assistant engine, the storage layer, the model manager, hardware profiler and
+  inference runtime supervisor.
+- **Clients** — CLI (`veyra`), desktop shell, mobile shells — connect to the host over the
+  local network (or loopback). They render conversations, manage models/devices and answer
+  permission prompts. They never need a Veyra cloud service.
+- **Inference runtimes** — external or managed local inference servers (initially
+  `llama-server` from llama.cpp, plus generic OpenAI-compatible HTTP servers) run as
+  separate processes behind the `InferenceRuntime` port. The engine never links a runtime.
+
+The design follows **ports and adapters** at the crate level. `veyra-core` defines domain
+types and ports; `veyra-engine` orchestrates using only ports; infrastructure crates
+implement ports; `veyra-host` composes them; `veyra-client` consumes the wire protocol.
+
+```mermaid
+flowchart LR
+    subgraph ClientDevices["Client devices"]
+        CLI["veyra CLI"]
+        Desktop["Desktop app (Tauri, Phase 2)"]
+        Mobile["Android / iOS apps (Phase 3)"]
+        Quick["Quick Invoke (Phase 4)"]
+        Comp["Companions (Phase 5)"]
+    end
+
+    subgraph HostDevice["Host device (veyra-hostd)"]
+        API["Host API: HTTPS + SSE\npairing · authz · sessions"]
+        Engine["Assistant Engine\norchestration · tools · permissions"]
+        Storage["Storage\nSQLite + migrations"]
+        Models["Model Manager\nidentities · installations · recommendations"]
+        HW["Hardware Profiler"]
+        RTM["Runtime Manager"]
+        LLAMA["llama-server sidecar\n(loopback, per-launch token)"]
+        OtherRT["Other local runtimes\n(Ollama / LM Studio / mistral.rs / vLLM)"]
+    end
+
+    HF["Hugging Face Hub\n(user-initiated only)"]
+
+    CLI -->|"LAN/loopback TLS + SSE"| API
+    Desktop --> API
+    Mobile --> API
+    Quick -.->|"future: invocation intent"| API
+    Comp -.->|"future: read events + actions"| API
+
+    API --> Engine
+    API --> Storage
+    API --> Models
+    API --> HW
+    Engine --> Storage
+    Engine --> RTM
+    Models --> Storage
+    Models --> HW
+    Models -->|"metadata / download"| HF
+    RTM --> LLAMA
+    RTM --> OtherRT
+    LLAMA --> GGUF["Local model store\n(GGUF files, hash-verified)"]
+    OtherRT --> GGUF
+```
+
+## 2. Architectural principles in concrete terms
+
+| Principle | Concrete implementation |
+|---|---|
+| Local-first | Host data and inference live on the host. Only user-initiated model discovery/download contacts Hugging Face. No telemetry by default. |
+| Model-runtime independence | `InferenceRuntime` port in `veyra-core`; engine tests compile with the mock runtime only. |
+| Centralized first, distributed later | One host is authoritative. IDs (UUIDv7), protocol envelopes and the runtime port are chosen so remote/worker runtimes can be added without changing the engine or client contract. |
+| Explicit security boundaries | Loopback default; LAN opt-in; per-device keys and scopes; deny-by-default tools; inference sidecar locked to loopback with a per-launch token and built-in tools disabled. |
+| No premature microservices | One workspace, one host process (plus inference sidecar and optional separate processes only for isolation). |
+| Replaceable components | Runtime adapters, model sources, transports and platform services are ports with one or more implementations. |
+| Rust-first, not Rust-only | Native shells for iOS/Android platform APIs and OS integration; Rust core shared via UniFFI where needed. |
+| Testability | Deterministic clock/ID ports; contract suites per port; no default test touches network, GPU or a real model. |
+
+## 3. Process and deployment topology
+
+### 3.1 Processes on the host
+
+| Process | Role | Isolation reason |
+|---|---|---|
+| `veyra-hostd` | Host API, engine, storage, model manager, hardware profiler, runtime supervisor, mDNS advertisement | Main trusted process; owns keys and data |
+| `llama-server` (child) | Model inference over loopback HTTP | Native C++ runtime; crash/GPU fault isolation; optional user-supplied binary; keeps `veyra-hostd` free of C++ build coupling |
+| External local runtime (optional) | User-managed Ollama/LM Studio/mistral.rs/vLLM endpoint | User choice; not bundled; reached through the OpenAI-compatible adapter |
+| Tool sandbox subprocess (future/optional) | Risky tools (shell, file transforms) where OS sandboxing is available | Least privilege for tool execution |
+
+`veyra-hostd` starts and supervises `llama-server` per loaded model: loopback bind, random
+port, per-launch bearer token, no web UI, no built-in server tools, no MCP proxy, no CORS,
+strict health/readiness checks and graceful shutdown. Details:
+[INFERENCE_RUNTIME_RESEARCH.md](INFERENCE_RUNTIME_RESEARCH.md) §6 and
+[THREAT_MODEL.md](THREAT_MODEL.md) §4.3.
+
+### 3.2 Client processes
+
+| Client | Process model | Phases |
+|---|---|---|
+| `veyra` CLI | One process; embeds `veyra-client`; can also run a local host for development | 1 |
+| Desktop app | Tauri v2 shell (Rust backend + system WebView) embedding `veyra-client` and host admin views; optional embedded host for single-device users | 2 |
+| Mobile apps | Native Swift/Kotlin shell embedding `veyra-client` via UniFFI; platform integrations in native code | 3 |
+| Quick Invoke / Companions | Optional modules/shells using the same client API and events | 4–5 |
+
+The host does not require any GUI. On desktop, a single-device user may later run the host
+as a tray/menu-bar-managed background process; that packaging decision is open (D-12).
+
+## 4. Internal layering
+
+```mermaid
+flowchart TB
+    subgraph Apps["Application / composition layer"]
+        HOST["veyra-host\n(API, pairing, authz, sessions, sync)"]
+        CLIAPP["apps/veyra-cli"]
+        HOSTD["apps/veyra-hostd"]
+    end
+
+    subgraph Core["Domain and orchestration"]
+        ENGINE["veyra-engine\nturn pipeline · tool loop · context"]
+        COREP["veyra-core\nentities · IDs · ports · errors"]
+        PROTO["veyra-protocol\nwire DTOs · versioning · error codes"]
+    end
+
+    subgraph Capabilities["Capability / infrastructure crates"]
+        INF["veyra-inference\nruntime port impls · adapters · mock"]
+        HW["veyra-hardware\nprobes · profile · backend checks"]
+        MODELS["veyra-models\nHF client · normalization · recommend · benchmark"]
+        STORE["veyra-storage\nSQLite · migrations · repositories"]
+        PLAT["veyra-platform\npaths · keychain · OS services"]
+    end
+
+    subgraph ClientSide["Client side"]
+        CLIENT["veyra-client\ndiscovery · pairing · transport · cache"]
+    end
+
+    HOSTD --> HOST
+    CLIAPP --> HOST
+    CLIAPP --> CLIENT
+    HOST --> ENGINE
+    HOST --> INF
+    HOST --> HW
+    HOST --> MODELS
+    HOST --> STORE
+    HOST --> PLAT
+    HOST --> PROTO
+    ENGINE --> COREP
+    INF --> COREP
+    HW --> COREP
+    MODELS --> COREP
+    MODELS --> HW
+    MODELS --> INF
+    STORE --> COREP
+    PROTO --> COREP
+    CLIENT --> PROTO
+    CLIENT --> PLAT
+```
+
+Dependency rules (enforced by review and CI `cargo deny`/`cargo tree` checks):
+
+1. `veyra-core` depends on no other Veyra crate and no I/O-heavy dependency.
+2. `veyra-engine` depends only on `veyra-core` (ports) — never on storage, inference,
+   hardware, models or host.
+3. Capability crates depend on `veyra-core` and implement its ports.
+4. `veyra-host` is the only crate that composes concrete implementations for the host.
+5. `veyra-protocol` depends on `veyra-core` for shared vocabulary but owns wire DTOs; no
+   protocol type leaks into the engine.
+6. `veyra-client` depends on `veyra-protocol` and `veyra-platform`; it never depends on host
+   or storage crates.
+7. No cycles. `cargo deny`/CI check the dependency graph.
+
+## 5. Ports (the stable seams)
+
+Ports live in `veyra-core::ports` (full signatures in [INTERFACE_CONTRACTS.md](INTERFACE_CONTRACTS.md)):
+
+| Port | Responsibility | Phase 1 implementations |
+|---|---|---|
+| `InferenceRuntime` | Load/unload models, describe capabilities, stream generation, cancel, optional embeddings | `llama.cpp` managed adapter, OpenAI-compatible HTTP adapter, mock |
+| `ConversationStore` | Conversations, turns, messages, sequence cursors | SQLite |
+| `MemoryStore` | Long-term memory items and retrieval | SQLite (keyword; embeddings in Phase 2) |
+| `PermissionGate` | Authorize tool/sensitive actions, record decisions | Host-mediated prompt + SQLite grants |
+| `ToolRegistry` / `ToolExecutor` | Explicit tool catalog and bounded execution | Built-in safe tools |
+| `HardwareProbe` | Produce `HardwareProfile` | OS probes in `veyra-hardware` |
+| `ModelSource` | Search/inspect/resolve model artifacts | Hugging Face client |
+| `SecretStore` | Device keys and data keys | `veyra-platform` (OS secure storage) |
+| `Clock`, `IdGenerator` | Deterministic time and IDs | System (UUIDv7) / fake in tests |
+
+## 6. Asynchronous execution model
+
+- **Runtime:** Tokio multi-threaded runtime inside `veyra-hostd` and the CLI. No global
+  runtime in library crates; async functions are runtime-agnostic.
+- **Inference concurrency:** one loaded model handle is served by a single inference worker
+  with a bounded queue. Multiple models may be loaded if memory allows (Phase 2+); the
+  runtime manager tracks memory reservations and refuses loads that would exceed budget.
+- **Admission control:** bounded `mpsc` channels and semaphores; per-turn cancellation via
+  `tokio_util::sync::CancellationToken`. Dropping a stream cancels generation upstream.
+- **Blocking work:** filesystem hashing, parsing large metadata, SQLite calls via dedicated
+  blocking worker/connection, and archive operations run on `spawn_blocking` or dedicated
+  threads — never on async worker threads.
+- **Backpressure:** token streams are coalesced/batched (e.g. 20–50 ms or N tokens) before
+  SSE emission so slow clients cannot exhaust memory; per-session outbound buffers are bounded.
+- **Shutdown:** cancellation token broadcast; inference child processes receive graceful
+  shutdown then kill after timeout; SQLite WAL checkpointed; in-flight turns marked
+  `interrupted`.
+
+## 7. Event architecture
+
+Veyra does **not** use a global event bus, actor framework or event sourcing. Events are
+explicit, typed streams scoped to a turn or a session.
+
+- **Engine events (`TurnEvent`)** — produced by `veyra-engine` as it runs a turn:
+  `TurnStarted`, `ReasoningDelta`, `TextDelta`, `ToolCallRequested`, `PermissionRequested`,
+  `PermissionDecided`, `ToolExecutionStarted`, `ToolExecutionFinished`, `Usage`,
+  `TurnCompleted`, `TurnCancelled`, `TurnFailed`.
+- **Persistence vs streaming:** durable state is written to `conversation`/`message`/`turn`
+  tables; the event stream is an ephemeral projection with a monotonically increasing
+  `seq` per turn. Clients that reconnect can fetch persisted messages and resume the stream
+  from `Last-Event-ID` while the turn is live.
+- **Protocol events (`ServerEvent`)** — `veyra-protocol` wraps turn events plus host-level
+  events (device paired/revoked, model installation changed, hardware profile changed).
+  Every envelope carries `event_id`, `seq`, `host_id`, `ts`, `protocol_version`.
+- **Host internal events** — runtime manager state changes and model installation changes
+  use `tokio::sync::broadcast` with bounded capacity; lagging subscribers resync from
+  storage rather than replaying history.
+
+Events are additive within protocol v1. Removing or reinterpreting a field is a breaking
+change.
+
+## 8. Error handling model
+
+- **Typed errors in libraries:** `thiserror` enums per crate; `anyhow` only in binary entry
+  points for context. No `unwrap`/`expect` on untrusted input or I/O paths.
+- **Core error taxonomy (`VeyraError`):** `Validation`, `NotFound`, `Conflict`,
+  `PermissionDenied`, `Unauthenticated`, `RuntimeUnavailable`, `ModelIncompatible`,
+  `ModelNotFound`, `ResourceExhausted`, `Cancelled`, `Timeout`, `Storage`, `Transport`,
+  `Protocol`, `Unsupported`, `Internal`.
+- **Stable wire codes:** each error maps to a stable string code in `veyra-protocol`
+  (e.g. `permission_denied`, `model_incompatible`, `turn_cancelled`) plus a human message.
+  Wire errors never contain secrets, raw paths outside the data dir, or model content.
+- **Failure isolation:** a runtime crash fails the current turn and marks the runtime
+  unhealthy; the host stays up. A tool failure returns a structured tool error to the engine.
+  A malformed model artifact is rejected before registration.
+- **Retries:** only idempotent operations retry (metadata GET, SSE reconnect, discovery);
+  generation is never silently retried after partial output. Idempotency keys protect turn
+  creation against duplicate POSTs.
+
+## 9. Configuration, paths and secrets
+
+- **Precedence:** CLI flags > environment variables > config file > compiled defaults.
+- **Config format:** TOML (`config.toml`) with a `config_version` field, parsed into typed
+  structs; unknown keys warn, invalid values fail startup with a clear message.
+- **Data directory:** resolved per OS by `veyra-platform` (`directories` crate conventions):
+  - Linux: `$XDG_DATA_HOME/veyra` or `~/.local/share/veyra`
+  - macOS: `~/Library/Application Support/Veyra`
+  - Windows: `%LOCALAPPDATA%\Veyra`
+  - Config, cache, logs and models live in separate documented subdirectories.
+- **Secrets:** never in `config.toml`. Device private keys, pairing secrets, data keys and
+  Hugging Face tokens live in `SecretStore` (OS keychain/secure storage), with an explicit
+  documented fallback for headless Linux where no Secret Service exists (see
+  [OPEN_DECISIONS.md](OPEN_DECISIONS.md) D-07).
+- **Host network defaults:** `bind = "127.0.0.1"`, `lan_enabled = false`, no UPnP, no remote
+  exposure. Enabling LAN requires an explicit setting and displays the listening addresses.
+
+## 10. Logging, diagnostics and observability
+
+- `tracing` spans per request, turn, tool call and model load; structured fields only.
+- Log levels: `error`, `warn`, `info`, `debug`, `trace`; default `info`. Per-module filters.
+- Sinks: stderr (human or JSON via `--log-format json`) and rotating local log files with
+  size/retention limits.
+- **Redaction:** message content, prompts, memory text, tool arguments/outputs, tokens and
+  keys are never logged at `info` or above. A redaction layer is applied to logs and error
+  strings. Full-content debug logging requires an explicit flag and a visible warning.
+- **Diagnostics bundle:** user-initiated only; contains config (redacted), versions, hardware
+  profile, log tail, schema version, runtime health; excludes conversations, memory, keys and
+  file contents. No automatic upload.
+- **Metrics:** internal counters (turns, tokens, latency, queue depth, runtime restarts) are
+  local only and exposed via an authenticated admin endpoint or status command.
+
+## 11. Security architecture summary
+
+Detailed in [SECURITY_RESEARCH.md](SECURITY_RESEARCH.md) and [THREAT_MODEL.md](THREAT_MODEL.md).
+Key boundaries:
+
+1. **Client ↔ Host:** TLS 1.3 with a per-host certificate pinned at pairing; device
+   authentication with per-device Ed25519 keys; per-device scoped grants; pairing is
+   short-lived and single-use (QR high-entropy secret, or SPAKE2 for typed codes).
+2. **Host ↔ Inference runtime:** loopback-only child process with per-launch bearer token;
+   built-in tools/UI/MCP/CORS disabled; no external interface binding.
+3. **Model ↔ Engine:** model output, model cards, chat templates and tool arguments are
+   untrusted data. Tool calls are schema-validated and authorized before execution.
+4. **Tool ↔ OS:** explicit tools only; deny-by-default permissions; scoped path allowlists;
+   argument-array process execution (no shell interpolation); audit log; optional OS sandbox.
+5. **Host ↔ Internet:** no outbound traffic except user-initiated model discovery/download
+   and explicit integrations. Hugging Face tokens only sent to Hugging Face.
+6. **Data at rest:** SQLite system of record; encryption mechanism pending D-07 (SQLCipher
+   vs application-level AEAD) with keys outside the database.
+
+## 12. Host–client architecture summary
+
+- **Discovery:** mDNS/DNS-SD service `_veyra._tcp.local` advertising host ID, protocol major
+  version, pairing-required flag and capabilities. Manual `host:port` entry is always
+  available. TXT records contain no personal data.
+- **Pairing:** host opens a 5-minute, single-use pairing window; displays QR (addresses,
+  host ID, SPKI fingerprint, high-entropy pairing secret) and a short code. Client proves
+  possession of the secret (QR) or runs SPAKE2 (code); both exchange long-term device public
+  keys and issue a device credential bound to the host identity.
+- **Sessions:** short-lived session tokens bound to the device key; capability negotiation on
+  connect; idle timeout; explicit disconnect; revocation removes the device and invalidates
+  sessions.
+- **Streaming:** `POST /v1/conversations/{id}/turns` returns a `turn_id`; client opens
+  `GET /v1/turns/{turn_id}/events` (SSE) with `Last-Event-ID` resume. Cancellation and
+  permission decisions are separate POSTs. WebSocket is reserved for future full-duplex voice.
+- **Sync & offline:** host is source of truth; per-conversation `seq`; clients cache for
+  offline reading; reconnect fetches missed messages and resumes live turns; interrupted
+  turns are marked explicitly after host restart.
+- **Remote exposure:** never enabled by default; no relay/NAT traversal in the initial
+  product.
+
+## 13. Future compatibility boundaries
+
+| Future capability | Existing boundary | Not built now |
+|---|---|---|
+| Distributed / hybrid inference | `InferenceRuntime` port; host/worker IDs in protocol; UUIDv7; capability descriptors; `TargetDeviceRef` on estimation/recommendation/selection | Scheduler, worker registry, placement policy, consensus, device-specific recommendation UX |
+| Quick Invoke | `veyra-client` invocation intent (text or audio reference); platform capability model; optional voice input capability | Shortcut/wake-word/assistant-role implementations |
+| Companions | Read-only subscription to conversation/turn events; tools via permission model; optional voice output settings | Character engine, animation assets, UI |
+| Productivity actions | Tool registry + permission gate | Specific grammar/clipboard/cross-device tools |
+| Model marketplace/extensions | `ModelSource` trait; recommendation inputs source-agnostic; role-aware `ModelCardData` | Additional sources, curation, marketplace UX |
+| Additional model roles | `ModelRole` enum + capability descriptors + role-specific scoring (e.g. end-to-end speech, reranker) | New roles/adapters |
+| Optional Pro | Separate components licensed independently; stable core APIs | Billing, licensing checks, Pro features |
+
+## 14. Deliberately absent from the architecture
+
+- No cloud backend, account system or telemetry pipeline.
+- No microservices, message broker or event sourcing.
+- No dynamic plugin loading in the core.
+- No runtime kernel implementation; no model training.
+- No distributed scheduler, multi-host consensus or fleet management.
+- No payment/subscription system.
+
+## 15. Model selection, onboarding and voice (Phase 0 addendum)
+
+Full specification: [MODEL_SELECTION_AND_ONBOARDING.md](MODEL_SELECTION_AND_ONBOARDING.md).
+Summary of how this fits the architecture:
+
+- **Model roles.** `ModelIdentity` carries a `role` (`llm`, `stt`, `tts`, `embedding`,
+  future `vision_projector`). STT, LLM and TTS are separate functional components with
+  separate installations and runtime adapters. A text-only LLM suffices for voice input and
+  output; the engine sees text and optional speech events, never a specific speech engine.
+- **Assistant profiles.** Initial profiles **General Assistant** and **Coding Assistant**
+  bind role → installation. Voice input (`stt`) and voice output (`tts`) are independent
+  optional settings, default off, and may be enabled separately. One LLM may serve both
+  profiles.
+- **Two selection modes.** (A) Hardware-based recommendations — automatic selection or
+  manual pick from recommended candidates; (B) manual Hugging Face search/filter with the
+  same validation. Both require explicit user confirmation before download; auto-selection
+  never auto-downloads; manual mode never bypasses compatibility, integrity, license or
+  security validation.
+- **Separated responsibilities inside `veyra-models`:** discovery (`ModelSource`), resource
+  estimation (`ResourceEstimator`, pure/versioned), recommendation (`RecommendationEngine`,
+  pure policy), selection (`SelectionService` state machine + `InstallPlan`), downloading
+  (`DownloadManager`), verification (`VerificationService`), model management
+  (`ModelManager`), benchmarking/calibration (Phase 2). Hardware profiling stays in
+  `veyra-hardware`; runtime capability probing/execution stays in `veyra-inference`.
+- **Resource estimation** returns ranges + provenance + confidence for download, installed
+  disk, RAM, VRAM/shared memory and expected performance, plus a profile resource plan
+  (LLM + optional STT/TTS). Estimates are labelled as estimates; only benchmark records are
+  labelled measured. No fabricated exact memory requirements or tok/s.
+- **Install flow:** preflight → explicit confirmation (`InstallPlan`) → resumable download
+  with progress/cancel → integrity verification (pinned revision, size, SHA-256, format
+  allowlist, bounded metadata, no repository code execution) → registration (identity,
+  installation, display name, license acceptance) → optional load/benchmark.
+- **Target-device scoping.** Estimation/recommendation/selection take a `TargetDeviceRef`
+  (the host today). Future distributed deployments can request recommendations for another
+  registered device's hardware profile without changing the engine or protocol shape.
+- **Host-scoped first.** Phase 1–2 recommendations target the centralized host; voice
+  engines/phase (D-16), auto-selection policy (D-17), calibration thresholds (D-18), voice
+  packaging/audio retention (D-19) and candidate catalog (D-20) remain proposals.

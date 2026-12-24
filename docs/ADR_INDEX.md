@@ -1,0 +1,59 @@
+# Veyra — Architecture Decision Record Index
+
+- **Status:** Active index (Phase 0, 2026-12-24)
+- **Related:** [DECISIONS in AGENTS.md](../AGENTS.md), [OPEN_DECISIONS.md](OPEN_DECISIONS.md), [ENGINEERING_CONVENTIONS.md](ENGINEERING_CONVENTIONS.md)
+
+Architecture Decision Records (ADRs) capture decisions that are expensive to reverse or that
+future phases must not silently contradict.
+
+| ADR | Title | Status | Approval / condition |
+|---|---|---|---|
+| [0001](adr/ADR-0001-modular-monolith-workspace.md) | Modular monolith Cargo workspace | **Accepted** | Phase 0 architect |
+| [0002](adr/ADR-0002-runtime-agnostic-inference-port.md) | Runtime-agnostic inference port | **Accepted** | Phase 0 architect |
+| [0003](adr/ADR-0003-centralized-host-client-architecture.md) | Centralized host–client architecture (Architecture A) | **Accepted** | Phase 0 architect |
+| [0004](adr/ADR-0004-local-first-no-cloud-core.md) | Local-first, no cloud dependency in essential core | **Accepted** | Phase 0 architect |
+| [0005](adr/ADR-0005-model-identity-alias-profile-separation.md) | Separate model identity, installation display name and assistant profile | **Accepted** | Phase 0 architect |
+| [0006](adr/ADR-0006-sqlite-system-of-record.md) | SQLite as the host system of record | **Accepted** | Phase 0 architect |
+| [0007](adr/ADR-0007-deny-by-default-permissions.md) | Deny-by-default permissions and explicit security boundaries | **Accepted** | Phase 0 architect |
+| [0008](adr/ADR-0008-documentation-and-knowledge-governance.md) | Documentation and knowledge governance | **Accepted** | Phase 0 architect |
+| [0009](adr/ADR-0009-initial-inference-runtime-llamacpp-sidecar.md) | Initial inference runtime strategy: managed llama.cpp sidecar | **Proposed** | Spike S-1 + owner (D-05) |
+| [0010](adr/ADR-0010-host-client-transport-discovery-pairing.md) | Host–client transport, discovery and pairing | **Proposed** | Spike S-2 (D-06) |
+| [0011](adr/ADR-0011-encryption-at-rest.md) | Encryption at rest | **Proposed** | Spike S-3 + owner (D-07) |
+| [0012](adr/ADR-0012-desktop-ui-stack-tauri-v2.md) | Desktop UI stack: Tauri v2 | **Proposed** | Owner (D-08), Phase 2 |
+| [0013](adr/ADR-0013-apache-2-core-license.md) | Core license: Apache-2.0 | **Proposed** | Owner (D-01) |
+| [0014](adr/ADR-0014-platform-priorities-and-minimum-targets.md) | Platform priorities and minimum targets | **Proposed** | Owner (D-02) |
+| [0015](adr/ADR-0015-model-intelligence-responsibility-separation.md) | Separated model intelligence responsibilities and target-scoped selection | **Accepted** | Phase 0 architect (implementation details Proposed) |
+| [0016](adr/ADR-0016-model-selection-onboarding-workflow.md) | Model selection modes and onboarding workflow | **Proposed** | Owner (D-17, D-18, D-20) + Phase 2 |
+| [0017](adr/ADR-0017-independent-optional-voice-components.md) | Independent optional voice components (STT / LLM / TTS) | **Proposed** | Owner (D-16, D-19) + Phase 2 |
+
+## Status meanings
+
+- **Accepted** — decision is in force; changes require a superseding ADR or amendment.
+- **Proposed** — recommended but not yet approved; dependent implementation must not start
+  until accepted (work explicitly isolated behind an interface/spike is allowed).
+- **Superseded** — replaced by a later ADR; retained for history.
+- **Deprecated** — no longer relevant; retained for history.
+- **Rejected** — considered and not adopted; retained for history.
+
+## Conventions
+
+- Filename: `ADR-NNNN-short-title.md` under `docs/adr/`.
+- Each ADR contains: Status, Date, Deciders, Related, Context, Decision, Alternatives,
+  Consequences, Compliance.
+- ADRs record decisions, not tutorials.
+- If a document and an ADR conflict, the ADR wins until the document is corrected.
+- An amendment to an accepted ADR is a new file (`ADR-NNNN-amendment-1-*.md`) linked from
+  the original and this index.
+
+## Quick lookup by topic
+
+| Topic | ADRs |
+|---|---|
+| Workspace / code structure | 0001, 0002 |
+| Product architecture | 0003, 0004 |
+| Data & model identity | 0005, 0006, 0011 |
+| Security & permissions | 0003, 0004, 0007, 0010 |
+| Process & governance | 0008 |
+| Runtime & platform | 0009, 0012, 0014 |
+| Licensing | 0013 |
+| Model selection, onboarding, voice | 0015, 0016, 0017 |

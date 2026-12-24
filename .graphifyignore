@@ -1,0 +1,17 @@
+# Graphify indexing exclusions.
+# Keep local caches, generated output, model artifacts, and tooling state out of the
+# knowledge graph. Hand-written project notes in docs/ are intentionally indexed.
+
+.git/
+target/
+models/
+data/
+run/
+graphify-out/
+.obsidian/
+.opencode/
+node_modules/
+*.gguf
+*.safetensors
+*.onnx
+*.pdb

@@ -1,0 +1,168 @@
+# Veyra — Roadmap
+
+- **Status:** Phase 0 baseline; **Proposed** for owner approval (phase order and platform priority)
+- **Date:** 2026-12-24
+- **Related:** [PRODUCT_SCOPE.md](PRODUCT_SCOPE.md), [PHASE_0_READINESS.md](PHASE_0_READINESS.md), [PHASE_1_BACKLOG.md](PHASE_1_BACKLOG.md), [NON_GOALS.md](NON_GOALS.md)
+
+The roadmap is a dependency-ordered plan, not a schedule commitment. A phase starts only when
+its entry conditions are met and ends only when its exit criteria are verified.
+
+## Phase overview
+
+| Phase | Name | Primary outcome | Status |
+|---|---|---|---|
+| 0 | Foundation, Research & Architectural Blueprint | Implementation-ready docs, research, ADRs, readiness gate | **Complete (2026-12-24)** |
+| 1 | Headless Assistant Core, Host & CLI | Workspace, domain, storage, hardware profile, inference adapters, engine, permissions, host service, pairing, CLI client | Not started |
+| 2 | Desktop Client, Recommendation & Memory | Tauri desktop shell, HF model intelligence, explainable recommendations, benchmarks, memory v1, verified downloader | Not started |
+| 3 | Mobile Clients & Cross-Device Polish | Android + iOS/iPadOS clients, offline cache, packaging/signing, accessibility | Not started |
+| 4 | Quick Invoke | Shortcuts, platform assistant integrations, Quick Panel, optional wake word | Not started |
+| 5 | Veyra Companions | Optional characters, animations, states, productivity actions | Not started |
+| 6+ | Distributed / Hybrid Inference and Optional Pro | Multi-host workers, placement, hybrid fallback; optional commercial layer | Not started |
+
+## Phase 0 — Foundation, Research & Architectural Blueprint (complete)
+
+**Goal:** make Phase 1 startable without rediscovering requirements or guessing at architecture.
+
+Delivered:
+
+- Product foundation: brief, requirements, scope, non-goals, roadmap.
+- Architecture: system, components, Cargo workspace, interfaces, data flow, storage.
+- Research: inference runtimes, model intelligence, model selection/onboarding addendum
+  (profiles, independent optional voice STT/LLM/TTS, selection modes, model cards, resource
+  estimation, installation/verification), hardware profiling, cross-platform, security,
+  licensing — all dated 2026-12-24 with sources.
+- Governance: threat model, risk register, assumptions, open decisions (D-01…D-20), ADR
+  index and 17 ADRs (9 accepted, 8 proposed).
+- Project instructions: `AGENTS.md`, engineering conventions, Obsidian vault, Graphify config.
+- Readiness assessment and Phase 1 backlog.
+
+**Exit:** verified document set; verdict **READY WITH CONDITIONS** (see
+[PHASE_0_READINESS.md](PHASE_0_READINESS.md)).
+
+## Phase 1 — Headless Assistant Core, Host & CLI
+
+**Entry conditions (from readiness gate):**
+
+- Owner approves or explicitly defers decisions D-01 (license), D-02 (platform priority),
+  D-03 (Phase 1 scope), D-05 (initial runtime strategy), D-06 (transport/pairing),
+  D-07 (encryption at rest), D-08 (desktop UI stack — not needed until Phase 2).
+- Technical spikes S-1 (llama.cpp sidecar on loopback), S-2 (pairing + TLS transport), and
+  S-3 (SQLCipher vs app-level AEAD cross-platform build) complete with recorded evidence.
+- Rust toolchain confirmed on CI runners for Windows/Linux/macOS.
+
+**Scope:** see [PRODUCT_SCOPE.md](PRODUCT_SCOPE.md) §2.1 and [PHASE_1_BACKLOG.md](PHASE_1_BACKLOG.md).
+Phase 1 also includes the model-role/profile schema (General/Coding; voice slots default
+off), resource estimator v0 with provenance/confidence, `SelectionService`/`InstallPlan`,
+separated model-intelligence interfaces, and import preflight/verification/license recording
+per [MODEL_SELECTION_AND_ONBOARDING.md](MODEL_SELECTION_AND_ONBOARDING.md) §14. It does not
+include the downloader, recommendation engine, model-card UI or voice pipeline.
+
+**Exit criteria:**
+
+1. Host runs on Windows, Linux and macOS with loopback default and opt-in LAN.
+2. Hardware profile and backend probing produce honest, sourced data.
+3. Managed llama.cpp adapter streams text, tool calls and usage from a GGUF model; mock
+   runtime passes the same contract suite.
+4. Model import verifies SHA-256; model identity and display name are separate; rename
+   never alters identity.
+5. Engine runs streaming, cancellable turns with assistant profiles (General/Coding) and a
+   permission-gated tool loop; audit log records decisions.
+6. Pairing, per-device keys/scopes, TLS transport, resumable SSE and revocation work and are
+   covered by security tests.
+7. SQLite storage with tested migrations, export/delete, and the approved at-rest
+   encryption design.
+8. CLI client supports pair, chat, devices, models (list/inspect/estimate/import/rename/
+   remove), profiles, hardware, status, export and delete.
+9. Resource estimator v0 produces download/disk/RAM/VRAM/performance ranges with provenance
+   and confidence for GGUF LLMs, and preflight/confirmation/verification/license recording
+   work for local import; discovery/hardware/estimation/recommendation/selection/download/
+   verification/management/runtime interfaces are separated and contract-tested.
+10. CI is green on all three desktop OSes with fmt, clippy, tests, dependency and license checks.
+11. Security review of the Phase 1 trust boundaries is recorded; threat model updated.
+
+## Phase 2 — Desktop Client, Model Selection/Onboarding, Recommendation & Memory
+
+**Entry:** Phase 1 exit criteria met; owner approves D-08 (desktop UI stack), confirms
+recommendation/benchmark scope and resolves D-16 (voice engines/phase), D-17 (auto-selection
+policy), D-18 (calibration thresholds), D-19 (voice runtime/audio retention), D-20 (candidate
+catalog) as needed.
+
+**Scope:** Tauri v2 desktop client; model selection and onboarding workflow (General and
+Coding Assistant profiles; independent optional voice input/output toggles; hardware-based
+automatic recommendation or manual pick from recommended candidates; manual HF search/filter
+with mandatory validation); model-card UI (detail, comparison, keyboard/arrow navigation,
+accessible list view); explainable per-task/profile recommendations with relative ratings;
+resource estimation calibrated by the local benchmark harness; verified resumable downloader
+with preflight, explicit confirmation, cancel/recovery, license acceptance and storage
+management; memory v1 (local embeddings/keyword, provenance, edit/delete); optional STT/TTS
+model selection and independent voice settings (voice pipeline/adapters per D-16); Quick
+Panel shell if scheduled.
+
+**Exit:** desktop client on all three OSes; onboarding/selection flow works with both
+selection modes and never bypasses validation or confirmation; cards expose all required
+fields with ranges/confidence/measured-vs-estimated labels; downloader verifies pinned
+revisions and hashes and recovers from interruption; recommendations validated against real
+benchmark runs; memory user-visible/editable/deletable; voice input/output independently
+configurable with clear blocked states when models are missing; accessibility baseline
+(WCAG 2.2 AA) on selection surfaces; security review updated.
+
+## Phase 3 — Mobile Clients & Cross-Device Polish
+
+**Entry:** Phase 2 exit; mobile design review of OS restrictions and store policies; signing
+identities available.
+
+**Scope:** Android client (Kotlin shell + Rust via UniFFI), iOS/iPadOS client (Swift shell +
+Rust via UniFFI), App Intents/Shortcuts/Action Button entry points, swipeable model cards
+with accessible list-view alternative and onboarding/selection/download progress, optional
+voice input/output where platform permissions allow (no background wake word), offline
+reading cache, reconnect/resume polish, packaging/signing/notarization, WCAG 2.2 AA pass.
+
+**Exit:** both mobile clients pair, chat, stream, resume and manage devices; onboarding/
+selection works with accessible alternatives; voice input/output independently usable where
+permitted; offline behavior documented and tested; platform capability matrix verified on
+real devices; store-compliance review recorded.
+
+## Phase 4 — Quick Invoke
+
+**Entry:** Phase 2/3 client foundation stable; owner prioritizes invocation methods per platform.
+
+**Scope:** desktop global shortcuts (with Wayland portal research), Android assistant
+integration where supported, Apple App Intents/Shortcuts/Action Button, optional wake-word
+detection (local only, explicit opt-in, clear indicator) reusing the optional voice input
+(STT) capability and its independent profile setting, custom activation phrases, compact
+Quick Panel, per-method settings and disable switches.
+
+**Exit:** every invocation method is optional, feature-detected, permission-gated and tested
+on real hardware where available; no wake-word claim on unsupported platforms; battery and
+privacy impact documented.
+
+## Phase 5 — Veyra Companions
+
+**Entry:** assistant core and client event APIs stable; owner approves character/presentation
+scope and asset licensing.
+
+**Scope:** optional companion module with multiple selectable characters, custom names and
+appearance, idle/interactive animations, happy/bored/curious/thinking/working states, text
+processing, grammar correction, clipboard assistance, cross-device content transfers and
+other permission-controlled productivity actions.
+
+**Exit:** companions can be fully disabled without affecting core functionality; companion
+has no privileged engine access; all productivity actions flow through the permission model;
+assets have documented licenses.
+
+## Phase 6+ — Distributed / Hybrid Inference and Optional Pro
+
+**Entry:** explicit owner decision after centralized architecture has proven stable; separate
+design documents and ADRs.
+
+**Candidates:** multiple hosts/workers, model placement and routing, client-local fallback,
+hybrid operation, device-specific recommendations using `TargetDeviceRef` and each device's
+hardware profile; optional Pro capabilities as separate components without paywalling
+privacy, security or core local inference.
+
+## Cross-phase gates
+
+Every phase must pass the completion checklist in [AGENTS.md](../AGENTS.md) and the
+engineering gates in [ENGINEERING_CONVENTIONS.md](ENGINEERING_CONVENTIONS.md):
+tests/verification evidence, documentation sync, ADR updates, Obsidian sync, Graphify refresh
+when code exists, status update and an honest completion report.

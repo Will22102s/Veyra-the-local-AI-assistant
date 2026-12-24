@@ -1,0 +1,35 @@
+# Rust
+/target/
+**/*.rs.bk
+*.pdb
+Cargo.lock.bak
+
+# Local model artifacts and runtime state (never commit models or user data)
+/models/
+/data/
+/run/
+*.gguf
+*.safetensors
+*.onnx
+
+# Local knowledge graph (regenerable)
+graphify-out/
+
+# Obsidian local state and third-party vault tooling.
+# The portable vault configuration under .obsidian/*.json is tracked; plugin bundles,
+# the plugin list, and workspace state are local tooling and are never shipped.
+.obsidian/workspace.json
+.obsidian/workspace-mobile.json
+.obsidian/cache/
+.obsidian/plugins/
+.obsidian/community-plugins.json
+
+# Local agent tooling state
+.opencode/
+
+# OS / editor
+.DS_Store
+Thumbs.db
+*.swp
+.idea/
+.vscode/

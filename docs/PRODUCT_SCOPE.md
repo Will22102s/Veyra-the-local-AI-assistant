@@ -1,0 +1,151 @@
+# Veyra — Product Scope
+
+- **Status:** Phase 0 baseline; **Proposed** for owner sign-off
+- **Date:** 2026-12-24
+- **Related:** [PRODUCT_REQUIREMENTS.md](PRODUCT_REQUIREMENTS.md), [NON_GOALS.md](NON_GOALS.md), [ROADMAP.md](ROADMAP.md), [PHASE_1_BACKLOG.md](PHASE_1_BACKLOG.md)
+
+## 1. Scope model
+
+Veyra is delivered in phases. Each phase has a narrow, testable product surface. Nothing in a
+later phase is started early. The scope below is the **initial product** (through Phase 3)
+and the **reserved future surface** (Phase 4+).
+
+## 2. Initial product (Phases 1–3)
+
+### 2.1 Phase 1 — Headless assistant core, host and CLI client
+
+The first runnable product is deliberately headless: a host service, a CLI client and the
+libraries behind them. It proves the architecture before any UI exists.
+
+In scope:
+
+- Cargo workspace with the crate boundaries in [RUST_WORKSPACE_DESIGN.md](RUST_WORKSPACE_DESIGN.md).
+- Domain model, ports, protocol v1, SQLite storage with migrations.
+- Hardware profile v1 on Windows/Linux/macOS: CPU, RAM, GPU identity, memory, disk, OS, and
+  runtime backend probing.
+- Inference adapter layer plus a managed **llama.cpp** (`llama-server`) adapter over
+  loopback HTTP, and an OpenAI-compatible HTTP adapter for externally managed local servers.
+- Local GGUF model import with hash verification; immutable identity; user-editable display
+  name; basic Hugging Face metadata lookup (search/inspect only).
+- Model roles (`llm`, `stt`, `tts`, `embedding`) and the **General Assistant** / **Coding
+  Assistant** profile schema, with independent voice input/output settings defaulting to off
+  (no voice pipeline or voice models required in Phase 1).
+- Resource estimator v0 for GGUF LLMs (download, installed disk, RAM, VRAM/shared memory,
+  expected-performance ranges with provenance/confidence) and install preflight +
+  `InstallPlan` + license recording; `SelectionService` state machine and separated
+  discovery/recommendation/selection/estimation/download/verification/management/runtime
+  interfaces (see MODEL_SELECTION_AND_ONBOARDING §11). Recommendation engine and downloader
+  are Phase 2.
+- Assistant engine: streaming conversation turns, cancellation, assistant profiles, a
+  bounded tool loop with a permission gate and one or two safe tools, minimal explicit memory
+  (save/list/delete facts; no embeddings required).
+- Host service: loopback by default, opt-in LAN, mDNS advertisement, QR/code pairing,
+  per-device keys and scopes, HTTPS/TLS 1.3 + SSE streaming, resumable events, device
+  management, conversation sync.
+- CLI client (`veyra`): pair, chat, list devices, list/rename/remove models, show hardware,
+  show status, export/delete data.
+- Verification: unit, contract, protocol, storage-migration and integration tests; CI on
+  Windows/Linux/macOS; dependency/license checks.
+
+Out of scope for Phase 1: GUI, animations, Quick Invoke, wake word, Companions, full model
+downloader UX, recommendation engine v1 (metadata groundwork only), model-card UI, voice
+capture/playback and STT/TTS pipelines, embeddings/memory retrieval, distributed inference,
+mobile apps, payments.
+
+### 2.2 Phase 2 — Desktop client, model selection/onboarding, recommendation, memory and benchmarks
+
+- Desktop client shell (proposed: Tauri v2) for Windows, Linux and macOS using the same
+  client library: conversation UI, model manager with display names, hardware dashboard,
+  device/pairing management, permission prompts, settings/export/delete.
+- **Model selection and onboarding workflow** (MODEL_SELECTION_AND_ONBOARDING.md):
+  - General Assistant and Coding Assistant profile setup; independent optional voice input
+    (STT) and voice output (TTS) toggles defaulting to off.
+  - Hardware-based recommendations: automatic selection or manual pick from recommended
+    candidates, with explicit confirmation before download.
+  - Manual Hugging Face search/filter with mandatory compatibility, license and security
+    validation; unsupported model detection with reasons.
+  - Model-card UI: name, repository/revision, purpose, rating, capabilities, download size,
+    installed footprint, estimated RAM/VRAM, context, runtime compatibility, quantization,
+    license, provenance, uncertainty labels; detail view, comparison, desktop arrow/keyboard
+    navigation and a first-class accessible list view (swipeable cards on mobile in Phase 3).
+  - Resource estimation with ranges/confidence/assumptions, calibration via the local
+    benchmark harness, and profile resource plans including optional STT/TTS.
+  - Verified resumable downloader: preflight → explicit confirmation → progress/pause/cancel/
+    resume → integrity verification → registration; license recording; storage management
+    and removal.
+  - Optional STT/TTS model selection and independent voice settings; voice capture/playback
+    pipeline and STT/TTS runtime adapters if D-16 approves them for Phase 2 (otherwise the
+    pipeline moves to Phase 3 while selection/install remains).
+- Hugging Face model intelligence v1: normalized metadata, license surfacing, format and
+  runtime compatibility filtering.
+- Recommendation engine v1 with per-task/profile weights, explainable scoring, relative
+  ratings and explicit estimate vs measured labels.
+- Local benchmark harness (llama.cpp first) and calibration records tied to hardware profiles.
+- Memory v1 with local embeddings and/or keyword retrieval, provenance, edit/delete, opt-out.
+- Quick Panel shell (text-first) if scheduled by the owner; Quick Invoke platform integrations
+  are a separate phase.
+
+### 2.3 Phase 3 — Mobile clients and cross-device polish
+
+- Android client (native shell + Rust client via UniFFI): pairing, chat, streaming, device
+  management, notifications, local network discovery; swipeable model cards with accessible
+  list-view alternative and arrow/button equivalents; onboarding/selection and download
+  progress/resume; optional voice input/output where platform permissions allow.
+- iOS/iPadOS client (Swift shell + Rust client via UniFFI): pairing, chat, streaming, App
+  Intents/Shortcuts/Action Button entry points where supported; swipeable model cards with
+  accessible list view; optional voice input/output where permitted (no background wake word).
+- Offline reading cache, reconnect/resume, conversation sync polish.
+- Platform packaging/signing/notarization pipeline for desktop and mobile.
+- Accessibility pass (WCAG 2.2 AA) for all client UIs, including selection cards, comparison
+  and list views.
+
+## 3. Reserved future surface (Phase 4+, not implemented now)
+
+| Area | Product surface | Architectural preparation only |
+|---|---|---|
+| Quick Invoke | Desktop global shortcuts, Android assistant role where supported, Apple App Intents/Shortcuts/Action Button, optional wake word, custom phrases, compact Quick Panel | Client API accepts invocation intents; platform capability model; no engine changes required |
+| Companions | Selectable characters, names, appearance, idle/interactive animations, states, text/grammar/clipboard/cross-device productivity actions | Companions are a separate optional client module subscribing to assistant events; no privileged engine access |
+| Distributed / hybrid inference | Multiple hosts/workers, placement of models, fallback, device-specific recommendations | `InferenceRuntime` port, host/worker identifiers, versioned protocol, UUIDv7 IDs, `TargetDeviceRef` on estimation/recommendation/selection; no distributed scheduler now |
+| Model marketplace / discovery extensions | Additional model sources, curated collections, new model roles (e.g. end-to-end speech, reranker) | `ModelSource` trait; role-aware cards/estimator; recommendation input is source-agnostic |
+| Optional Pro | Commercial capabilities sold separately | Core APIs and license boundary; no payment code now |
+
+## 4. Platform scope by phase
+
+| Platform | Phase 1 | Phase 2 | Phase 3 | Later |
+|---|---|---|---|---|
+| Windows 11 x64 | Host + CLI | Desktop client | Packaging polish | Quick Invoke, companions |
+| Linux x64 | Host + CLI | Desktop client | Packaging (deb/AppImage/Flatpak research) | Quick Invoke (portal-dependent) |
+| macOS 14+ (Apple Silicon primary) | Host + CLI | Desktop client | Signing/notarization | Quick Invoke (App Intents on macOS where supported) |
+| Android | — | — | Client | Assistant role, Quick Invoke |
+| iOS / iPadOS | — | — | Client | App Intents, Shortcuts, Action Button |
+
+Mobile **hosting** (running the AI engine on a phone/tablet) is a future, best-effort goal. It
+is not part of the initial product because of background execution limits, thermal
+constraints and memory pressure documented in [CROSS_PLATFORM_RESEARCH.md](CROSS_PLATFORM_RESEARCH.md).
+
+## 5. Scope boundaries that must not drift
+
+- The initial release is **centralized** (one host, many clients). Distributed inference is
+  not implemented in Phases 1–3.
+- **No cloud dependency** for conversation, memory, tools, inference or pairing.
+- **No GUI before the headless path works** (Phase 1). The CLI is a real client, not a throwaway.
+- **No model-runtime lock-in**: removing the llama.cpp adapter must leave the engine compiling
+  and passing contract tests with the mock runtime.
+- **No unrestricted tools**: tools arrive with the permission model, not before it.
+- **No mobile host promise** and no wake-word background promise on iOS or Android.
+- **Voice is optional and independent**: STT, LLM and TTS are separate components; voice
+  input and voice output default to off; text-only profiles never depend on voice models;
+  no cloud STT/TTS fallback.
+- **No auto-download**: automatic recommendation may preselect a model, but download always
+  requires explicit user confirmation after showing the model and its resource estimates.
+- **Manual selection never bypasses validation**: format, compatibility, integrity, license
+  and provenance checks apply equally to manual Hugging Face selection.
+- **No GPL tools linked into the permissive core**: GPL-licensed speech tooling (e.g. active
+  Piper successor, espeak-ng) requires an approved isolation/licensing decision before use.
+
+## 6. Definition of done for the initial product
+
+The initial product is done when the acceptance criteria in
+[PRODUCT_REQUIREMENTS.md](PRODUCT_REQUIREMENTS.md) §3 pass on all three desktop platforms
+with recorded evidence, security review has signed off on the trust boundaries, and the
+licensing/contribution terms are approved.

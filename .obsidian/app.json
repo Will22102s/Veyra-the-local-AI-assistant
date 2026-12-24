@@ -1,0 +1,26 @@
+{
+  "alwaysUpdateLinks": true,
+  "newFileLocation": "folder",
+  "newFileFolderPath": "docs",
+  "newLinkFormat": "relative",
+  "useMarkdownLinks": false,
+  "attachmentFolderPath": "docs/attachments",
+  "showUnsupportedFiles": false,
+  "defaultViewMode": "source",
+  "livePreview": true,
+  "readableLineLength": true,
+  "strictLineBreaks": false,
+  "trashOption": "local",
+  "promptDelete": false,
+  "userIgnoreFilters": [
+    "graphify-out/",
+    "crates/",
+    "apps/",
+    "target/",
+    "models/",
+    "data/",
+    ".obsidian/",
+    ".opencode/",
+    ".git/"
+  ]
+}

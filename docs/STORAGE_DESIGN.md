@@ -1,0 +1,425 @@
+# Veyra — Storage and Memory Design
+
+- **Status:** Phase 0 baseline; SQLite core **Accepted** (ADR-0006); encryption mechanism **Proposed/Open** (ADR-0011, D-07)
+- **Date:** 2026-12-24
+- **Related:** [ARCHITECTURE.md](ARCHITECTURE.md), [INTERFACE_CONTRACTS.md](INTERFACE_CONTRACTS.md), [DATA_FLOW.md](DATA_FLOW.md), [SECURITY_RESEARCH.md](SECURITY_RESEARCH.md), [OPEN_DECISIONS.md](OPEN_DECISIONS.md)
+
+## 1. Storage decision summary
+
+| Concern | Decision | Status |
+|---|---|---|
+| System of record | Embedded **SQLite** via `rusqlite` (bundled SQLite) on the host | Accepted (ADR-0006) |
+| Concurrency | WAL mode, foreign keys on, busy timeout, one writer connection/task, pooled readers | Accepted |
+| Schema evolution | Forward-only, versioned, transactional migrations with tests from every prior schema | Accepted |
+| Model files | Content-addressed files in the host model store, not in SQLite; DB stores identity + metadata | Accepted |
+| Secrets / keys | OS secure storage via `veyra-platform`; never in SQLite | Accepted |
+| Encryption at rest | **Open:** SQLCipher (full DB) vs application-level AEAD for sensitive fields; see §7 | Proposed (ADR-0011, D-07) |
+| Backups | Online backup / `VACUUM INTO` + validated restore; encrypted archive in Phase 2 | Accepted approach |
+| Export | Open JSON/JSONL + Markdown derived from the same model | Accepted |
+| Deletion | Explicit cascades + documented limits of secure erase | Accepted |
+| Memory | Separate user-visible long-term memory items with provenance; off/explicit-save default | Accepted approach; retrieval details Phase 2 |
+
+Why SQLite: single-user host, embedded, ACID, mature, cross-platform, excellent tooling,
+FTS5 for keyword search, backup API, no separate server. It fits the local-first requirement
+and avoids adding a service dependency.
+
+## 2. Data model principles
+
+1. **Model identity is immutable.** `model_identity` rows are insert-only; a changed hash,
+   revision or artifact creates a new row.
+2. **Installations carry user-facing names.** `installation.display_name` is editable and
+   never participates in uniqueness, lookup or identity.
+3. **Assistant profiles are independent.** A profile references an installation for default
+   routing; deleting/renaming an installation does not rewrite the profile's instructions.
+4. **Conversations are host-authored.** Clients never write message rows directly; they
+   submit turns and commands. `seq` is assigned by the host transaction.
+5. **Secrets are not data.** Private keys, tokens, pairing secrets and data keys never enter
+   SQLite (except non-secret metadata such as key fingerprint).
+6. **Deletion is explicit.** Cascades are defined; derived data (memory) is handled by an
+   explicit option, not silently kept or silently deleted.
+7. **All timestamps UTC** stored as RFC 3339 text or integer milliseconds (choose one in
+   Phase 1; integer milliseconds recommended for sorting, rendered as RFC 3339 on the wire).
+
+## 3. Schema (logical, v1)
+
+Notation: PK primary key, FK foreign key, UNI unique, IDX indexed.
+
+### 3.1 Models
+
+**`model_identity`** (insert-only)
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | TEXT PK | `mid_<sha256>` |
+| `source` | TEXT | `huggingface`, `local_file` |
+| `repo_id` | TEXT NULL | e.g. `Qwen/Qwen3-8B-GGUF` |
+| `revision` | TEXT NULL | 40-char commit SHA |
+| `artifact_path` | TEXT | path within repo or original filename |
+| `artifact_sha256` | TEXT | 64 hex |
+| `artifact_size_bytes` | INTEGER | |
+| `format` | TEXT | `gguf`, `safetensors`, `onnx` |
+| `role` | TEXT | `llm`, `stt`, `tts`, `embedding`, `vision_projector` |
+| `architecture` | TEXT NULL | e.g. `qwen3` |
+| `quantization` | TEXT NULL | e.g. `Q4_K_M` |
+| `parameter_count` | INTEGER NULL | |
+| `context_length` | INTEGER NULL | |
+| `license_id` | TEXT NULL | SPDX-ish or `other`/`unknown` |
+| `license_name` | TEXT NULL | |
+| `license_url` | TEXT NULL | |
+| `license_gated` | INTEGER | 0/1 |
+| `metadata_json` | TEXT | bounded normalized metadata (no chat template body) |
+| `created_at` | INTEGER | |
+
+UNI (`source`, `repo_id`, `revision`, `artifact_path`, `artifact_sha256`, `format`, `role`,
+`architecture`).
+
+**`installation`**
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | TEXT PK | `inst_<uuidv7>` |
+| `identity_id` | TEXT FK → `model_identity.id` | |
+| `role` | TEXT | denormalized from identity for queries (`llm`, `stt`, `tts`, `embedding`) |
+| `display_name` | TEXT | user-editable; not unique |
+| `enabled` | INTEGER | 0/1 |
+| `default_for_json` | TEXT | JSON array of task profiles |
+| `local_rel_path` | TEXT | relative to model store root (never an arbitrary absolute path) |
+| `verification_state` | TEXT | `verified`, `missing`, `corrupt` |
+| `verified_at` | INTEGER NULL | |
+| `installed_at` | INTEGER | |
+| `updated_at` | INTEGER | |
+
+IDX (`identity_id`), IDX (`display_name`) for display only.
+
+**`benchmark_result`** (Phase 2): `id`, `installation_id`, `hardware_profile_id`,
+`suite_version`, `runtime_name`, `runtime_version`, `runtime_build`, `model_identity_id`,
+`metrics_json`, `started_at`, `completed_at`, `status`.
+
+**`hardware_profile_cache`**: `id`, `profile_version`, `profile_json`, `captured_at`,
+`fingerprint`.
+
+### 3.2 Conversations and turns
+
+**`conversation`**
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | TEXT PK | UUIDv7 |
+| `title` | TEXT NULL | |
+| `profile_id` | TEXT NULL FK → `assistant_profile.id` | |
+| `last_seq` | INTEGER | monotonic message/turn sequence |
+| `created_at` | INTEGER | |
+| `updated_at` | INTEGER | |
+| `deleted_at` | INTEGER NULL | soft delete only if retention requires; hard delete default |
+
+**`turn`**
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | TEXT PK | UUIDv7 |
+| `conversation_id` | TEXT FK → `conversation.id` ON DELETE CASCADE | |
+| `seq` | INTEGER | unique per conversation |
+| `installation_id` | TEXT FK → `installation.id` | SET NULL on install removal? No: keep identity snapshot; use nullable + snapshot columns |
+| `model_identity_id` | TEXT | snapshot for history even if installation removed |
+| `profile_id` | TEXT NULL | snapshot |
+| `status` | TEXT | `queued`, `running`, `completed`, `cancelled`, `failed`, `interrupted` |
+| `finish_reason` | TEXT NULL | |
+| `error_code` | TEXT NULL | |
+| `error_message` | TEXT NULL | redacted |
+| `prompt_tokens` | INTEGER NULL | |
+| `completion_tokens` | INTEGER NULL | |
+| `created_at`, `started_at`, `completed_at` | INTEGER | |
+
+UNI (`conversation_id`, `seq`), IDX (`status`).
+
+**`message`**
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | TEXT PK | UUIDv7 |
+| `conversation_id` | TEXT FK → `conversation.id` ON DELETE CASCADE | |
+| `turn_id` | TEXT FK → `turn.id` ON DELETE CASCADE | |
+| `seq` | INTEGER | unique per conversation |
+| `role` | TEXT | `user`, `assistant`, `tool`, `system` |
+| `content_json` | TEXT | array of content parts (text, attachment refs) |
+| `reasoning_text` | TEXT NULL | separate from final content |
+| `tool_call_id` | TEXT NULL | |
+| `tool_name` | TEXT NULL | |
+| `created_at` | INTEGER | |
+
+UNI (`conversation_id`, `seq`), IDX (`turn_id`). A snapshot of tool arguments/results is
+stored in the message/audit entry as needed; sensitive payloads follow D-07 encryption.
+
+**`attachment`**: `id`, `conversation_id`, `message_id`, `kind`, `mime`, `size_bytes`,
+`sha256`, `local_rel_path`, `created_at`. Files live under the data dir, not as blobs by
+default; bounded size and allowlisted types.
+
+### 3.3 Profiles, memory, tools
+
+**`assistant_profile`**: `id`, `name`, `kind` (`general`, `coding`, `custom`),
+`system_instructions`, `bindings_json` (LLM/embedding installation IDs),
+`voice_input_json` (`enabled`, `stt_installation_id`, `language`, `retain_audio`),
+`voice_output_json` (`enabled`, `tts_installation_id`, `voice_id`, `speed`),
+`tool_policy_json`, `memory_enabled`, `created_at`, `updated_at`.
+
+Voice input and voice output are independent; both default disabled. Profile bindings
+reference `installation.id`; removing/corrupting a bound installation leaves the profile in
+a visible blocking state (no silent model substitution).
+
+**`memory_item`** (Phase 2; minimal explicit facts in Phase 1)
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | TEXT PK | UUIDv7 |
+| `scope` | TEXT | `global` or `profile:<id>` |
+| `kind` | TEXT | `fact`, `preference`, `summary` |
+| `content` | TEXT | user-visible |
+| `source_conversation_id` | TEXT NULL | provenance |
+| `source_turn_id` | TEXT NULL | provenance |
+| `confidence` | REAL NULL | derived items only |
+| `sensitivity` | TEXT | `normal`, `sensitive` |
+| `created_at`, `updated_at` | INTEGER | |
+| `last_accessed_at` | INTEGER NULL | |
+
+**`memory_embedding`** (Phase 2): `memory_item_id` FK, `model_identity_id`, `dimensions`,
+`vector` BLOB (float32), `created_at`. Embedding model identity recorded so vectors are
+never compared across incompatible models.
+
+**`permission_grant`**: `id`, `device_id`, `tool`, `action`, `scope_json`, `risk`,
+`granted_at`, `expires_at`, `revoked_at`, `granted_by_device_id`.
+
+**`tool_audit_log`** (append-only): `id`, `conversation_id`, `turn_id`, `device_id`, `tool`,
+`action`, `scope_json`, `decision` (`allow_once`, `allow_scope`, `deny`, `auto`), `outcome`
+(`success`, `error`, `denied`), `summary` (redacted, bounded), `created_at`. IDX
+(`conversation_id`, `created_at`).
+
+### 3.4 Devices, pairing, sessions
+
+**`host_identity`** (singleton row): `host_id`, `public_key`, `key_fingerprint`,
+`created_at`, `key_storage` (`os_keychain`, `file_fallback`). Private key is not stored here.
+
+**`device`**: `id` (`dev_...`), `name`, `public_key`, `scopes_json`, `created_at`,
+`last_seen_at`, `revoked_at`, `paired_by` (`local_admin`).
+
+**`pairing_session`**: `id`, `secret_hash`, `short_code_hash` (or SPAKE2 verifier), `state`,
+`attempts`, `created_at`, `expires_at`, `consumed_at`. Rows purged after expiry.
+
+**`session`** (optional persisted metadata; tokens may be stateless): `id`, `device_id`,
+`issued_at`, `expires_at`, `revoked_at`, `last_used_at`.
+
+**`device_sync_state`**: `device_id`, `conversation_id`, `last_delivered_seq`,
+`updated_at` (for diagnostics; sync itself is client-driven by `after_seq`).
+
+### 3.5 Settings and migrations
+
+**`setting`**: `key` TEXT PK, `value_json`, `updated_at`. Non-secret only; validated keys.
+
+**`schema_migrations`**: `version` PK, `applied_at`, `checksum` (migration file hash).
+
+**`audit_event`** (host-level): `id`, `ts`, `actor` (`local_admin`, device id), `kind`
+(`device_paired`, `device_revoked`, `model_installed`, `model_removed`, `data_exported`,
+`data_deleted`, `settings_changed`, `model_download_started`, `model_download_cancelled`,
+`license_accepted`, `selection_confirmed`), `summary_json`. No message content.
+
+### 3.6 Model selection, licensing and downloads (addendum)
+
+**`license_acceptance`**: `id`, `identity_id` FK, `revision`, `license_id`, `license_name`,
+`license_url`, `accepted_at`, `accepted_by_device_id`, `accepted_via` (`onboarding`,
+`manual_search`, `local_import`), `license_text_hash` (optional). Unique per
+(`identity_id`, `revision`, `license_id`, `accepted_by_device_id`); acceptance is recorded
+before registration and surfaced in exports.
+
+**`selection_session`**: `id`, `target_device_id`, `target_hardware_fingerprint`,
+`profile_id`, `role`, `mode` (`hardware_recommended`, `manual_search`), `state`
+(`draft`, `candidates_ready`, `candidate_chosen`, `confirmed`, `downloading`, `verifying`,
+`installed`, `cancelled`, `failed`), `chosen_json` (candidate ref), `estimate_json`
+(snapshot), `created_at`, `updated_at`, `expires_at`. Sessions are resumable across
+reconnects and purged after expiry if not installed.
+
+**`download_job`**: `id`, `selection_session_id`, `install_plan_json`, `state` (`queued`,
+`downloading`, `paused`, `verifying`, `completed`, `cancelled`, `failed`), `artifacts_json`
+(path, expected size, expected sha256, bytes done, `.part` path), `bytes_total`,
+`bytes_done`, `staging_rel_path`, `error_code`, `attempt_count`, `created_at`,
+`updated_at`, `completed_at`. Job records are persisted so downloads can resume after a
+host restart; cancelled/failed jobs are cleaned up per retention policy.
+
+**`installation_estimate_snapshot`** (optional but recommended): `installation_id`,
+`estimator_version`, `estimate_json`, `assumptions_json`, `created_at` — records what the
+user was shown at confirmation time for auditability and support.
+
+**`calibration_record`** (Phase 2, extends `benchmark_result`): keyed by
+(`hardware_fingerprint`, `runtime_name`, `runtime_version`, `runtime_build`,
+`model_identity_id`, `quantization`, `context_tokens`, `suite_version`), with metrics JSON,
+source (`local_benchmark`), timestamps. Used only by the estimator/recommender with
+provenance; never fabricated.
+
+**Storage locations:** model artifacts live in the content-addressed model store
+(`models/sha256/<prefix>/<sha256>`), staging files in `models/.staging/` on the same
+filesystem, and metadata in SQLite. Display names never affect paths. Staging files expire
+after a configurable TTL and are cleaned on startup.
+
+## 4. Indexes and query patterns
+
+- Conversation list: `conversation(updated_at DESC)` excluding deleted.
+- Message pagination: `message(conversation_id, seq)` UNI covers `after_seq` queries.
+- Turn recovery: `turn(status)` for `queued`/`running` at startup.
+- Memory retrieval: FTS5 virtual table `memory_fts(content)` synchronized by triggers
+  (Phase 1/2); embeddings scanned by cosine similarity for small sets, `sqlite-vec` or
+  brute-force in Rust if needed (decision deferred; no extra extension dependency in Phase 1).
+- Model install lookup: `installation(identity_id)`, `installation(default_for_json)` is not
+  indexed (small table; filter in Rust).
+
+## 5. Transactions and concurrency
+
+- One writer task owns a `rusqlite::Connection`; commands arrive over a bounded channel and
+  return results via oneshot. Read pool uses `r2d2_sqlite`/`deadpool-sqlite` or a small
+  dedicated read connection pool (decide in Phase 1).
+- Assigning `seq` and inserting message/turn happen in one `BEGIN IMMEDIATE` transaction.
+- Turn state transitions are guarded (`WHERE status IN (...)`), so duplicate completion
+  cannot overwrite a cancelled turn.
+- WAL checkpoint on shutdown and periodically; `PRAGMA synchronous = NORMAL` with WAL is the
+  default; `FULL` optional for maximum durability.
+- No long-running transactions across network or model calls.
+
+## 6. Migrations
+
+- Migration files are numbered SQL (or Rust) applied in order inside a transaction; each
+  records a checksum in `schema_migrations`.
+- Forward-only. No destructive change without an explicit backup step and a documented
+  compatibility note.
+- Startup refuses to open a database newer than the binary (`schema version too new`) and
+  refuses to run if a migration checksum mismatches.
+- Tests: for every released schema version, a fixture database migrates to latest and passes
+  repository contract tests. Phase 1 starts at schema v1 and establishes the harness.
+- Destructive operations (dropping columns/tables) follow expand–migrate–contract across
+  releases.
+
+## 7. Encryption at rest (open decision D-07 / ADR-0011)
+
+Requirement: sensitive user data at rest should be encrypted; keys must not live in the same
+database; the design must work on Windows, Linux, macOS and later mobile; headless Linux
+may lack a Secret Service.
+
+### Option A — SQLCipher (full-database encryption)
+
+- `rusqlite` supports `bundled-sqlcipher` (SQLCipher Community Edition, BSD-style license
+  requiring attribution in an accessible location; builds against OpenSSL).
+- Encrypts all pages, including FTS index and WAL; queries unchanged.
+- Costs: native OpenSSL/SQLCipher build on all targets (including mobile cross-compilation),
+  key management still required, license notice obligation, performance overhead.
+
+### Option B — Application-level AEAD for sensitive fields
+
+- XChaCha20-Poly1305 (RustCrypto `chacha20poly1305`) per field/row with a per-install data
+  key; nonces random/derived; key in OS secure storage or wrapped by a passphrase (Argon2id).
+- No extra native dependency; works on all targets.
+- Costs: encrypted columns cannot be indexed/searched (FTS on memory content breaks);
+  embeddings/vectors and metadata may leak information; more application code to get right.
+
+### Option C — Hybrid
+
+- SQLCipher for the whole DB when available; fallback to app-level AEAD for the most
+  sensitive blobs (message content, memory content, tool payloads) when SQLCipher build is
+  not available; OS full-disk encryption is recommended but never assumed.
+
+**Recommendation (proposed):** run spike S-3 in Phase 1 comparing Option A and Option C on
+all three desktop targets for build complexity, performance and key recovery UX, then accept
+one via ADR-0011 before storing real user data. Until then, Phase 1 development uses
+non-sensitive test data and isolates a `StorageCipher` abstraction so the choice does not
+leak into repositories.
+
+Key management (common to all options):
+
+- A random 256-bit data key per host; stored in OS secure storage (`SecretStore`).
+- If secure storage is unavailable: explicit user choice between passphrase-wrapped key
+  (Argon2id) or running without at-rest encryption with a visible warning; never silently
+  store the key next to the database.
+- Key rotation: re-encrypt via backup/restore path or SQLCipher `PRAGMA rekey` (Option A).
+- Exports/backups are encrypted with a user-supplied passphrase (age/XChaCha20-Poly1305) in
+  Phase 2.
+
+## 8. Backup, export, import and deletion
+
+### Backup
+
+- Online backup via SQLite backup API or `VACUUM INTO` while the host runs (writer paused
+  briefly or backup from a read snapshot).
+- Phase 1: local manual backup command (`veyra export --backup` / admin API) writing a
+  consistent database copy plus manifest (schema version, app version, created_at, checksum).
+- Phase 2: encrypted archive, scheduled local rotation (opt-in), restore command with
+  validation and automatic migration.
+- Model files are **not** included in backups by default (large, re-downloadable or
+  re-importable); manifest lists identities so restore can report missing models.
+
+### Export
+
+- Canonical export model (`ExportBundle`) in `veyra-protocol`/`veyra-models`-independent
+  schema: `export_version`, `exported_at`, `host_info`, `conversations` (with turns and
+  messages), `memory`, `profiles`, `installations` (identity + display name + defaults),
+  `settings` (non-secret), `benchmark_results`.
+- JSON/JSONL primary; Markdown per conversation derived from the same data.
+- Excludes: device public/private keys, pairing sessions, HF tokens, data keys, logs.
+- Import (Phase 2+): validate schema, never overwrite existing IDs silently; report conflicts.
+
+### Deletion
+
+| Action | Deletes | Notes |
+|---|---|---|
+| Delete message/turn | Not exposed in Phase 1; conversation delete only | Simplifies sync semantics |
+| Delete conversation | conversation, messages, turns, attachments (if not referenced) | Optionally delete derived memory (`delete_derived_memory=true`) |
+| Delete memory item | memory row + embedding | |
+| Remove installation | installation row | `delete_files=false` default; if true and no other installation references the artifact, delete the file |
+| Revoke device | device row marked revoked; sessions invalidated | Audit event kept |
+| Delete all data | all tables, model files (if chosen), logs, caches, keys | Requires explicit confirmation; states what cannot be guaranteed erased |
+
+**Honest limits:** SQLite/WAL pages, filesystem journaling, SSD wear-levelling, OS backups
+and snapshots mean "secure erase" cannot be guaranteed at the application level. Documentation
+must say so.
+
+## 9. Memory architecture (conceptual, Phase 2)
+
+- **Two layers:** conversation history (verbatim messages) and long-term memory (explicit
+  facts/preferences and user-approved summaries).
+- **Default off / explicit save.** Veyra does not silently memorize conversations. A user
+  action ("remember this") or an approved proposal creates a memory item.
+- **Provenance is mandatory** for derived items (`source_conversation_id`, `source_turn_id`).
+- **User control:** list, search, edit, delete per item; delete all memory; memory is
+  included in export.
+- **Retrieval:** local embedding model via `InferenceRuntime::embed` when available,
+  keyword/FTS fallback otherwise. Top-k results with score threshold; injected into context
+  with clear untrusted-recall framing (mitigates memory poisoning, OWASP ASI06).
+- **Scope:** global and per-profile initially; per-device scope is not needed because the
+  host owns memory.
+- **Sensitivity:** items marked `sensitive` are excluded from logs, diagnostics and default
+  exports unless explicitly included.
+- **Embeddings:** stored with the embedding model identity; never compared across models;
+  recomputed on model change; vectors are treated as sensitive data under D-07.
+
+## 10. Retention and housekeeping
+
+- Expired `pairing_session` rows purged on startup and periodically.
+- Log retention (size/age caps) configured; default 7 files × 10 MB (tunable).
+- Orphaned temp download files cleaned on startup; model store verified lazily on access.
+- No automatic deletion of conversations or memory without explicit user configuration.
+- Attachments: bounded total size warning; no silent eviction in the initial product.
+
+## 11. Test obligations
+
+- Repository contract tests against a temporary SQLite file and `:memory:`.
+- Migration tests: fresh DB → latest; fixture DB for each prior schema → latest; checksum
+  mismatch and newer-schema refusal.
+- Sequence tests: concurrent turn creation yields unique monotonic `seq` per conversation.
+- Cascade tests: deleting a conversation removes messages/turns/attachments and leaves audit
+  events; deleting memory removes embeddings.
+- Identity tests: renaming a display name leaves `model_identity` and `ModelIdentityId`
+  untouched; removing an installation does not delete a shared artifact.
+- Encryption tests (after D-07): DB file does not contain plaintext markers for protected
+  fields; wrong key fails cleanly; key rotation preserves data.
+- Export/import round-trip; deletion leaves no rows in deleted tables.
+- Model roles/profiles (addendum): General/Coding profiles store independent voice
+  settings defaulting off; binding a `stt`/`tts` installation enforces role match; removing
+  a bound installation leaves the profile blocked, not silently rebound.
+- Selection/downloads (addendum): license acceptance recorded before installation;
+  `InstallPlan` + estimate snapshot persisted at confirmation; download job resumes after
+  simulated restart; cancelled job cleanup; duplicate artifact deduplication; removal
+  deletes a file only when no other installation references it.

@@ -1,0 +1,59 @@
+# Veyra — Risk Register
+
+- **Status:** Phase 0 register (2026-12-24)
+- **Related:** [THREAT_MODEL.md](THREAT_MODEL.md), [ASSUMPTIONS.md](ASSUMPTIONS.md), [OPEN_DECISIONS.md](OPEN_DECISIONS.md), [PHASE_0_READINESS.md](PHASE_0_READINESS.md)
+
+Scores: Likelihood (L) and Impact (I) each 1–5; Score = L × I. This is an engineering risk
+register, not a security threat list (security threats live in
+[THREAT_MODEL.md](THREAT_MODEL.md)). Review at every phase boundary.
+
+| ID | Risk | L | I | Score | Mitigation / response | Owner | Trigger / review |
+|---|---|---|---|---|---|---|---|
+| R-01 | Inference runtime fragmentation and churn (llama.cpp/mistral.rs/Candle APIs and behavior change quickly) | 4 | 3 | 12 | Runtime adapter port; managed sidecar isolation; contract tests; pin runtime version per release; capability negotiation | Architect | Every adapter change / Phase 1 spike S-1 |
+| R-02 | llama.cpp sidecar approach fails a key criterion (tool calling, streaming, GPU probing, packaging) | 2 | 4 | 8 | Spike S-1 before ADR-0009 acceptance; fallback evaluation of mistral.rs or in-process Candle | Architect | Spike S-1 |
+| R-03 | Hardware detection is inaccurate (VRAM rounding, hybrid GPUs, unified memory, VMs) leading to bad recommendations/OOM | 4 | 3 | 12 | Confidence/source per field; backend probing; conservative headroom; OOM recovery; benchmark calibration; user override | Architect | Phase 1 hardware tests; Phase 2 benchmarks |
+| R-04 | Memory-fit estimates are wrong until benchmark calibration exists | 4 | 3 | 12 | Label estimates; calibrate with Phase 2 benchmarks; conservative defaults; clear fit classes | Architect | Phase 2 |
+| R-05 | Cross-platform build/packaging complexity (CUDA/Vulkan/ROCm matrix, SQLCipher/OpenSSL, WebView, signing/notarization, mobile) | 4 | 4 | 16 | Sidecar avoids C++ linkage; CPU/Metal baseline first; feature-gated SQLCipher; CI matrix from M0; package per platform in dedicated milestones | Architect + owner | Phase 1 M0 / Phase 2 packaging |
+| R-06 | Model supply-chain compromise (malicious GGUF/template/dependency/runtime binary) | 3 | 5 | 15 | Format allowlist; pinned revision + SHA-256; sidecar isolation; cargo-deny/advisories; runtime binary verification (D-04); no pickle | Security reviewer | Phase 1 ingestion + every dependency/runtime update |
+| R-07 | Prompt injection leads to harmful tool action or data exfiltration | 4 | 4 | 16 | Deny-by-default tools; schema validation; explicit approval for high-risk actions; no network/shell tools by default; audit; clear prompts | Architect + security | Every tool addition |
+| R-08 | Host LAN exposure or pairing flaw lets an attacker in | 2 | 5 | 10 | Loopback default; LAN opt-in; TLS + pinning + PAKE/QR; short-lived pairing; rate limits; scope checks; security tests; spike S-2 | Security reviewer | Phase 1 pairing implementation |
+| R-09 | Mobile platform restrictions make promised invocation features impossible or inconsistent (background mic, assistant role, Action Button) | 4 | 3 | 12 | Treat all invocation as optional capabilities; no background wake-word promises; test on real devices; feature detection + fallbacks | Owner + architect | Phase 3–4 |
+| R-10 | App Store / Play Store policy rejects or restricts features (local network, model downloads, assistant role, GPL if chosen) | 3 | 4 | 12 | Permissive license (Apache-2.0); policy review before Phase 3; capability fallbacks; no dynamic executable code | Owner | Phase 3 design |
+| R-11 | Model licensing conflicts or missing license metadata mislead users | 3 | 3 | 9 | Surface declared license; require acceptance for gated/non-permissive; user license policy; legal review of UX copy | Owner | Phase 2 model manager |
+| R-12 | Scope creep (Companions, Quick Invoke, distributed inference, Pro) delays the core | 4 | 4 | 16 | Phase gates; NON_GOALS; Phase 1 backlog is explicit; owner sign-off for scope changes | Owner | Every phase boundary |
+| R-13 | Over-modularization or over-engineering slows delivery | 3 | 3 | 9 | Crate list justified by dependency weight; no per-feature crates; no event bus/microservices; review against ADR-0001 | Architect | Phase 1 M0/M1 review |
+| R-14 | Dependency supply-chain or license surprise (transitive GPL, unmaintained crate, advisory) | 3 | 4 | 12 | Lockfile; cargo-deny (licenses, advisories, bans, sources); minimal dependency set; review updates; SBOM | Architect | Every dependency change |
+| R-15 | Encryption-at-rest approach (SQLCipher vs AEAD) proves costly or breaks cross-platform builds | 3 | 3 | 9 | Spike S-3 before committing; StorageCipher abstraction; fallback Option B/C; key management designed upfront | Architect | Spike S-3 |
+| R-16 | Performance overhead or memory blowups in host/streaming layer | 3 | 3 | 9 | Bounded channels; coalesced SSE; spawn_blocking; single-writer SQLite; baseline measurements in Phase 1 | Architect | Phase 1 load tests |
+| R-17 | Documentation/knowledge drift (docs disagree with code or ADRs) | 3 | 3 | 9 | AGENTS.md completion checklist; doc map; ADR-first governance; Obsidian sync; status page with evidence | All contributors | Every change |
+| R-18 | No representative benchmark hardware available in Phase 2, leaving recommendations unvalidated | 3 | 4 | 12 | Early hardware plan; user-local benchmarks; conservative confidence labels; community benchmark option | Owner | Phase 2 planning |
+| R-19 | Security review capacity is insufficient for trust-boundary changes | 3 | 4 | 12 | Security checklist per phase; security tests; dedicated reviewer subagent; external review before stable release | Owner | Every trust-boundary change |
+| R-20 | Owner decisions (license, platform, runtime, encryption, UI) remain unresolved and block Phase 1/2 | 3 | 4 | 12 | Readiness gate lists decisions and deadlines; recommended options recorded; work that does not depend on them starts first | Owner | Phase 1 start |
+| R-21 | Local inference quality/speed on modest hardware disappoints users (e.g. 2 GiB VRAM laptops) | 4 | 3 | 12 | Honest hardware profile; recommendations by fit; explain quantization trade-offs; no performance promises; CPU/small-model path | Architect | Phase 1–2 |
+| R-22 | Obsidian/Graphify tooling or local vault state interferes with product repository | 2 | 2 | 4 | Tooling gitignored; generated output isolated; canonical docs in `docs/`; no product dependency | Architect | Phase 0/1 |
+| R-23 | "Private by design" positioning is overclaimed in marketing/UI | 3 | 4 | 12 | Privacy wording guidance in SECURITY_RESEARCH §7.1; review public copy; state limits clearly | Owner | Every public-facing document/UI |
+| R-24 | Platform OS changes break integrations (Wayland portals, Android background rules, Apple privacy prompts) | 4 | 3 | 12 | Capability detection + graceful degradation; real-device tests; version-range claims; periodic re-verification | Architect | Phase 3–4 |
+| R-25 | Voice engine fragmentation/licensing: no single Rust engine covers STT+TTS; Piper active successor is GPL-3.0 and old MIT repo archived; Coqui MPL/heavy | 4 | 3 | 12 | D-16 spike; separate STT/TTS adapters; prefer MIT/Apache engines (whisper.cpp, sherpa-onnx, Kokoro); no GPL in-process linking; license recording | Architect + owner | Phase 2 voice work |
+| R-26 | Voice resource contention/latency: LLM + STT + TTS loaded concurrently exhaust memory or degrade responsiveness | 3 | 3 | 9 | Profile resource plan includes optional STT/TTS; load-on-demand; memory reservations; estimates labelled | Architect | Phase 2 |
+| R-27 | Estimate/uncertainty presentation misleads users or auto-selection picks a poor/incompatible model | 3 | 4 | 12 | Ranges + confidence + EstimateSource labels; explainable ratings; hard filters; explicit confirmation; calibration; D-17/D-18 | Architect + owner | Phase 2 |
+| R-28 | Download interruption/corruption or resume tampering; partial model registered | 3 | 3 | 9 | Resumable staging, pinned revision + SHA-256/size check after resume, atomic verification before registration, retry rules | Architect | Phase 2 |
+| R-29 | Manual HF search exposes unsupported/unsafe models or users expect validation to be bypassed | 3 | 4 | 12 | Same validation pipeline for both modes; explicit unsupported reasons; no "install anyway" that skips security/integrity; warnings for preference overrides | Architect + security | Phase 1–2 |
+| R-30 | Voice privacy incident: raw audio retained/logged or background listening | 3 | 4 | 12 | Default discard after transcription; opt-in retention; mic permission only when used; no background listening in Phase 2; visible indicator where OS provides; redaction | Security reviewer | Phase 2–3 |
+| R-31 | Model-card/selection UI inaccessible (swipe-only mobile, keyboard traps) or fails WCAG 2.2 AA | 3 | 2 | 6 | First-class accessible list view; arrow/keyboard navigation; SC 2.5.7 alternative; status messages; accessibility tests | Architect | Phase 2–3 |
+| R-32 | Coding Assistant recommendation overpromises: no strong coding model fits modest hardware, or one model cannot serve both profiles well | 3 | 3 | 9 | Honest fit/rating labels; allow one LLM for both profiles; show trade-offs and "no strong match" state; user override | Owner + architect | Phase 2 |
+
+## Top risks requiring attention before/at Phase 1 start
+
+1. **R-05** cross-platform build complexity — mitigate by keeping the workspace buildable on
+   all three OSes from the first milestone and avoiding native C++ linkage.
+2. **R-07** prompt injection/tool misuse — mitigate by not shipping risky tools in Phase 1
+   until the permission gate and tests exist.
+3. **R-12** scope creep — Phase 1 backlog and NON_GOALS are the contract.
+4. **R-20** unresolved owner decisions — resolve D-01, D-02, D-03, D-05, D-06, D-07 before
+   dependent milestones; resolve D-16…D-20 before Phase 2 selection/voice work.
+5. **R-06 / R-14** supply chain — establish `cargo deny`, lockfile and verification from M0.
+6. **R-27 / R-29 / R-30** model-selection trust — honest uncertainty labels, no validation
+   bypass in manual mode, explicit confirmation, voice privacy defaults; design and test
+   these in Phase 1 contracts before Phase 2 UI/downloader.
+7. **R-25** voice licensing/engine fragmentation — run D-16 spike before committing to STT/TTS
+   engines; keep GPL tools out of the permissive core.

@@ -1,0 +1,302 @@
+# Veyra — System Components
+
+- **Status:** Phase 0 baseline (2026-12-24)
+- **Related:** [ARCHITECTURE.md](ARCHITECTURE.md), [RUST_WORKSPACE_DESIGN.md](RUST_WORKSPACE_DESIGN.md), [INTERFACE_CONTRACTS.md](INTERFACE_CONTRACTS.md), [DATA_FLOW.md](DATA_FLOW.md)
+
+This document catalogs every component, its responsibility, its boundary, and whether it is
+a crate, module or separate process. "Phase" is the first phase where the component is
+implemented.
+
+## 1. Component inventory
+
+| Component | Kind | Phase | Responsibility |
+|---|---|---|---|
+| `veyra-core` | library crate | 1 | Domain entities, canonical IDs, ports, error taxonomy, capability types. No I/O. |
+| `veyra-protocol` | library crate | 1 | Versioned wire DTOs, event envelopes, error codes, capability negotiation. |
+| `veyra-engine` | library crate | 1 | Turn pipeline: context assembly, model invocation, tool loop, permission requests, streaming events, cancellation. |
+| `veyra-inference` | library crate | 1 | `InferenceRuntime` implementations: mock, managed llama.cpp adapter, OpenAI-compatible HTTP adapter; runtime manager/queue. |
+| `veyra-hardware` | library crate | 1 | Cross-platform hardware probes, backend usability checks, hardware profile, memory-fit estimator. |
+| `veyra-models` | library crate | 1–2 | Logically separate model-intelligence components: discovery (`ModelSource`), metadata normalization, **resource estimation**, **recommendation**, **selection/onboarding**, **downloading**, **verification**, **model management** (identity/installation/display name/profile bindings), benchmark harness/calibration. See MODEL_SELECTION_AND_ONBOARDING §11. |
+| `veyra-storage` | library crate | 1 | SQLite system of record, migrations, repositories, backups, export/delete. |
+| `veyra-platform` | library crate | 1 | OS abstraction: paths, secret store, OS identity, power/network hints; later notifications, autostart, shortcuts. |
+| `veyra-host` | library crate | 1 | Host composition root: API server, pairing, authn/authz, sessions, device registry, mDNS advertisement, turn orchestration glue. |
+| `veyra-client` | library crate | 1 | Client SDK: discovery, pairing, secure transport, SSE stream handling, reconnect/resume, local cache, typed API. |
+| `apps/veyra-hostd` | binary crate | 1 | Host process entry point: config, logging, wiring, signal handling, shutdown. |
+| `apps/veyra-cli` | binary crate (`veyra`) | 1 | Operator and client CLI: host admin, pair, chat, models, devices, hardware, export/delete. |
+| `apps/veyra-desktop` | Tauri v2 app | 2 | Desktop GUI shell; UI, model manager, hardware dashboard, permission prompts. |
+| `apps/veyra-mobile` | native shells + UniFFI | 3 | Android (Kotlin) and iOS (Swift) client shells and platform integrations. |
+| `llama-server` | child process (external binary) | 1 | Local inference over loopback HTTP. Supervised by `veyra-hostd`; not built by Veyra. |
+| Quick Invoke module(s) | platform modules/apps | 4 | Shortcuts, assistant role, App Intents, Quick Panel, optional wake word. |
+| Companions module | optional client module | 5 | Characters, animation states, productivity actions via existing tools. |
+
+## 2. `veyra-core` — domain and ports
+
+**Owns:** `HostId`, `DeviceId`, `ConversationId`, `TurnId`, `MessageId`, `ModelIdentityId`
+(UUIDv7 where generated; content hash for identity), `ModelIdentity`, `Installation`,
+`AssistantProfile`, `Conversation`, `Turn`, `Message`, `ToolCall`, `PermissionGrant`,
+`HardwareProfile` (types shared with hardware), `Capability`, `TaskProfile`,
+`InferenceRequest`, `InferenceEvent`, `TurnEvent`, `VeyraError`, and port traits.
+
+**Does not own:** persistence, HTTP, file formats, runtime-specific options, protocol DTOs.
+
+**Boundary rules:** no `tokio` runtime creation, no network, no filesystem, no OS APIs.
+Dependencies limited to `serde`, `uuid`, `thiserror`, `async-trait`/native async traits,
+`time`/`chrono` (or `jiff`), `url` if needed.
+
+**Why a crate:** every other crate depends on it; keeping it dependency-light keeps the
+domain stable and testable.
+
+## 3. `veyra-protocol` — wire contract
+
+**Owns:** `/v1` DTOs, `EventEnvelope`, `ServerEvent`, `ClientCommand`, `ApiError`,
+`ProtocolVersion`, capability negotiation payloads, pairing message types, SSE event
+formatting/parsing.
+
+**Boundary rules:** DTOs are separate structs from domain entities (explicit conversion).
+Backward-compatible additive changes only within v1; unknown fields ignored; breaking
+changes require `/v2`. No host or client logic.
+
+**Why a crate:** both host and clients must compile against exactly the same contract, and
+contract tests can validate golden JSON fixtures without pulling in either side.
+
+## 4. `veyra-engine` — assistant orchestration
+
+**Responsibilities:**
+
+- Accept a `TurnRequest` (conversation, user message, profile, optional model override,
+  options) and run the turn lifecycle.
+- Assemble context: assistant profile instructions, selected memory (Phase 2), conversation
+  history within token budget, tool schemas for permitted tools.
+- Call `InferenceRuntime::generate` and translate runtime events into `TurnEvent`s.
+- Run the tool loop: detect tool calls, validate against registry schema, request
+  authorization through `PermissionGate`, execute via `ToolExecutor`, append tool results,
+  continue generation; bounded iterations and token/time budgets.
+- Persist messages/turn state via `ConversationStore`; emit usage and completion events.
+- Handle cancellation, timeouts, runtime failures and partial output.
+
+**Does not:** know about HTTP, SSE, SQLite, llama.cpp, Hugging Face, OS paths or Tauri.
+
+**Why a crate:** it is the product's core logic and must be testable against in-memory fakes
+with zero infrastructure.
+
+## 5. `veyra-inference` — runtime adapters and management
+
+**Responsibilities:**
+
+- Define adapter implementations of `InferenceRuntime`:
+  - `mock` — deterministic scripted runtime for tests.
+  - `llamacpp` — supervises a `llama-server` child process (spawn, health check, per-launch
+    token, loopback binding, log capture, shutdown) and speaks its OpenAI-compatible API.
+  - `openai_compat` — connects to an externally managed local server (Ollama, LM Studio,
+    mistral.rs serve, vLLM, llama-server) configured by URL + optional token; loopback
+    hosts only by default.
+- Normalize requests/events: text deltas, reasoning deltas, tool-call deltas/arguments,
+  usage, finish reason, errors.
+- Capability probing per adapter and per model: streaming, tool calling, JSON schema,
+  vision/audio (future), embeddings, context window, quantization formats, backends.
+- Runtime manager: model load/unload, memory reservation, single-worker queue, cancellation,
+  health and restart policy.
+- **Speech components (proposed, D-16):** separate optional STT/TTS runtime adapters
+  (`SpeechRuntime` port or role-aware adapter capabilities) for whisper.cpp, sherpa-onnx,
+  Candle Whisper, Kokoro/ONNX etc.; the engine receives text from STT and emits text to TTS
+  and never depends on a specific speech engine. Not implemented in Phase 1.
+
+**Boundary rules:** no runtime-specific types cross the port. llama.cpp-specific flags and
+parsing stay in this crate. Adding a heavy in-process runtime (e.g. Candle) later may justify
+a separate crate to isolate build dependencies.
+
+**Why a crate:** isolates external process/protocol complexity and lets the engine compile
+without any adapter.
+
+## 6. `veyra-hardware` — hardware profiling
+
+**Responsibilities:**
+
+- Collect `HardwareProfile`: OS, CPU (arch, features, cores), RAM (total/available), swap,
+  disks and free space, GPU adapters (name, vendor, discrete/integrated, dedicated VRAM or
+  unified memory, driver), NPU presence, available acceleration backends and confidence/source.
+- Probe backend usability by asking runtime adapters (e.g. does the configured llama-server
+  build list CUDA/Metal/Vulkan devices?) and optionally running a tiny smoke test.
+- Estimate model memory need (weights + KV cache + overhead) and fit class (comfortable /
+  tight / will not fit) from a model's metadata and the hardware profile.
+- Cache profiles with invalidation; expose refresh.
+
+**Boundary rules:** detection ≠ performance. No benchmark scores are fabricated here;
+performance numbers come only from the benchmark harness in `veyra-models`/Phase 2.
+
+**Why a crate:** platform-specific probing is substantial and independently testable with
+recorded fixtures per OS.
+
+## 7. `veyra-models` — model intelligence and lifecycle
+
+`veyra-models` hosts **logically separate responsibilities** (modules/ports within one
+crate; see [MODEL_SELECTION_AND_ONBOARDING.md](MODEL_SELECTION_AND_ONBOARDING.md) §11).
+They must not call each other's internals and are independently testable:
+
+| Responsibility | Module / port | Owns | Never does |
+|---|---|---|---|
+| **Model discovery** | `ModelSource` (Hugging Face, local file) | Search/filter, repo inspection, pinned revision, tree/artifact metadata, provenance | Ranking, downloading |
+| **Resource estimation** | `ResourceEstimator` (pure, versioned) | Download/installed disk/RAM/VRAM/performance ranges, fit class, confidence, profile resource plan | Reading live host state implicitly, loading models |
+| **Recommendation** | `RecommendationEngine` (pure policy) | Hard filters, per-profile/role scoring, relative rating, reasons/warnings/confidence | Downloading, bypassing filters |
+| **Selection / onboarding** | `SelectionService` state machine | Selection session, mode (hardware-recommended vs manual search), user choice, explicit confirmation → `InstallPlan` | Starting downloads without confirmation |
+| **Downloading** | `DownloadManager` | Confirmed-plan downloads, progress events, pause/cancel/resume, staging | Choosing models, registering installations |
+| **Verification** | `VerificationService` | Format allowlist, SHA-256/size check, bounded metadata parse, license/provenance checks | Registering unverified artifacts |
+| **Model management** | `ModelManager` + registry | Immutable identities, installations, display names, profile bindings, license acceptance records, storage accounting, removal | Runtime execution |
+| **Benchmarking / calibration** (Phase 2) | `BenchmarkService` + `CalibrationStore` | Fixed benchmark suite, hardware fingerprint, measured metrics feeding estimator/recommender | Fabricating estimates or ranking by popularity |
+
+**Boundary rules:** does not execute models; delegates to `InferenceRuntime`. Does not own
+model store paths (uses `veyra-platform` paths + `veyra-storage` records). Discovery never
+ranks; hardware profiling never decides models; estimation and recommendation are pure and
+deterministic given versioned inputs + a `TargetDeviceRef`; selection owns user intent;
+verification is mandatory before registration.
+
+**Why a crate:** model metadata, selection, recommendation and benchmarking form a large,
+evolving domain independent of the assistant loop. One crate keeps cohesion; the logical
+separation is enforced by module boundaries, port traits and tests rather than extra crates.
+
+## 8. `veyra-storage` — persistence
+
+**Responsibilities:**
+
+- Open/migrate SQLite database (WAL, foreign keys, busy timeout).
+- Repositories for conversations, messages, turns, profiles, memory, installations/model
+  identities, devices/credentials, permission grants, audit log, settings, benchmark results,
+  pairing sessions.
+- Transactional append of turn/message with sequence numbers.
+- Backup (online backup/`VACUUM INTO`), export (JSON/JSONL/Markdown), import validation,
+  delete flows, encryption layer per D-07.
+
+**Boundary rules:** SQL and migrations stay here; no HTTP or engine logic. Returns domain
+types, not rows. Full schema in [STORAGE_DESIGN.md](STORAGE_DESIGN.md).
+
+**Why a crate:** persistence is shared by host and tools (CLI admin/export) and needs its
+own migration test matrix.
+
+## 9. `veyra-platform` — OS services
+
+**Responsibilities (Phase 1):** data/config/cache/log paths, OS user identity, `SecretStore`
+(keychain/credential manager; documented headless fallback), secure random, single-instance
+guard, power/network change hints, OS/version detection.
+
+**Later:** autostart, tray/menu-bar, notifications, global shortcuts, local-network
+permission prompts, app lifecycle hooks — each behind capability traits with per-OS modules.
+
+**Boundary rules:** narrow traits; callers must handle `Unsupported`. No UI toolkit or Tauri
+dependency.
+
+**Why a crate:** host, CLI and desktop/mobile shells need the same OS abstractions, and
+platform code is where conditional compilation concentrates.
+
+## 10. `veyra-host` — host composition and API
+
+**Responsibilities:**
+
+- Compose concrete storage, platform, inference, hardware, models and engine.
+- HTTP/TLS server: routing, request validation, authn/authz middleware, rate limiting,
+  body limits, SSE streaming, error mapping.
+- Pairing subsystem: pairing window, QR payload, SPAKE2/code flow, device credential issue.
+- Device registry and session management: scopes, revocation, audit.
+- mDNS advertisement and manual address reporting.
+- Turn orchestration glue: create turn, spawn engine task, fan out events to SSE
+  subscribers, handle permission decisions from clients, cancel.
+- Host-level background jobs: hardware refresh, runtime health, storage maintenance,
+  optional metadata refresh.
+
+**Boundary rules:** no business logic beyond coordination; engine logic lives in
+`veyra-engine`, persistence in `veyra-storage`, runtime details in `veyra-inference`.
+
+**Why a crate (library) + binary (`apps/veyra-hostd`):** the library is integration-testable
+with an ephemeral loopback server; the binary is a thin entry point.
+
+## 11. `veyra-client` — client SDK
+
+**Responsibilities:**
+
+- Host discovery (mDNS + manual address), pairing flows, certificate pinning, device key
+  proof, session token lifecycle.
+- Typed API methods mirroring protocol v1: conversations, turns, streaming (SSE with
+  `Last-Event-ID` resume), permissions, models, hardware, devices, memory, settings, export.
+- Reconnect with exponential backoff + jitter, heartbeat, resume.
+- Local read cache (SQLite or file cache) and pending outbox; explicit offline state.
+- Invocation intent entry point (text/audio reference) for future Quick Invoke.
+
+**Boundary rules:** no engine, storage-host or inference dependencies. Works over a
+pluggable transport for tests (in-memory transport).
+
+**Why a crate:** CLI, desktop, mobile (via UniFFI) and future Quick Invoke all share it.
+
+## 12. Applications
+
+### 12.1 `apps/veyra-hostd`
+
+Loads config, initializes tracing and platform, opens storage/migrates, loads host identity
+and keys, starts hardware probe, runtime manager, model manager, API server (loopback or LAN),
+mDNS, then waits for shutdown signals. Handles graceful shutdown and restart of children.
+
+### 12.2 `apps/veyra-cli` (`veyra`)
+
+Subcommands (Phase 1): `host run|status`, `hardware`, `models list|inspect|import|rename|remove`,
+`devices list|revoke`, `pair`, `chat` (interactive streaming, permission prompts), `export`,
+`delete`, `doctor` (diagnostics). It is both a host admin tool (local admin via loopback/OS
+user) and a network client.
+
+### 12.3 `apps/veyra-desktop` (Phase 2)
+
+Tauri v2 shell with a Rust backend using `veyra-client` (and optionally embedding the host
+for single-device mode). System WebView frontend; capability-scoped IPC; no Node runtime in
+production. UI scope: chat, model manager, hardware dashboard, devices/pairing, permissions,
+memory, settings/export/delete.
+
+### 12.4 Mobile shells (Phase 3)
+
+- Android: Kotlin app + Rust `veyra-client` via UniFFI; `VoiceInteractionService` integration
+  only where the user selects Veyra as assistant and the OS allows it; foreground service
+  rules respected; notifications.
+- iOS/iPadOS: Swift app + Rust `veyra-client` via UniFFI; App Intents, Shortcuts and Action
+  Button entry points where supported; local network permission; no background wake word.
+
+### 12.5 Future modules
+
+- **Quick Invoke:** per-platform invocation providers that call the client API with an
+  invocation intent; compact Quick Panel UI; optional local wake-word detector (explicit
+  opt-in, visible indicator, no cloud audio) reusing the optional voice input capability.
+- **Companions:** optional client-side module subscribing to conversation/turn events,
+  rendering characters and animations, and invoking existing permissioned tools for text,
+  grammar, clipboard and cross-device actions.
+- **Voice pipeline (optional, independent):** client-side microphone capture and speaker
+  playback + host-side STT/TTS components selected per profile (`ModelRole::Stt` /
+  `ModelRole::Tts`); text-only profiles and clients never depend on it. Engines and phase
+  are open (D-16).
+
+## 13. External processes and services
+
+| External thing | Relationship | Trust |
+|---|---|---|
+| `llama-server` binary | Managed child process; loopback HTTP with per-launch token | Trusted binary (bundled or user-supplied), untrusted model inputs |
+| User-managed local runtime (Ollama, LM Studio, mistral.rs, vLLM) | Optional configured endpoint | Trusted local service; responses still treated as untrusted model output |
+| Hugging Face Hub | User-initiated metadata and downloads only | Untrusted remote data; verify hashes; never send tokens elsewhere |
+| OS services (keychain, mDNS, notifications) | Platform abstractions | Trusted OS, capability may be unavailable |
+| Model files (GGUF, safetensors) | Data loaded by runtimes | Untrusted data; allowlisted formats; verified hashes |
+
+## 14. Component-to-phase matrix
+
+| Component | P1 | P2 | P3 | P4 | P5 | P6+ |
+|---|---|---|---|---|---|---|
+| `veyra-core`, `veyra-protocol`, `veyra-engine` | ● | ● | ● | ○ | ○ | ○ |
+| `veyra-inference` (mock, llama.cpp, openai_compat) | ● | ● | ● | ● | ● | ○ |
+| `veyra-hardware` | ● | ● | ● | ● | ● | ○ |
+| `veyra-models` (identity/import/HF metadata/estimator v0/selection interfaces) | ● | ● | ● | ● | ● | ○ |
+| `veyra-models` (recommendation, selection UI flow, downloader, benchmark/calibration) | — | ● | ● | ● | ● | ○ |
+| Optional voice input/output (STT/TTS adapters, profile settings) | schema only | ◐ (D-16) | ● | ● | ● | ○ |
+| `veyra-storage` | ● | ● | ● | ● | ● | ○ |
+| `veyra-platform` | ● | ● | ● | ● | ● | ○ |
+| `veyra-host` + `veyra-hostd` | ● | ● | ● | ● | ● | ○ |
+| `veyra-client` + CLI | ● | ● | ● | ● | ● | ○ |
+| Desktop app (Tauri) | — | ● | ● | ● | ● | ○ |
+| Mobile shells | — | — | ● | ● | ● | ○ |
+| Quick Invoke | — | — | — | ● | ● | ○ |
+| Companions | — | — | — | — | ● | ○ |
+| Distributed inference / Pro | — | — | — | — | — | ● |
+
+● = implemented/active, ◐ = conditional/partial (voice pipeline phase depends on D-16),
+○ = maintained or extended only as required, — = absent.

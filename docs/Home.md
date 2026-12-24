@@ -1,0 +1,106 @@
+# Veyra — Vault Home
+
+Private by design. Local by default. Cross-platform personal AI assistant built around local
+inference, user-controlled data, hardware-aware model recommendations and interoperability.
+
+## Start here
+
+- [[AGENTS|Agent contract]] — mandatory workflow, non-negotiables, doc map, completion checklist
+- [[agent-context]] — persistent brief for agents (loaded by `opencode.json`)
+- [[ENGINEERING_CONVENTIONS]] — documentation, testing, architecture governance, knowledge management
+- [[status/CURRENT_STATUS|Current status]] — verified state (Phase 0 complete; no code yet)
+- [[PHASE_0_READINESS|Phase 0 readiness assessment]] — verdict: **READY WITH CONDITIONS**
+- [[PHASE_1_BACKLOG|Phase 1 backlog]] — milestones M0–M7 and spikes
+- [[OPEN_DECISIONS]] — unresolved decisions requiring owner/architect input
+- [[RISK_REGISTER]] — engineering risks
+- [[ASSUMPTIONS]] — unproven beliefs and verification paths
+
+## Product foundation
+
+- [[PROJECT_BRIEF]] — vision, users, principles, glossary
+- [[PRODUCT_REQUIREMENTS]] — functional and non-functional requirements (FR/NFR IDs)
+- [[PRODUCT_SCOPE]] — initial product (Phases 1–3) and reserved future surface
+- [[NON_GOALS]] — what Veyra deliberately does not do
+- [[ROADMAP]] — phases 0–6+ with entry/exit criteria
+
+## Architecture
+
+- [[ARCHITECTURE]] — system overview, processes, layering, async/events/errors, security and host–client summaries
+- [[SYSTEM_COMPONENTS]] — component inventory, boundaries, phase matrix
+- [[RUST_WORKSPACE_DESIGN]] — Cargo workspace, crate graph, features, dependencies, CI
+- [[INTERFACE_CONTRACTS]] — domain types, ports, protocol v1, SSE, pairing, errors, contract tests
+- [[DATA_FLOW]] — startup, model import/discovery, turns/tools/permissions, pairing, reconnect, memory, export/delete
+- [[STORAGE_DESIGN]] — SQLite schema, migrations, encryption options, memory, backup/export/delete
+
+## Research (dated 2026-12-24, sources cited)
+
+- [[INFERENCE_RUNTIME_RESEARCH]] — llama.cpp, Ollama, vLLM, mistral.rs, Candle, Burn, ONNX, MLX; recommendation
+- [[MODEL_INTELLIGENCE_RESEARCH]] — Hugging Face API facts, formats, identity vs display name, recommendation engine, benchmark validation
+- [[MODEL_SELECTION_AND_ONBOARDING]] — addendum: General/Coding profiles, independent optional voice (STT/LLM/TTS), selection modes, model cards & uncertainty, resource estimation, install/verification, interfaces, accessibility
+- [[HARDWARE_PROFILING_RESEARCH]] — CPU/GPU/RAM/unified memory/NPU/disk detection, backend probing, fit estimation
+- [[CROSS_PLATFORM_RESEARCH]] — Windows, Linux, macOS, Android, iOS/iPadOS; platform abstraction; Tauri v2
+- [[SECURITY_RESEARCH]] — OWASP LLM/Agentic risks, pairing/transport, model supply chain, tools, privacy claims
+- [[LICENSING_RESEARCH]] — MIT vs Apache-2.0 vs GPL-3.0; dependencies; models; Pro/plugins; recommendation
+
+## Governance
+
+- [[THREAT_MODEL]] — assets, actors, trust boundaries, threats, residual risk
+- [[RISK_REGISTER]] — likelihood/impact, mitigations, triggers
+- [[ASSUMPTIONS]] — assumptions with verification paths
+- [[OPEN_DECISIONS]] — D-01…D-15 with owners and deadlines
+- [[ADR_INDEX]] — canonical ADR index
+
+## Decisions
+
+- [[ADR_INDEX]] — index with statuses
+- Accepted:
+  - [[adr/ADR-0001-modular-monolith-workspace|0001 — Modular monolith workspace]]
+  - [[adr/ADR-0002-runtime-agnostic-inference-port|0002 — Runtime-agnostic inference port]]
+  - [[adr/ADR-0003-centralized-host-client-architecture|0003 — Centralized host–client architecture]]
+  - [[adr/ADR-0004-local-first-no-cloud-core|0004 — Local-first, no cloud core]]
+  - [[adr/ADR-0005-model-identity-alias-profile-separation|0005 — Identity, display name, profile separation]]
+  - [[adr/ADR-0006-sqlite-system-of-record|0006 — SQLite system of record]]
+  - [[adr/ADR-0007-deny-by-default-permissions|0007 — Deny-by-default permissions]]
+  - [[adr/ADR-0008-documentation-and-knowledge-governance|0008 — Documentation and knowledge governance]]
+  - [[adr/ADR-0015-model-intelligence-responsibility-separation|0015 — Separated model-intelligence responsibilities & target-scoped selection]]
+- Proposed (require approval/spikes):
+  - [[adr/ADR-0009-initial-inference-runtime-llamacpp-sidecar|0009 — llama.cpp sidecar strategy (S-1, D-05)]]
+  - [[adr/ADR-0010-host-client-transport-discovery-pairing|0010 — Transport, discovery, pairing (S-2, D-06)]]
+  - [[adr/ADR-0011-encryption-at-rest|0011 — Encryption at rest (S-3, D-07)]]
+  - [[adr/ADR-0012-desktop-ui-stack-tauri-v2|0012 — Desktop UI: Tauri v2 (D-08)]]
+  - [[adr/ADR-0013-apache-2-core-license|0013 — Apache-2.0 core license (D-01)]]
+  - [[adr/ADR-0014-platform-priorities-and-minimum-targets|0014 — Platform priorities (D-02)]]
+  - [[adr/ADR-0016-model-selection-onboarding-workflow|0016 — Model selection modes & onboarding workflow (D-17/D-18/D-20)]]
+  - [[adr/ADR-0017-independent-optional-voice-components|0017 — Independent optional voice components (D-16/D-19)]]
+
+## Phase records
+
+- [[phases/PHASE_0_FOUNDATION|Phase 0 — Foundation, Research & Architectural Blueprint]] — complete 2026-12-24
+
+## Knowledge graph
+
+Graphify is optional local development tooling (CLI 0.9.115 in the Phase 0 environment).
+Generated output lives in `graphify-out/` (gitignored, regenerable) and is never hand-edited
+or copied into `docs/`. Indexing exclusions live in `.graphifyignore`.
+
+When code exists, query before significant cross-module changes:
+
+```bash
+graphify query "how does the engine call the inference port?"
+graphify path "TurnPipeline" "InferenceRuntime"
+graphify explain "RuntimeManager"
+graphify update .        # after structural changes; AST-only
+```
+
+Phase 0 is docs-only; the graph is optional. No paid API, Graphify Cloud or external upload
+is enabled.
+
+## Current status
+
+- **Phase 0 complete (2026-12-24), including the Model Intelligence & Selection addendum.**
+  All required documents, research notes, ADRs (17: 9 accepted, 8 proposed) and governance
+  registers exist; verification performed (see [[status/CURRENT_STATUS]]).
+- **Phase 1 not started.** No Cargo workspace, crate, binary, test or UI exists.
+- **Verdict: READY WITH CONDITIONS** — owner approvals (D-01, D-02, D-03) and spikes
+  S-1/S-2/S-3 required before dependent milestones; addendum decisions D-16…D-20 required
+  before Phase 2 selection/voice work. See [[PHASE_0_READINESS]].
