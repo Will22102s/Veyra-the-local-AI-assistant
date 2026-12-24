@@ -16,6 +16,7 @@
 | Model selection & onboarding addendum | Complete (design; Proposed) | MODEL_SELECTION_AND_ONBOARDING; updated requirements/scope/roadmap/contracts/storage; ADR-0015…0017 |
 | Governance | Complete | THREAT_MODEL, RISK_REGISTER, ASSUMPTIONS, OPEN_DECISIONS (D-01…D-24), ADR_INDEX, 19 ADR files (11 accepted, 8 proposed) |
 | Phase 0 closure review | Complete (2026-12-24) | `docs/reviews/PHASE_0_CLOSURE_REVIEW.md` — five independent subagent reviews integrated; corrections applied; verdict READY WITH CONDITIONS |
+| Owner decision brief | Prepared (2026-12-24); decisions still Open | `docs/reviews/PHASE_0_OWNER_DECISION_BRIEF.md` — D-01, D-02, D-03, D-23 options/recommendations; no status changed |
 | Agent/project instructions | Complete | AGENTS.md, ENGINEERING_CONVENTIONS.md, agent-context.md, opencode.json, .obsidian config, .graphifyignore |
 | Readiness/planning | Complete | PHASE_0_READINESS.md, PHASE_1_BACKLOG.md, phases/PHASE_0_FOUNDATION.md |
 | Implementation verification | Not applicable | No build/test suite exists yet |

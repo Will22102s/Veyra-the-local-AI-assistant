@@ -78,6 +78,7 @@ inference, user-controlled data, hardware-aware model recommendations and intero
 ## Phase records and reviews
 
 - [[reviews/PHASE_0_CLOSURE_REVIEW|Phase 0 closure review]] — independent architecture review, reconciliation and Phase 1 readiness
+- [[reviews/PHASE_0_OWNER_DECISION_BRIEF|Phase 0 owner decision brief]] — D-01, D-02, D-03, D-23 approval preparation (not approved)
 
 - [[phases/PHASE_0_FOUNDATION|Phase 0 — Foundation, Research & Architectural Blueprint]] — complete 2026-12-24
 

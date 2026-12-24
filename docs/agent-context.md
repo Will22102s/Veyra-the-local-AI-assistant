@@ -105,6 +105,7 @@ Quick Invoke and Companions are not Phase 1 targets.
   [ADR_INDEX.md](ADR_INDEX.md) + `adr/`
 - Planning/review: [PHASE_1_BACKLOG.md](PHASE_1_BACKLOG.md), [PHASE_0_READINESS.md](PHASE_0_READINESS.md),
   [reviews/PHASE_0_CLOSURE_REVIEW.md](reviews/PHASE_0_CLOSURE_REVIEW.md),
+  [reviews/PHASE_0_OWNER_DECISION_BRIEF.md](reviews/PHASE_0_OWNER_DECISION_BRIEF.md),
   [status/CURRENT_STATUS.md](status/CURRENT_STATUS.md), [phases/PHASE_0_FOUNDATION.md](phases/PHASE_0_FOUNDATION.md)
 - Process: [ENGINEERING_CONVENTIONS.md](ENGINEERING_CONVENTIONS.md), [Home.md](Home.md)
 
