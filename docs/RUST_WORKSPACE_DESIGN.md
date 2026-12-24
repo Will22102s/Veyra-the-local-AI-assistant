@@ -359,7 +359,9 @@ cargo deny check        # requires cargo-deny 0.22.x (cargo install cargo-deny -
 `--all-features` because `sqlcipher` pulls OpenSSL/SQLCipher before D-07.
 
 **CI workflow (`.github/workflows/ci.yml`, authored and statically validated in M0; remote
-run pending credentials):**
+GitHub Actions `CI` run #1 on commit `8ffe06c` concluded `success` at attempt 4 on
+2026-12-24: six executed jobs succeeded, dependency-review and manual SQLCipher skipped by
+design):**
 
 - **Quality matrix** (`quality`): `ubuntu-24.04` (primary validation), `windows-2025`
   (Windows 11-compatible proxy; GitHub-hosted Windows Server 2025 image, **not** Windows 11
@@ -397,7 +399,8 @@ run pending credentials):**
   `cargo cyclonedx --format json`, producing a CycloneDX JSON SBOM per workspace member
   (`crates/*/*.cdx.json`, `apps/*/*.cdx.json`) uploaded as an artifact. The command was
   verified locally on 2026-12-24 (12 SBOMs generated, 26 components for `veyra-hostd`); the
-  workflow itself has not run on GitHub yet.
+  release workflow itself has not run on GitHub yet (it is tag/manual-triggered, not part of
+  push CI run #1).
 - **Workflow permissions:** top-level `contents: read`; dependency review job adds
   `pull-requests: read`; no write permissions or secret interpolation in run scripts.
 - **Release builds** use thin LTO + `codegen-units = 1`; debug builds keep symbols.
@@ -423,7 +426,8 @@ workspace itself requires only the Rust toolchain and a C linker for the proc-ma
   1.95.0, stable 1.100.1 in CI, PATH guidance; dependency license allowlist and supply-chain
   policy (`deny.toml`, pinned actions, dependency review, release SBOM); lint/test allowance
   policy; runner baseline mapping (Ubuntu 24.04 primary / 22.04 best-effort, Windows Server
-  2025 proxy, macOS 15 arm64).
+  2025 proxy, macOS 15 arm64). Remote CI verified by `CI` run #1 (`success`, attempt 4) on
+  2026-12-24/25; native Windows 11/macOS 14+ Apple Silicon evidence remains M7.
 - **Open:** `figment` vs hand-rolled config; SQLCipher feature (after S-3/D-07); `veyra-ffi`
   layout and mobile platform boundary (D-24); whether desktop embeds host or connects to
   `veyra-hostd` (D-12); dependency choices at their consuming milestones (M1–M6).

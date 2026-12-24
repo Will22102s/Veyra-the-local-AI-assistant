@@ -1,6 +1,6 @@
 # Veyra — Phase 1 Implementation Backlog
 
-- **Status:** **M0 COMPLETE WITH CONDITIONS (2026-12-24)**; owner-approved scope and waves 2026-12-24 (D-03 with conditions, D-23; ADR-0019). M1 core/M2 + S-1/S-2/S-3 are authorized to begin (not started); Wave 1B/M3 and gated milestones M4–M7 require their listed gates. See [reviews/PHASE_1_M0_COMPLETION_REPORT.md](reviews/PHASE_1_M0_COMPLETION_REPORT.md).
+- **Status:** **M0 COMPLETE** (2026-12-24; external CI closure 2026-12-25); owner-approved scope and waves 2026-12-24 (D-03 with conditions, D-23; ADR-0019). M1 core/M2 + S-1/S-2/S-3 are authorized to begin (not started) according to their existing dependencies; Wave 1B/M3 and gated milestones M4–M7 require their listed gates. See [reviews/PHASE_1_M0_COMPLETION_REPORT.md](reviews/PHASE_1_M0_COMPLETION_REPORT.md) and [reviews/PHASE_1_M0_CLOSURE_UPDATE.md](reviews/PHASE_1_M0_CLOSURE_UPDATE.md).
 - **Related:** [PHASE_0_READINESS.md](PHASE_0_READINESS.md), [PRODUCT_SCOPE.md](PRODUCT_SCOPE.md), [ARCHITECTURE.md](ARCHITECTURE.md), [RUST_WORKSPACE_DESIGN.md](RUST_WORKSPACE_DESIGN.md), [INTERFACE_CONTRACTS.md](INTERFACE_CONTRACTS.md), [OPEN_DECISIONS.md](OPEN_DECISIONS.md), [ADR-0018](adr/ADR-0018-phase1-model-selection-contract-subset.md), [ADR-0019](adr/ADR-0019-phase1-scope-and-execution-waves.md), [PHASE_0_FINALIZATION_REPORT.md](reviews/PHASE_0_FINALIZATION_REPORT.md)
 
 Tasks are ordered by dependency and priority. `P0` = blocks the phase; `P1` = required for
@@ -48,12 +48,18 @@ M0 Workspace/CI ─┬─► M1 Domain/Protocol/Storage ─┬─► M2 Runtime 
 
 ### M0 — Workspace, toolchain and quality gates
 
-**Status: M0 COMPLETE WITH CONDITIONS (2026-12-24).** P1-M0-01..08 implemented (M0-05
-scaffolding only; full ports/domain deferred to M1 as planned). Local Linux verification
-passed on Rust 1.95.0 and 1.100.1; `cargo deny check` passed; architecture guard tests
-enforce the dependency rules. **Condition:** the CI workflow on Ubuntu/Windows/macOS has
-not run remotely because GitHub credentials are unavailable; Windows/macOS verification
-remains pending. See [reviews/PHASE_1_M0_COMPLETION_REPORT.md](reviews/PHASE_1_M0_COMPLETION_REPORT.md).
+**Status: M0 COMPLETE (2026-12-24; external CI closure 2026-12-25).** P1-M0-01..08
+implemented (M0-05 scaffolding only; full ports/domain deferred to M1 as planned). Local
+Linux verification passed on Rust 1.95.0 and 1.100.1; `cargo deny check` passed; architecture
+guard tests enforce the dependency rules. **Remote CI:** GitHub Actions `CI` run #1
+(`51626324679`) on commit `8ffe06c` completed `success` (run attempt 4); all six executed
+jobs succeeded (Ubuntu 24.04 with Rust 1.100.1 and 1.95.0, Ubuntu 22.04, Windows 2025,
+macOS 15, cargo-deny), with dependency-review and manual SQLCipher skipped by design.
+**Preserved distinction:** `windows-2025` is a Windows Server 2025 proxy, not Windows 11
+verification; `macos-15` CI is not M7 native evidence; real Windows 11/macOS 14+ Apple
+Silicon evidence remains required in M7. See
+[reviews/PHASE_1_M0_COMPLETION_REPORT.md](reviews/PHASE_1_M0_COMPLETION_REPORT.md) and
+[reviews/PHASE_1_M0_CLOSURE_UPDATE.md](reviews/PHASE_1_M0_CLOSURE_UPDATE.md).
 
 | ID | Task | Deliverable / exit | Priority |
 |---|---|---|---|
@@ -66,8 +72,10 @@ remains pending. See [reviews/PHASE_1_M0_COMPLETION_REPORT.md](reviews/PHASE_1_M
 | P1-M0-07 | Supply chain: pin GitHub Actions by full commit SHA, dependency review, SBOM generation at release; add `cargo deny`/license checks; optional SQLCipher job with OpenSSL prerequisites | CI workflow + policy documented | P0 |
 | P1-M0-08 | Add Phase 1 Rust verification commands to `AGENTS.md` and run the skeleton checks | AGENTS.md verification section updated | P1 |
 
-**Exit:** CI green on all three desktop OSes with pinned runners; skeleton crates; `cargo
-deny` passes; dependency rules enforced; verification commands documented.
+**Exit:** CI green on all three desktop OSes with pinned runners (verified by remote CI run
+#1: Ubuntu 24.04/22.04, Windows Server 2025 proxy, macOS 15 arm64; native Windows 11/macOS
+evidence remains M7); skeleton crates; `cargo deny` passes; dependency rules enforced;
+verification commands documented.
 
 ### M1 — Domain, protocol and storage skeleton
 

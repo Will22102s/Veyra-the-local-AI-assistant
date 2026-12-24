@@ -8,10 +8,11 @@ inference, user-controlled data, hardware-aware model recommendations and intero
 - [[AGENTS|Agent contract]] — mandatory workflow, non-negotiables, doc map, completion checklist
 - [[agent-context]] — persistent brief for agents (loaded by `opencode.json`)
 - [[ENGINEERING_CONVENTIONS]] — documentation, testing, architecture governance, knowledge management
-- [[status/CURRENT_STATUS|Current status]] — verified state (Phase 1 M0 complete with conditions; workspace skeleton exists; M1/M2/spikes authorized; no M1+ implementation yet)
+- [[status/CURRENT_STATUS|Current status]] — verified state (Phase 1 M0 COMPLETE; remote CI run #1 passed; workspace skeleton exists; M1/M2/spikes authorized; no M1+ implementation yet)
 - [[PHASE_0_READINESS|Phase 0 readiness assessment]] — verdict: **PHASE 0 FINALIZED — PHASE 1 PARTIALLY AUTHORIZED** (M0/Wave 1A start authorized; gated milestones pending)
 - [[reviews/PHASE_0_FINALIZATION_REPORT|Phase 0 finalization report]] — owner approvals D-01/D-02/D-03/D-23 and authorization matrix
-- [[reviews/PHASE_1_M0_COMPLETION_REPORT|Phase 1 M0 completion report]] — **M0 COMPLETE WITH CONDITIONS** (workspace, toolchain, quality gates, CI/SBOM, verification)
+- [[reviews/PHASE_1_M0_COMPLETION_REPORT|Phase 1 M0 completion report]] — **M0 COMPLETE** (workspace, toolchain, quality gates, CI/SBOM, verification)
+- [[reviews/PHASE_1_M0_CLOSURE_UPDATE|Phase 1 M0 closure update]] — verified GitHub Actions run #1 success and condition clearance (2026-12-25)
 - [[PHASE_1_BACKLOG|Phase 1 backlog]] — milestones M0–M7 and spikes
 - [[OPEN_DECISIONS]] — unresolved decisions requiring owner/architect input
 - [[RISK_REGISTER]] — engineering risks
@@ -83,7 +84,8 @@ inference, user-controlled data, hardware-aware model recommendations and intero
 - [[reviews/PHASE_0_CLOSURE_REVIEW|Phase 0 closure review]] — independent architecture review, reconciliation and Phase 1 readiness
 - [[reviews/PHASE_0_OWNER_DECISION_BRIEF|Phase 0 owner decision brief]] — D-01, D-02, D-03, D-23 approval preparation
 - [[reviews/PHASE_0_FINALIZATION_REPORT|Phase 0 finalization report]] — owner approvals recorded 2026-12-24; Phase 0 finalized; Phase 1 partially authorized
-- [[reviews/PHASE_1_M0_COMPLETION_REPORT|Phase 1 M0 completion report]] — M0 COMPLETE WITH CONDITIONS (2026-12-24); workspace, toolchain, quality gates, CI/SBOM, local verification evidence
+- [[reviews/PHASE_1_M0_COMPLETION_REPORT|Phase 1 M0 completion report]] — **M0 COMPLETE** (2026-12-24; external CI closure 2026-12-25); workspace, toolchain, quality gates, CI/SBOM, verification evidence
+- [[reviews/PHASE_1_M0_CLOSURE_UPDATE|Phase 1 M0 closure update]] — remote CI run #1 verified success; M0 verdict changed to COMPLETE; Windows 2025 vs Windows 11 and M7 native evidence distinctions preserved
 
 - [[phases/PHASE_0_FOUNDATION|Phase 0 — Foundation, Research & Architectural Blueprint]] — complete 2026-12-24
 
@@ -112,12 +114,15 @@ No paid API, Graphify Cloud or external upload is enabled.
 
 ## Current status
 
-- **Phase 1 M0 complete with conditions (2026-12-24).** The Cargo workspace (10 skeleton
-  crates + 2 skeleton binaries), toolchain/lint config, architecture guard tests, CI/release
-  workflows, `LICENSE`/`NOTICE` and the M0 completion report exist. Local Linux verification
-  passed on Rust 1.95.0 and 1.100.1; `cargo deny check` passed. Condition: remote three-OS
-  CI has not run (GitHub credentials unavailable). See
-  [[reviews/PHASE_1_M0_COMPLETION_REPORT]] and [[status/CURRENT_STATUS]].
+- **Phase 1 M0 COMPLETE (2026-12-24; external CI closure 2026-12-25).** The Cargo workspace
+  (10 skeleton crates + 2 skeleton binaries), toolchain/lint config, architecture guard
+  tests, CI/release workflows, `LICENSE`/`NOTICE`, M0 completion report and M0 closure
+  update exist. Local Linux verification passed on Rust 1.95.0 and 1.100.1; `cargo deny
+  check` passed. **Remote CI passed:** GitHub Actions `CI` run #1 on commit `8ffe06c`
+  concluded `success` (attempt 4; six executed jobs succeeded, two skipped by design).
+  `windows-2025` is a Windows Server 2025 proxy, not Windows 11 verification; `macos-15` CI
+  is not M7 native evidence. See [[reviews/PHASE_1_M0_COMPLETION_REPORT]],
+  [[reviews/PHASE_1_M0_CLOSURE_UPDATE]] and [[status/CURRENT_STATUS]].
 - **Phase 0 finalized (2026-12-24), including the Model Intelligence & Selection addendum,
   closure review and owner approvals.** All required documents, research notes, ADRs (20 files:
   14 accepted, 6 proposed) and governance registers exist; verification performed (see

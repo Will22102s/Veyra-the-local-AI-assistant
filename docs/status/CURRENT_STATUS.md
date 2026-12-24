@@ -1,8 +1,8 @@
 # Veyra — Current Status
 
-- **Last updated:** 2026-12-24
-- **Phase:** Phase 1 in progress — **M0 complete with conditions** (2026-12-24); M1 core/M2/spikes authorized to begin (not started); Wave 1B/M3, gated milestones and Phase 1 completion not yet authorized
-- **Related:** [PHASE_0_READINESS.md](../PHASE_0_READINESS.md), [PHASE_1_BACKLOG.md](../PHASE_1_BACKLOG.md), [reviews/PHASE_0_FINALIZATION_REPORT.md](../reviews/PHASE_0_FINALIZATION_REPORT.md), [reviews/PHASE_1_M0_COMPLETION_REPORT.md](../reviews/PHASE_1_M0_COMPLETION_REPORT.md), [RUST_WORKSPACE_DESIGN.md](../RUST_WORKSPACE_DESIGN.md)
+- **Last updated:** 2026-12-25
+- **Phase:** Phase 1 in progress — **M0 COMPLETE** (2026-12-24; external CI closure 2026-12-25); M1 core/M2/spikes authorized to begin (not started); Wave 1B/M3, gated milestones and Phase 1 completion not yet authorized
+- **Related:** [PHASE_0_READINESS.md](../PHASE_0_READINESS.md), [PHASE_1_BACKLOG.md](../PHASE_1_BACKLOG.md), [reviews/PHASE_0_FINALIZATION_REPORT.md](../reviews/PHASE_0_FINALIZATION_REPORT.md), [reviews/PHASE_1_M0_COMPLETION_REPORT.md](../reviews/PHASE_1_M0_COMPLETION_REPORT.md), [reviews/PHASE_1_M0_CLOSURE_UPDATE.md](../reviews/PHASE_1_M0_CLOSURE_UPDATE.md), [RUST_WORKSPACE_DESIGN.md](../RUST_WORKSPACE_DESIGN.md)
 
 ## 1. What exists today
 
@@ -12,9 +12,9 @@
 | Cargo workspace | **Created (M0)** — 10 library crates + 2 skeleton binaries | `Cargo.toml`, `Cargo.lock`, `rust-toolchain.toml` (1.95.0), `deny.toml`, `clippy.toml`; ADR-0001 layout |
 | Application logic | **M0 scaffolding only** | `veyra-core`: `VeyraError` taxonomy skeleton + `FakeClock`/`FakeIdGenerator`; `veyra-platform`: `logging::init_logging` scaffold; all other crates/binaries are documented skeletons that fail closed with an honest not-implemented message |
 | Architecture guard tests | Implemented (M0-04) | `crates/veyra-core/tests/architecture.rs` — engine→core only, client excludes host/storage/inference, models excludes hardware/inference, core no Veyra/heavy deps, no cycles, conditional `veyra-ffi` boundary, exact ADR-0001 member set, synthetic violation tests |
-| CI / supply chain | Workflows authored and statically validated (M0-03/07) | `.github/workflows/ci.yml` (quality matrix, cargo-deny, dependency review, optional SQLCipher), `.github/workflows/release.yml` (CycloneDX SBOM), `.github/dependabot.yml`; actions pinned by full SHA; checkouts `persist-credentials: false`; **remote CI not yet run** |
+| CI / supply chain | **Remote CI run #1 passed** (M0-03/07) | `.github/workflows/ci.yml` (quality matrix, cargo-deny, dependency review, optional SQLCipher), `.github/workflows/release.yml` (CycloneDX SBOM), `.github/dependabot.yml`; actions pinned by full SHA; checkouts `persist-credentials: false`. GitHub Actions `CI` run #1 (`51626324679`) on commit `8ffe06c` concluded `success` (attempt 4): six executed jobs succeeded, dependency-review and manual SQLCipher skipped by design |
 | Licensing files | Created (M0-05) | `LICENSE` (Apache-2.0), `NOTICE`, Cargo SPDX metadata (`Apache-2.0`), `deny.toml` allowlist |
-| M0 completion report | Complete (2026-12-24) | `docs/reviews/PHASE_1_M0_COMPLETION_REPORT.md` — verdict **M0 COMPLETE WITH CONDITIONS** |
+| M0 completion report | Complete (2026-12-24; CI closure 2026-12-25) | `docs/reviews/PHASE_1_M0_COMPLETION_REPORT.md` — verdict **M0 COMPLETE**; `docs/reviews/PHASE_1_M0_CLOSURE_UPDATE.md` records verified remote CI results |
 | Product/architecture/research docs | Complete (Phase 0 baseline; M0 updates applied) | PROJECT_BRIEF, PRODUCT_REQUIREMENTS, PRODUCT_SCOPE, NON_GOALS, ROADMAP, ARCHITECTURE, SYSTEM_COMPONENTS, RUST_WORKSPACE_DESIGN, INTERFACE_CONTRACTS, DATA_FLOW, STORAGE_DESIGN, research docs, THREAT_MODEL, RISK_REGISTER, ASSUMPTIONS, OPEN_DECISIONS |
 | M1–M7 implementation | **Not started** | No domain types/ports, protocol DTOs, storage schema, hardware probes, inference adapters, engine, host service, CLI commands or UI yet |
 
@@ -63,11 +63,12 @@ Full list: [OPEN_DECISIONS.md](../OPEN_DECISIONS.md). P1-DEC-04 is resolved (see
 
 ## 4. Verification performed
 
-### Phase 1 M0 (2026-12-24)
+### Phase 1 M0 (2026-12-24; external CI closure 2026-12-25)
 
 Environment: Linux x86_64, Ubuntu 26.04.1 (local; CI baseline is Ubuntu 24.04), Rust 1.95.0
 (pinned MSRV) and 1.100.1 (current stable), cargo-deny 0.22.3 (local binary from
-`/tmp/opencode/bin`), cargo-cyclonedx 0.5.10 (local test install).
+`/tmp/opencode/bin`), cargo-cyclonedx 0.5.10 (local test install). Remote CI was verified via
+the public GitHub API on 2026-12-25.
 
 | Check | Result |
 |---|---|
@@ -82,20 +83,20 @@ Environment: Linux x86_64, Ubuntu 26.04.1 (local; CI baseline is Ubuntu 24.04), 
 | Workflow static validation | Passed — both YAML files parse; all 9 `uses:` entries pinned to 40-hex SHAs; no `*-latest` runners; no `--all-features` in default quality matrix; optional SQLCipher job manual-only |
 | SBOM command | Passed locally — `cargo cyclonedx --format json` generated 12 CycloneDX JSON SBOMs (`apps/*/*.cdx.json`, `crates/*/*.cdx.json`; 26 components for `veyra-hostd`); generated files removed from the working tree |
 | Cargo.lock | Present and not ignored; CI uses `--locked` |
-| Remote CI (Ubuntu/Windows/macOS) | **Not executed — environment-blocked** (GitHub push credentials unavailable). Workflow authored/statically validated only |
-| Dependency review / release SBOM workflow | **Not executed** (requires pull request / release tag on GitHub) |
-| Windows/macOS runtime evidence | **Not available** (M7 requirement; `windows-2025` is a Windows Server proxy, not Windows 11 evidence; `macos-15` is arm64 macOS 15) |
+| Remote CI (Ubuntu/Windows/macOS) | **Passed** — GitHub Actions `CI` run #1 (`51626324679`), run number 1, push to `main`, head `8ffe06c`, status `completed`, conclusion `success`, run attempt 4. Executed jobs: Quality ubuntu-24.04 Rust 1.100.1, Quality ubuntu-24.04 Rust 1.95.0, Quality ubuntu-22.04 Rust 1.100.1, Quality windows-2025 Rust 1.100.1, Quality macos-15 Rust 1.100.1, Supply chain (cargo-deny) — all `success`. Attempt 1 failed because the macOS job was cancelled; attempts 2–4 concluded `success`. Job logs/artifacts not downloaded (metadata verified only) |
+| Dependency review / release SBOM workflow | **Skipped by design in push run #1** — dependency-review is PR-only; release SBOM requires a `v*` tag or manual dispatch (local SBOM command verified) |
+| Windows/macOS native runtime evidence | **Not available** — M7 requirement. `windows-2025` is a Windows Server 2025 proxy, not Windows 11 verification; `macos-15` arm64 CI is not M7 native macOS evidence |
 
 ### Phase 0 (historical, 2026-12-24)
 
 | Check | Result |
 |---|---|
-| Required document set exists | Passed — 34/34 Phase 0 required files present (plus M0 report = 35 current required files) |
+| Required document set exists | Passed — 34/34 Phase 0 required files present (plus M0 report and M0 closure update = 36 current required files) |
 | ADR files referenced by `ADR_INDEX.md` exist | Passed — 20/20 present; status headers match the index |
 | Internal Markdown links resolve | Passed at Phase 0 — 0 broken relative links; 0 broken wikilinks (re-checked at M0) |
 | No application code at Phase 0 | Confirmed at Phase 0; M0 now adds the workspace skeleton |
 | Global OpenCode config and Python Desktop Release Auditor untouched | Confirmed — M0 wrote only inside `Project_Veyra` and `/tmp/opencode` |
-| Graphify refresh | Phase 0 finalization: 707 nodes / 1035 edges; **M0 refresh: 959 nodes / 1373 edges**; follow-up query resolved `VeyraError`, `workspace_dependency_aliases()`, M0 backlog and architecture guard tests; output in gitignored `graphify-out/` |
+| Graphify refresh | Phase 0 finalization: 707 nodes / 1035 edges; M0: 959 nodes / 1373 edges; **M0 closure refresh: 966 nodes / 1391 edges**; follow-up query resolved the closure update, completion report, `Verdict: M0 COMPLETE`, `VeyraError` and M0 backlog; output in gitignored `graphify-out/` |
 
 ## 5. Environment observed
 
@@ -111,14 +112,16 @@ Environment: Linux x86_64, Ubuntu 26.04.1 (local; CI baseline is Ubuntu 24.04), 
 
 ## 6. Next steps
 
-1. **M0 condition:** push the M0 commit and run the CI workflow on `ubuntu-24.04`,
-   `windows-2025` and `macos-15` (plus MSRV and Ubuntu 22.04 best-effort); record results.
+1. **M0 is complete** — remote CI run #1 passed on all executed jobs; no M0 condition remains.
+   Preserve the distinction: `windows-2025` CI is a Windows Server 2025 proxy, not Windows 11
+   verification, and `macos-15` CI is not M7 native evidence.
 2. **Start authorized Wave 1A work:** M1 core (domain/protocol/storage skeleton; **schema v1
    not frozen before S-3 + D-07**), M2 runtime abstraction/mock/contract suite, and schedule
-   **S-3 first** (critical path for M1-04 schema freeze), plus S-1 and S-2.
+   **S-3 first** (critical path for M1-04 schema freeze), plus S-1 and S-2. Authorization is
+   unchanged according to existing dependencies.
 3. Resolve D-05/D-06/D-07 after S-1/S-2/S-3; D-15 before M1-06/M6-02; D-21 before M6-02/M6-04;
    D-18 provisional constants before M3-08 (Wave 1B); D-09 before M5-07; D-22 at S-2/M6/M7.
 4. Wave 1B (M3) begins only after M2 and M1 schema freeze (S-3/D-07); M4 after S-1/D-05;
    M6 after S-2/D-06/D-21; M7 after S-3/D-07 and security review; Phase 1 completion requires
-   all gates, real Windows/macOS evidence and exit criteria.
+   all gates, real Windows 11/macOS 14+ Apple Silicon evidence and exit criteria.
 5. Phase 2 remains gated on Phase 1 exit criteria, D-08/D-10/D-12 and decisions D-16…D-20/D-24.

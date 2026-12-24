@@ -24,17 +24,19 @@ operating systems. Provisional slogan: **"Private by design. Local by default."*
 - Essential privacy, security and core local inference capabilities must remain in the free
   core edition.
 
-**Current phase: Phase 1 in progress — M0 complete with conditions (2026-12-24); M1 core/M2
-and spikes S-1/S-2/S-3 authorized to begin; Wave 1B/M3 and gated milestones M4–M7 remain
-gated; Phase 1 completion is not yet authorized.**
+**Current phase: Phase 1 in progress — M0 COMPLETE (2026-12-24; external CI closure
+2026-12-25); M1 core/M2 and spikes S-1/S-2/S-3 authorized to begin according to their
+existing dependencies; Wave 1B/M3 and gated milestones M4–M7 remain gated; Phase 1
+completion is not yet authorized.**
 Phase 0 is finalized and owner approvals D-01 (Apache-2.0 core license), D-02 (platform
 priorities), D-03 (Phase 1 scope with conditions) and D-23 (execution waves 1A/1B) are
 recorded. The repository now contains a Cargo workspace with ten skeleton crates and two
 skeleton binaries, toolchain/lint configuration, architecture guard tests, CI/SBOM
-workflows, `LICENSE`/`NOTICE` and `docs/reviews/PHASE_1_M0_COMPLETION_REPORT.md`. **Only M0
-scaffolding exists:** no domain logic, ports, protocol DTOs, storage schema, inference
-adapters, engine, host service, CLI commands or UI are implemented yet. M0's condition is
-that remote three-OS CI has not run (GitHub credentials unavailable in the M0 environment).
+workflows, `LICENSE`/`NOTICE`, `docs/reviews/PHASE_1_M0_COMPLETION_REPORT.md` and the
+`docs/reviews/PHASE_1_M0_CLOSURE_UPDATE.md`. **Only M0 scaffolding exists:** no domain
+logic, ports, protocol DTOs, storage schema, inference adapters, engine, host service, CLI
+commands or UI are implemented yet. Remote CI run #1 passed; `windows-2025` is a Windows
+Server 2025 proxy, not Windows 11 verification, and `macos-15` CI is not M7 native evidence.
 Do not describe planned behavior as implemented.
 
 ## Non-negotiables
@@ -104,7 +106,7 @@ Do not describe planned behavior as implemented.
 | What is the Phase 1 task list? | `docs/PHASE_1_BACKLOG.md` |
 | Is Phase 1 ready / authorized? | `docs/PHASE_0_READINESS.md` + `docs/reviews/PHASE_0_FINALIZATION_REPORT.md` (+ `docs/reviews/PHASE_0_CLOSURE_REVIEW.md`) |
 | What exists right now? | `docs/status/CURRENT_STATUS.md` |
-| What did M0 deliver and how was it verified? | `docs/reviews/PHASE_1_M0_COMPLETION_REPORT.md` |
+| What did M0 deliver and how was it verified? | `docs/reviews/PHASE_1_M0_COMPLETION_REPORT.md` + `docs/reviews/PHASE_1_M0_CLOSURE_UPDATE.md` |
 | How do I write docs, test, and govern architecture? | `docs/ENGINEERING_CONVENTIONS.md` |
 | Where do I start in the vault? | `docs/Home.md` |
 
@@ -219,7 +221,7 @@ cargo deny check   # cargo-deny 0.22.x; install: cargo install cargo-deny --lock
 ### Phase 0 documentation consistency checks
 
 ```bash
-# Every required document exists (Phase 0 set 34 + M0 completion report = 35)
+# Every required document exists (Phase 0 set 34 + M0 report + M0 closure update = 36)
 ls docs/PROJECT_BRIEF.md docs/PRODUCT_REQUIREMENTS.md docs/PRODUCT_SCOPE.md \
    docs/NON_GOALS.md docs/ROADMAP.md docs/ARCHITECTURE.md docs/SYSTEM_COMPONENTS.md \
    docs/RUST_WORKSPACE_DESIGN.md docs/INTERFACE_CONTRACTS.md docs/DATA_FLOW.md \
@@ -232,6 +234,7 @@ ls docs/PROJECT_BRIEF.md docs/PRODUCT_REQUIREMENTS.md docs/PRODUCT_SCOPE.md \
    docs/PHASE_0_READINESS.md docs/PHASE_1_BACKLOG.md docs/reviews/PHASE_0_CLOSURE_REVIEW.md \
    docs/reviews/PHASE_0_OWNER_DECISION_BRIEF.md docs/reviews/PHASE_0_FINALIZATION_REPORT.md \
    docs/reviews/PHASE_1_M0_COMPLETION_REPORT.md \
+   docs/reviews/PHASE_1_M0_CLOSURE_UPDATE.md \
    docs/ENGINEERING_CONVENTIONS.md docs/agent-context.md docs/Home.md \
    docs/status/CURRENT_STATUS.md docs/phases/PHASE_0_FOUNDATION.md AGENTS.md
 
@@ -253,17 +256,20 @@ Never claim a check passed unless you ran it and saw the output.
   (`docs/reviews/PHASE_0_FINALIZATION_REPORT.md`). Verdict:
   **PHASE 0 FINALIZED — PHASE 1 PARTIALLY AUTHORIZED** (M0 and Wave 1A start authorized;
   gated milestones, Wave 1B and Phase 1 completion pending). See `docs/PHASE_0_READINESS.md` §5.
-- **Phase 1 — M0 complete with conditions (2026-12-24).** The Cargo workspace, ten skeleton
-  crates, two skeleton binaries, core error/testing scaffolding, platform logging scaffold,
-  architecture guard tests, CI/release workflows, `LICENSE`/`NOTICE` and
-  `docs/reviews/PHASE_1_M0_COMPLETION_REPORT.md` exist. Local Linux verification passed on
+- **Phase 1 — M0 COMPLETE (2026-12-24; external CI closure 2026-12-25).** The Cargo
+  workspace, ten skeleton crates, two skeleton binaries, core error/testing scaffolding,
+  platform logging scaffold, architecture guard tests, CI/release workflows,
+  `LICENSE`/`NOTICE`, `docs/reviews/PHASE_1_M0_COMPLETION_REPORT.md` and
+  `docs/reviews/PHASE_1_M0_CLOSURE_UPDATE.md` exist. Local Linux verification passed on
   Rust 1.95.0 (MSRV) and 1.100.1 (stable): fmt, clippy, 24 tests, 24 no-default-features
-  tests, docs, `cargo deny check` (0.22.3). **Condition:** remote CI on
-  Ubuntu/Windows/macOS has not run because GitHub credentials are unavailable; Windows/macOS
-  evidence remains pending. No M1/M2 implementation exists yet; M1 core, M2 runtime
-  abstraction and spikes S-1/S-2/S-3 are authorized to begin. Never bypass gates
-  (S-3 + D-07 before M1-04 schema freeze; S-1 + D-05 before M4; S-2 + D-06 + D-21 before M6;
-  D-15 before M1-06/M6-02; D-09 before M5-07; D-18 before M3-08; D-07/S-3 before M7).
+  tests, docs, `cargo deny check` (0.22.3). **Remote CI passed:** GitHub Actions `CI` run #1
+  (`51626324679`) on commit `8ffe06c` concluded `success` (attempt 4; six executed jobs
+  succeeded, two skipped by design). `windows-2025` is a Windows Server 2025 proxy, not
+  Windows 11 verification; `macos-15` CI is not M7 native evidence. No M1/M2 implementation
+  exists yet; M1 core, M2 runtime abstraction and spikes S-1/S-2/S-3 are authorized to begin
+  according to their existing dependencies. Never bypass gates (S-3 + D-07 before M1-04
+  schema freeze; S-1 + D-05 before M4; S-2 + D-06 + D-21 before M6; D-15 before M1-06/M6-02;
+  D-09 before M5-07; D-18 before M3-08; D-07/S-3 before M7).
 - Environment observed at M0: Linux x86_64 (Ubuntu 26.04.1 local; CI baseline Ubuntu 24.04),
   8 logical CPUs, 18 GiB RAM, NVIDIA GeForce MX250 (2 GiB VRAM), Rust 1.95.0 pinned +
   stable 1.100.1 at `~/.cargo/bin`, `cargo-deny` 0.22.3 used from `/tmp/opencode/bin`,

@@ -1,12 +1,12 @@
 # Veyra — Phase 1 M0 Completion Report
 
-- **Status:** M0 complete with conditions (2026-12-24)
-- **Date:** 2026-12-24
+- **Status:** **M0 COMPLETE** (2026-12-24; external CI closure 2026-12-25)
+- **Date:** 2026-12-24 (external CI closure update 2026-12-25)
 - **Prepared by:** Primary agent (Principal Rust Engineer / Implementation Lead)
 - **Milestone:** Phase 1 M0 — Workspace, toolchain and quality gates
-- **Related:** [PHASE_1_BACKLOG.md](../PHASE_1_BACKLOG.md), [RUST_WORKSPACE_DESIGN.md](../RUST_WORKSPACE_DESIGN.md), [PHASE_0_READINESS.md](../PHASE_0_READINESS.md), [reviews/PHASE_0_FINALIZATION_REPORT.md](PHASE_0_FINALIZATION_REPORT.md), [ADR-0001](../adr/ADR-0001-modular-monolith-workspace.md), [ADR-0013](../adr/ADR-0013-apache-2-core-license.md), [ADR-0014](../adr/ADR-0014-platform-priorities-and-minimum-targets.md), [ADR-0019](../adr/ADR-0019-phase1-scope-and-execution-waves.md), [status/CURRENT_STATUS.md](../status/CURRENT_STATUS.md)
+- **Related:** [PHASE_1_M0_CLOSURE_UPDATE.md](PHASE_1_M0_CLOSURE_UPDATE.md), [PHASE_1_BACKLOG.md](../PHASE_1_BACKLOG.md), [RUST_WORKSPACE_DESIGN.md](../RUST_WORKSPACE_DESIGN.md), [PHASE_0_READINESS.md](../PHASE_0_READINESS.md), [reviews/PHASE_0_FINALIZATION_REPORT.md](PHASE_0_FINALIZATION_REPORT.md), [ADR-0001](../adr/ADR-0001-modular-monolith-workspace.md), [ADR-0013](../adr/ADR-0013-apache-2-core-license.md), [ADR-0014](../adr/ADR-0014-platform-priorities-and-minimum-targets.md), [ADR-0019](../adr/ADR-0019-phase1-scope-and-execution-waves.md), [status/CURRENT_STATUS.md](../status/CURRENT_STATUS.md)
 
-# Verdict: M0 COMPLETE WITH CONDITIONS
+# Verdict: M0 COMPLETE
 
 M0 delivers the Phase 1 engineering foundation: a Cargo workspace with the ten library
 crates and two binaries fixed by ADR-0001, a pinned MSRV/toolchain decision, shared lints
@@ -17,15 +17,21 @@ updated verification commands in `AGENTS.md`. All local Linux checks passed on R
 (MSRV) and 1.100.1 (current stable), and `cargo deny check` passed with cargo-deny 0.22.3
 (and 0.22.2, matching the CI action).
 
-**Conditions:**
+**External CI closure (2026-12-25):** the owner confirmed all jobs in GitHub Actions workflow
+run #1 for commit `8ffe06cc6c021ee54612cbc884917a4fbb32d87b` passed. Independently verified
+via the GitHub API: `CI` run #1 (`51626324679`), push to `main`, head SHA `8ffe06c`,
+`completed` / `success` at run attempt 4; all six executed jobs succeeded (Ubuntu 24.04 with
+Rust 1.100.1 and 1.95.0, Ubuntu 22.04, Windows 2025, macOS 15, cargo-deny); dependency
+review and the manual SQLCipher job were skipped by design for a push event. The former
+remote-CI condition is **cleared**. See
+[PHASE_1_M0_CLOSURE_UPDATE.md](PHASE_1_M0_CLOSURE_UPDATE.md) for the verified run metadata
+and attempt history.
 
-1. **Remote CI has not run.** The M0 exit criterion "green CI on all three OSes" cannot be
-   verified in this environment because GitHub push credentials are unavailable. The CI
-   workflow was authored and statically validated (YAML, pinned SHAs, runner labels, no
-   `--all-features` in the default matrix), but it has not executed on GitHub.
-2. **Windows and macOS evidence is pending.** `windows-2025` is a Windows Server 2025 proxy
-   (not Windows 11 desktop evidence) and `macos-15` is an arm64 macOS 15 runner (macOS 14+
-   baseline); real Windows 11 and macOS 14+ Apple Silicon evidence remains an M7 requirement.
+**Preserved distinctions:** `windows-2025` is a Windows Server 2025 proxy runner, **not**
+Windows 11 desktop verification; `macos-15` is an arm64 runner matching the macOS 14+
+baseline, **not** M7 native evidence. Real Windows 11 and macOS 14+ Apple Silicon evidence
+remains an **M7** requirement (`P1-M7-06`). No platform capability claims are extended beyond
+the CI test evidence.
 
 No M1/M2 implementation, schema freeze, sidecar, GUI, downloader, voice pipeline, Quick
 Invoke, Companions or distributed inference work was performed.
@@ -51,8 +57,10 @@ buildable, linted, testable workspace without starting M1 or M2 logic.
 - **Independent reviews:** A1 (architect, pre-implementation scope/architecture review), A2
   (code-reviewer, post-implementation review), and A3 (security-reviewer, supply-chain/CI/
   security review) were executed as real subagent sessions. See §6.
-- **Condition:** the three-OS CI matrix is unexecuted due to unavailable GitHub credentials;
-  this is recorded as an environment-blocked criterion, not a code failure.
+- **Remote CI closure (2026-12-25):** GitHub Actions `CI` run #1 on commit `8ffe06c`
+  completed with conclusion `success` (run attempt 4); all six executed jobs passed, two
+  skipped by design. The former remote-CI condition is cleared; see §7–§8 and the
+  [closure update](PHASE_1_M0_CLOSURE_UPDATE.md).
 
 ## 2. M0 scope
 
@@ -61,13 +69,13 @@ The milestone is the workspace/toolchain/quality-gate foundation only.
 
 | Task | Delivered | Status |
 |---|---|---|
-| P1-M0-01 | Cargo workspace (`Cargo.toml`, `rust-toolchain.toml`, `deny.toml`) with ADR-0001 crates/binaries; MSRV 1.95 | Done (local build on Linux; Windows/macOS build not executed) |
+| P1-M0-01 | Cargo workspace (`Cargo.toml`, `rust-toolchain.toml`, `deny.toml`) with ADR-0001 crates/binaries; MSRV 1.95 | Done (local Linux + remote CI builds on Ubuntu 24.04/22.04, Windows Server 2025 proxy, macOS 15 arm64; real Windows 11/macOS evidence remains M7) |
 | P1-M0-02 | Shared lints (`unsafe_code = "deny"`, clippy all/pedantic, `unwrap_used`/`expect_used`/`panic`), profiles, committed `Cargo.lock`; fmt/clippy clean | Done |
-| P1-M0-03 | CI workflow with explicit pinned runner labels, fmt, clippy, tests, `--no-default-features`, doc, cargo-deny; no `--all-features` in default matrix | Authored and statically validated; **remote run pending** |
+| P1-M0-03 | CI workflow with explicit pinned runner labels, fmt, clippy, tests, `--no-default-features`, doc, cargo-deny; no `--all-features` in default matrix | **Done — remote CI run #1 (`51626324679`) success on all executed jobs** (Ubuntu 24.04/22.04, Windows 2025 proxy, macOS 15 arm64, MSRV, cargo-deny); dependency-review/SQLCipher skipped by design |
 | P1-M0-04 | Architecture guard tests: engine→core only; client excludes host/storage/inference; models excludes hardware/inference; no cycles; conditional `veyra-ffi` boundary; exact member set; synthetic violations fail | Done |
 | P1-M0-05 | Common scaffolding: `VeyraError` taxonomy skeleton, tracing/logging setup, clock/ID test fakes, `LICENSE`/`NOTICE`, documented skeleton crates | Done (M0 scaffold scope; see §10) |
 | P1-M0-06 | MSRV/edition decision, per-OS build prerequisites, dependency shortlist versions, `cargo deny` license allowlist incl. TLS provider verification; `RUST_WORKSPACE_DESIGN.md` updated | Done |
-| P1-M0-07 | Supply chain: Actions pinned by full SHA, dependency review, release SBOM workflow, cargo-deny/license checks, optional SQLCipher job with OpenSSL prerequisites, policy documented | Done (dependency-review/release jobs unexecuted locally) |
+| P1-M0-07 | Supply chain: Actions pinned by full SHA, dependency review, release SBOM workflow, cargo-deny/license checks, optional SQLCipher job with OpenSSL prerequisites, policy documented | Done — cargo-deny job passed in remote CI run #1; dependency-review is PR-only and release SBOM runs on tags/manual dispatch (not exercised by push run #1) |
 | P1-M0-08 | Phase 1 Rust verification commands added to `AGENTS.md`; skeleton checks run | Done |
 | P1-DEC-04 | Edition 2024, MSRV 1.95, `rust-toolchain.toml` 1.95.0, stable 1.100.1 in CI, PATH guidance | Resolved 2026-12-24 |
 
@@ -75,8 +83,8 @@ The milestone is the workspace/toolchain/quality-gate foundation only.
 adapters/mock/contract suite; hardware probes; model import/estimator/selection; engine;
 permissions/tools; host service; pairing/TLS; CLI commands; GUI; model downloader; voice
 pipeline; Quick Invoke; Companions; distributed inference; schema v1 freeze; production
-`llama.cpp` sidecar. No Cargo feature flags were declared at M0 (they enter with consuming
-code); `sqlcipher` remains gated by S-3/D-07.
+`llama.cpp` sidecar. Only `veyra-core`'s non-default `test-util` feature is declared at M0
+(product features enter with consuming code); `sqlcipher` remains gated by S-3/D-07.
 
 ## 3. Implemented components
 
@@ -294,7 +302,9 @@ edited files or the checkpoint. Ledger is maintained in the gitignored M0 checkp
   TLS allowlist timing; cargo-machete vs unused skeleton edges; feature flags/SQLCipher job
   vacuous; MSRV toolchain not installed; license/NOTICE scope; documentation sync breadth;
   lockfile/`--locked`; dependency-review/SBOM unexecutable locally; repository URL
-  placeholder. Recommended verdict: **M0 COMPLETE WITH CONDITIONS**.
+  placeholder. Recommended verdict at review time: **M0 COMPLETE WITH CONDITIONS** (the
+  remote-CI condition was cleared by workflow run #1 on 2026-12-24/25; final verdict **M0
+  COMPLETE**).
 - **Reconciliation (main agent):** resolved P1-DEC-04; chose Ubuntu 24.04 primary + 22.04
   best-effort, `windows-2025` proxy, `macos-15` arm64; installed Rust 1.95.0 and cargo-deny
   0.22.3 locally to remove environment blockers; included minimal error/testing/logging
@@ -310,7 +320,8 @@ edited files or the checkpoint. Ledger is maintained in the gitignored M0 checkp
 - **Objective:** review M0 implementation against P1-M0-01..08 and authoritative docs,
   checking correctness, scope discipline, architecture guard robustness, CI workflow
   validity, and over-scope.
-- **Result:** no blocking defect; ready for **M0 COMPLETE WITH CONDITIONS**. Findings:
+- **Result:** no blocking defect; ready for **M0 COMPLETE WITH CONDITIONS** at review time
+  (remote-CI condition since cleared; final verdict **M0 COMPLETE**). Findings:
   - **Medium 1:** `FakeClock::now()` could panic on Windows after saturating to
     `u64::MAX` milliseconds (beyond Windows `FILETIME` range); the doc claimed saturation
     without panicking.
@@ -339,9 +350,11 @@ edited files or the checkpoint. Ledger is maintained in the gitignored M0 checkp
     Dependabot grouping removed (individual weekly PRs, aligned with policy); `rate_limited`
     and TLS bans remain documented M1/M6 follow-ups.
   - Final test count after fixes: 24 tests, 0 failed on Rust 1.95.0 and 1.100.1 (see §7).
-  - A2's only remaining unverified items are remote CI/Windows/macOS execution and actual
-    Dependabot behavior, which are environment/hosted limitations already recorded as
-    conditions/limitations.
+  - A2's remaining unverified item of remote CI/Windows/macOS execution was closed by
+    workflow run #1 on 2026-12-24/25 (see §7–§8 and
+    [PHASE_1_M0_CLOSURE_UPDATE.md](PHASE_1_M0_CLOSURE_UPDATE.md)); actual Dependabot PR
+    behavior remains a hosted-service follow-up (Dependabot update runs were observed in the
+    repository's Actions list but are outside M0 acceptance).
 
 ### A3 — Independent security/supply-chain review (after implementation)
 
@@ -390,8 +403,9 @@ edited files or the checkpoint. Ledger is maintained in the gitignored M0 checkp
     `advisories ok, bans ok, licenses ok, sources ok`; advisories check was also run locally
     with network (0.22.3) and passed.
   - A3's conditions were remote CI, action-SHA verification, report creation/link
-    resolution, and committing `Cargo.lock`/root/CI files — addressed except remote CI
-    (environment-blocked condition).
+    resolution, and committing `Cargo.lock`/root/CI files — all addressed; remote CI was
+    verified by workflow run #1 (`51626324679`) and recorded in §7–§8 and
+    [PHASE_1_M0_CLOSURE_UPDATE.md](PHASE_1_M0_CLOSURE_UPDATE.md).
 
 ## 7. Testing and verification results
 
@@ -416,30 +430,42 @@ were local verification tools in `/tmp/opencode` (not project dependencies). Act
 | 12 | Documentation checks (required docs, relative links, wikilinks, ADR index, decisions, requirement definitions) | Python 3 | **Passed** — see §11/§13 (counts recorded after M0 report/Graphify) |
 | 13 | `cargo clippy --workspace --all-targets --all-features --locked -- -D warnings` | 1.95.0 | **Passed** locally (optional SQLCipher job command; no product features yet, CI job remains manual-only placeholder) |
 | 14 | `cargo check -p veyra-core --features test-util --locked` | 1.95.0 | **Passed** (non-default test-util feature compiles) |
+| 15 | Remote GitHub Actions `CI` run #1 (`51626324679`) on commit `8ffe06c` — independently verified via GitHub API | Ubuntu 24.04 (1.100.1 + 1.95.0), Ubuntu 22.04, Windows 2025, macOS 15 | **Success** — run `completed` / `success` at attempt 4; six executed jobs succeeded (quality matrix + cargo-deny); dependency-review and manual SQLCipher skipped by design |
+| 16 | Remote CI step-level metadata for executed jobs | same | **Success** — checkout, toolchain install, cache, clippy, test, no-default-features test, doc, cargo-deny, and formatting (primary Ubuntu) all succeeded; job logs/artifact contents not downloaded |
 
-**Not executed / environment-blocked (not passes):**
+**Remote CI details (2026-12-25 verification):** workflow `CI` (id `467084343`), run number
+1, run id `51626324679`, event `push`, branch `main`, head SHA
+`8ffe06cc6c021ee54612cbc884917a4fbb32d87b`, created `2026-12-24T16:37:05Z`, updated
+`2026-12-24T17:02:39Z`, conclusion `success`, run attempt 4. Attempt 1 concluded `failure`
+because the `macos-15` job was cancelled (other executed jobs in that attempt succeeded);
+attempts 2–4 concluded `success`. Job logs, step output text and artifact contents were not
+downloaded; verification is limited to GitHub API run/job/step metadata. The owner-reported
+"all jobs passed" and independently verified metadata agree on the final run outcome.
 
-- Remote GitHub Actions jobs (`quality` on Ubuntu/Windows/macOS/MSRV, `deny`,
-  `dependency-review`, `sqlcipher-optional`, `release` SBOM) — no push credentials; workflow
-  is statically validated only.
-- Windows/macOS compilation or runtime — no such hosts in this environment; CI matrix is
-  authored for them.
-- `dependency-review` requires a pull request; release SBOM workflow requires a tag/manual
-  run on GitHub.
+**Not executed / not applicable (not passes):**
+
+- `dependency-review` job — skipped in run #1 by design (PR-only); requires a pull request.
+- `release.yml` CycloneDX SBOM workflow — requires a `v*` tag or manual dispatch; local
+  command and artifact globs were verified separately (§7 row 8).
+- Real Windows 11 and macOS 14+ Apple Silicon native runtime evidence — not part of M0 CI;
+  required in M7 (`P1-M7-06`). CI `windows-2025` (Windows Server 2025 proxy) and `macos-15`
+  (arm64) build/test evidence do not replace native Windows 11/macOS evidence.
 - No cross-compilation target checks were run (not required by M0; mobile checks are Phase 3).
 
 ## 8. Platform verification
 
 | Platform | Baseline | M0 evidence | Status |
 |---|---|---|---|
-| Linux x64 | Ubuntu 24.04 primary validation; Ubuntu 22.04 where practical | Local Linux x86_64 Ubuntu **26.04.1** (kernel 7.0.0): build, fmt, clippy, tests (1.95.0 + 1.100.1), doc, cargo-deny all passed | **Locally verified on Ubuntu 26.04.1; CI Ubuntu 24.04/22.04 pending** |
-| Windows x64 | Windows 11 x64 (priority 1) | CI configured for `windows-2025` (Windows Server 2025 proxy; not Windows 11 evidence) | **Not executed — environment-blocked** |
-| macOS | macOS 14+ Apple Silicon primary; Intel best-effort | CI configured for `macos-15` (arm64; satisfies macOS 14+ baseline; `macos-14` label no longer in current runner list) | **Not executed — environment-blocked** |
+| Linux x64 | Ubuntu 24.04 primary validation; Ubuntu 22.04 where practical | Local Linux x86_64 Ubuntu **26.04.1** (kernel 7.0.0): build, fmt, clippy, tests (1.95.0 + 1.100.1), doc, cargo-deny all passed. **Remote CI run #1:** Ubuntu 24.04 (Rust 1.100.1 and 1.95.0) and Ubuntu 22.04 quality jobs all succeeded (fmt on primary Ubuntu, clippy, tests, no-default-features, doc). | **Verified locally (Ubuntu 26.04.1) and on remote CI (Ubuntu 24.04 primary + 22.04 best-effort)** |
+| Windows x64 | Windows 11 x64 (priority 1) | **Remote CI run #1:** `windows-2025` quality job succeeded (checkout, Rust 1.100.1, clippy, tests, no-default-features, doc). `windows-2025` is a Windows Server 2025 x64 runner used as a Windows 11-compatible proxy — **not Windows 11 desktop verification**. | **CI verified on Windows Server 2025 proxy; native Windows 11 evidence remains M7** |
+| macOS | macOS 14+ Apple Silicon primary; Intel best-effort | **Remote CI run #1:** `macos-15` quality job succeeded (arm64 macOS 15 runner matching the macOS 14+ baseline; checkout, Rust 1.100.1, clippy, tests, no-default-features, doc). `macos-14` label is no longer in current runner lists. | **CI verified on macOS 15 arm64; native macOS 14+ Apple Silicon evidence remains M7** |
 
-Honest statement: Linux local runs are not Windows or macOS evidence; the local Ubuntu
-26.04.1 host differs from the approved Ubuntu 24.04 validation baseline. Real Windows 11 and
-macOS 14+ Apple Silicon evidence remains required in M7 (`P1-M7-06`). No platform capability
-claims are made from M0.
+Honest statement: `windows-2025` CI is a Windows Server 2025 proxy, not Windows 11
+verification; `macos-15` CI is an arm64 runner, not M7 native macOS evidence. Real Windows 11
+and macOS 14+ Apple Silicon evidence remains required in M7 (`P1-M7-06`). The local Ubuntu
+26.04.1 host differs from the approved Ubuntu 24.04 validation baseline, which is now covered
+by remote CI. No platform capability claims are extended beyond build/test evidence from M0
+CI.
 
 ## 9. Security considerations
 
@@ -479,9 +505,12 @@ claims are made from M0.
 
 ## 10. Known limitations
 
-- **M0 condition:** remote CI on three desktop OSes has not run (no GitHub push
-  credentials); the "green CI" exit criterion is unverified. Windows/macOS evidence is
-  pending; local host is Ubuntu 26.04.1, not the 24.04 baseline.
+- **Remote CI is verified; native OS evidence is not.** GitHub Actions `CI` run #1 on
+  commit `8ffe06c` completed `success` (attempt 4; six executed jobs succeeded, two skipped
+  by design). `windows-2025` is a Windows Server 2025 proxy, not Windows 11 verification;
+  `macos-15` arm64 CI is not M7 native evidence. Real Windows 11 and macOS 14+ Apple Silicon
+  evidence remains required in M7 (`P1-M7-06`). The local host is Ubuntu 26.04.1; remote CI
+  covers the Ubuntu 24.04 primary and Ubuntu 22.04 best-effort baselines.
 - **M0-05 is scaffolding scope:** full domain types/ports (`VeyraError` payloads, `Clock`/
   `IdGenerator` canonical ports, in-memory stores/fakes) land in M1-01/M1-02; logging file
   appender/rotation/redaction/diagnostics are M7-03; host startup/tracing wiring is M6-09.
@@ -499,10 +528,11 @@ claims are made from M0.
 - **Tooling used locally lives outside the repo:** `cargo-deny` 0.22.3 and `cargo-cyclonedx`
   0.5.10 in `/tmp/opencode`; not project dependencies; no global OpenCode config or Python
   Desktop Release Auditor changes.
-- **Unexecuted workflows:** dependency-review and release SBOM workflows require GitHub
-  events; only local command/SBOM generation and YAML/pin validation were performed.
-  Release SBOM signing/provenance and gating on a successful CI run are tracked follow-ups
-  for binary release (M7); the SBOM job currently uploads an unsigned artifact.
+- **Workflows not exercised by push run #1:** `dependency-review` is PR-only and the
+  `release.yml` SBOM workflow requires a `v*` tag or manual dispatch; local command/SBOM
+  generation and YAML/pin validation were performed. Release SBOM signing/provenance and
+  gating on a successful CI run are tracked follow-ups for binary release (M7); the SBOM job
+  currently uploads an unsigned artifact.
 - **TLS/HTTP bans and license re-verification:** `deny.toml` has no TLS/HTTP stack bans yet
   because none is a dependency; add them and re-run license checks when the first provider
   is introduced (S-2/M6). TLS provider license expressions were verified from crates.io API
@@ -540,45 +570,54 @@ claims are made from M0.
   D-24 remain open); P1-DEC-04 is an architect backlog item recorded as resolved in
   `PHASE_1_BACKLOG.md`/`RUST_WORKSPACE_DESIGN.md`.
 - **Obsidian:** new report linked from `docs/Home.md`; wikilinks/relative links validated.
+- **External CI closure update (2026-12-25):** created `docs/reviews/PHASE_1_M0_CLOSURE_UPDATE.md`
+  and updated this report, `CURRENT_STATUS.md`, `PHASE_1_BACKLOG.md`, `agent-context.md`,
+  `AGENTS.md`, `Home.md`, and `ROADMAP.md` to record remote CI run #1 success and the
+  verdict change to **M0 COMPLETE**; all milestone gates preserved.
 
 ## 12. Git commit information
 
 - Base commit: `705db0864a8b9bc43884eee7d7754d439acd99c3` (`docs: finalize Phase 0 and
   record owner approvals`). Prior commits `97c5152`, `408ed9b`, `bddd061` are preserved.
-- New commit: (hash recorded in final response after commit; conventional message
-  `chore(m0): establish Phase 1 M0 workspace and quality gates`).
-- GitHub push remains unavailable because credentials are not configured in this environment;
-  the commit is preserved locally and no authentication workaround was attempted.
+- M0 implementation commit (verified by CI): **`8ffe06cc6c021ee54612cbc884917a4fbb32d87b`**
+  — `chore(m0): establish Phase 1 M0 workspace and quality gates`; it is on remote `main`
+  (`HEAD` verified at 2026-12-25).
+- External CI closure documentation commit: created after this report with the documentation
+  changes only; exact hash reported in the final response and available via `git log -1`.
+- Local GitHub push credentials remain unavailable; the M0 commit is already on remote `main`
+  and the closure documentation commit remains local with no authentication workaround.
 
 ## 13. Graphify and Obsidian synchronization
 
-- **Graphify local graph:** refreshed after M0 code and documentation changes — **959 nodes /
-  1373 edges**; output in gitignored `graphify-out/`; follow-up query resolved `VeyraError`,
-  `workspace_dependency_aliases()`, the M0 backlog section and the architecture guard tests.
+- **Graphify local graph:** refreshed after M0 closure documentation updates — **966 nodes /
+  1391 edges**; output in gitignored `graphify-out/`; follow-up query resolved the M0 closure
+  update, completion report, `Verdict: M0 COMPLETE`, `VeyraError` and the M0 backlog section.
 - **Graphify MCP memory:** repository `Will22102s/Veyra-the-local-AI-assistant` (ID
-  `02d91c47-635a-456a-8b63-a5f2cdc963dd`) connected/queryable; M0 milestone note saved with
-  `remember` (publication_policy review_required; pending review).
+  `02d91c47-635a-456a-8b63-a5f2cdc963dd`) connected/queryable; M0 milestone and closure notes
+  saved with `remember` (publication_policy review_required; pending review).
 - **Obsidian:** canonical notes updated (`Home.md`, `agent-context.md`,
   `status/CURRENT_STATUS.md`, `RUST_WORKSPACE_DESIGN.md`, `PHASE_1_BACKLOG.md`,
-  `ROADMAP.md`, `ENGINEERING_CONVENTIONS.md`, `AGENTS.md`, M0 report); relative links and
-  wikilinks validated; vault configuration preserved; no generated Graphify output copied
-  into `docs/`.
+  `ROADMAP.md`, `ENGINEERING_CONVENTIONS.md`, `AGENTS.md`, M0 report, M0 closure update);
+  relative links and wikilinks validated; vault configuration preserved; no generated
+  Graphify output copied into `docs/`.
 - **Global configuration:** unchanged; Python Desktop Release Auditor untouched.
 
 ## 14. Remaining dependencies
 
-- **M0 condition:** push the M0 commit and execute `.github/workflows/ci.yml` on
-  `ubuntu-24.04`, `windows-2025`, `macos-15`, the `1.95.0` MSRV job, and best-effort
-  `ubuntu-22.04`; record results and resolve any CI-only issues.
+- **M0 external CI closure:** complete — GitHub Actions `CI` run #1 on commit `8ffe06c`
+  completed `success` (attempt 4; six executed jobs succeeded, two skipped by design). No M0
+  condition remains.
 - **Next recommended milestone:** **M1 core** (domain, protocol and storage skeleton) plus
   **M2** runtime abstraction/mock/contract suite, both authorized under Wave 1A. Schedule
   **S-3 (encryption at rest)** first because **M1-04 schema v1 must not be frozen before
   S-3 + D-07**; run **S-1** and **S-2** alongside suitable M1/M2 work.
+- **Authorization unchanged:** M1 core, M2 and spikes S-1/S-2/S-3 remain authorized to begin
+  according to their existing dependencies; **Wave 1B/M3 is not yet authorized** until M2 +
+  M1 schema freeze (S-3/D-07) and D-18 provisional constants.
 - **Prerequisites/gates unchanged:** S-1 + D-05 before M4 (+ D-04 packaging); S-2 + D-06 +
   D-21 before M6; D-15 before M1-06/M6-02; D-09 before M5-07; D-18 provisional constants
-  before M3-08 (Wave 1B); D-22 at S-2/M6/M7. Wave 1B/M3 is not yet authorized until M2 +
-  M1 schema freeze (S-3/D-07); M4–M7 and Phase 1 completion remain gated; real Windows 11 and
-  macOS 14+ Apple Silicon evidence required in M7.
+  before M3-08 (Wave 1B); D-22 at S-2/M6/M7. M4–M7 and Phase 1 completion remain gated;
+  real Windows 11 and macOS 14+ Apple Silicon evidence remains required in M7.
 - **No M1/M2 implementation was started.** Read [PHASE_1_BACKLOG.md](../PHASE_1_BACKLOG.md),
   [PHASE_0_READINESS.md](../PHASE_0_READINESS.md) §5 and
   [ENGINEERING_CONVENTIONS.md](../ENGINEERING_CONVENTIONS.md) before writing code.

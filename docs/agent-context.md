@@ -4,16 +4,19 @@
 > Keep this file current at the end of every phase and after major decisions.
 > Instructions are model-independent; do not assume a particular coding model.
 
-## 0. Resume snapshot (2026-12-24)
+## 0. Resume snapshot (2026-12-25)
 
-- **Phase 1 in progress — M0 COMPLETE WITH CONDITIONS (2026-12-24).** A Cargo workspace now
-  exists: ten skeleton library crates + two skeleton binaries (ADR-0001), `Cargo.lock`,
-  `rust-toolchain.toml` (MSRV 1.95.0), `deny.toml`, `clippy.toml`, `LICENSE`, `NOTICE`,
-  architecture guard tests, CI/release workflows and the M0 report
-  [reviews/PHASE_1_M0_COMPLETION_REPORT.md](reviews/PHASE_1_M0_COMPLETION_REPORT.md). Only M0
+- **Phase 1 in progress — M0 COMPLETE (2026-12-24; external CI closure 2026-12-25).** A
+  Cargo workspace now exists: ten skeleton library crates + two skeleton binaries (ADR-0001),
+  `Cargo.lock`, `rust-toolchain.toml` (MSRV 1.95.0), `deny.toml`, `clippy.toml`, `LICENSE`,
+  `NOTICE`, architecture guard tests, CI/release workflows and the M0 report
+  [reviews/PHASE_1_M0_COMPLETION_REPORT.md](reviews/PHASE_1_M0_COMPLETION_REPORT.md) plus
+  [reviews/PHASE_1_M0_CLOSURE_UPDATE.md](reviews/PHASE_1_M0_CLOSURE_UPDATE.md). Only M0
   scaffolding exists: no domain/ports, protocol DTOs, storage schema, hardware probes,
-  inference adapters, engine, host service, CLI commands or UI. M0 condition: remote
-  three-OS CI has not run (GitHub credentials unavailable); Windows/macOS evidence pending.
+  inference adapters, engine, host service, CLI commands or UI. Remote CI run #1
+  (`51626324679`) on commit `8ffe06c` concluded `success` (attempt 4; six executed jobs
+  succeeded, two skipped by design); `windows-2025` is a Windows Server 2025 proxy, not
+  Windows 11 verification, and `macos-15` CI is not M7 native evidence.
 - **Phase 0 finalized; owner approvals recorded 2026-12-24:** D-01 Apache-2.0 core license
   (ADR-0013); D-02 platform priorities — Windows 11 x64, Linux x64 Ubuntu 24.04
   primary/22.04 where practical, macOS 14+ Apple Silicon primary/Intel best-effort; future
@@ -21,11 +24,12 @@
   D-23 execution waves 1A/1B (ADR-0019). See
   [reviews/PHASE_0_FINALIZATION_REPORT.md](reviews/PHASE_0_FINALIZATION_REPORT.md).
 - **Authorization now:** **M1 core, M2 runtime abstraction + spikes S-1/S-2/S-3 are
-  AUTHORIZED to begin** (not started). **Wave 1B (M3) is NOT YET authorized** — starts after
-  M2 and M1 schema freeze (S-3 + D-07), with D-18 provisional constants before M3-08.
-  **Phase 1 completion is NOT YET authorized.** See
-  [PHASE_0_READINESS.md](PHASE_0_READINESS.md) §5 and
-  [PHASE_1_BACKLOG.md](PHASE_1_BACKLOG.md) for gates.
+  AUTHORIZED to begin according to their existing dependencies** (not started). **Wave 1B
+  (M3) is NOT YET authorized** — starts after M2 and M1 schema freeze (S-3 + D-07), with
+  D-18 provisional constants before M3-08. **Phase 1 completion is NOT YET authorized.**
+  See [PHASE_0_READINESS.md](PHASE_0_READINESS.md) §5 and
+  [PHASE_1_BACKLOG.md](PHASE_1_BACKLOG.md) for gates. M0 completion changed no milestone
+  gate.
 - **Remaining gates:** S-3 + D-07 before M1-04 schema v1 freeze / M7; S-1 + D-05 before M4
   (+ D-04 packaging); S-2 + D-06 + D-21 before M6; D-15 before M1-06/M6-02; D-09 before
   M5-07; D-18 before M3-08; D-22 at S-2/M6/M7. Phase 2 decisions D-08, D-10, D-12,
@@ -122,14 +126,15 @@ Quick Invoke and Companions are not Phase 1 targets.
   [reviews/PHASE_0_CLOSURE_REVIEW.md](reviews/PHASE_0_CLOSURE_REVIEW.md),
   [reviews/PHASE_0_OWNER_DECISION_BRIEF.md](reviews/PHASE_0_OWNER_DECISION_BRIEF.md),
   [reviews/PHASE_1_M0_COMPLETION_REPORT.md](reviews/PHASE_1_M0_COMPLETION_REPORT.md),
+  [reviews/PHASE_1_M0_CLOSURE_UPDATE.md](reviews/PHASE_1_M0_CLOSURE_UPDATE.md),
   [status/CURRENT_STATUS.md](status/CURRENT_STATUS.md), [phases/PHASE_0_FOUNDATION.md](phases/PHASE_0_FOUNDATION.md)
 - Process: [ENGINEERING_CONVENTIONS.md](ENGINEERING_CONVENTIONS.md), [Home.md](Home.md)
 
 ## 4. Non-negotiables for any agent session
 
 1. Do not implement beyond the authorized phase. Phase 1 owner approvals D-01, D-02, D-03,
-   D-23 are recorded; M0 is complete with conditions; M1 core/M2/spikes are authorized;
-   Wave 1B/M3 and gated milestones M4–M7 require their gates.
+   D-23 are recorded; M0 is complete; M1 core/M2/spikes are authorized; Wave 1B/M3 and
+   gated milestones M4–M7 require their gates.
 2. Do not claim privacy/security guarantees the architecture cannot enforce; follow
    SECURITY_RESEARCH §7.1 wording guidance.
 3. Never silently turn an assumption or open decision into a decision. Use ADRs and the
@@ -146,17 +151,16 @@ Quick Invoke and Companions are not Phase 1 targets.
 
 ## 5. Next action
 
-M0 is complete with conditions. First, if GitHub credentials become available, push the M0
-commit and run `.github/workflows/ci.yml` on `ubuntu-24.04`, `windows-2025` and `macos-15`
-(plus the 1.95.0 MSRV and best-effort Ubuntu 22.04 jobs), and record the results. Then begin
-the authorized Wave 1A work: **M1 core** (domain/protocol/storage skeleton; schema v1 must
-not be frozen before S-3 + D-07), **M2** runtime abstraction/mock/contract suite, and schedule
-**S-3 first** (critical path for M1-04 schema freeze), plus S-1 and S-2. Wave 1B/M3 waits for
-M2 + M1 schema freeze (S-3/D-07) and D-18 provisional constants; M4 waits for S-1/D-05; M6
-waits for S-2/D-06/D-21 and D-15; M5-07 waits for D-09; M7 waits for S-3/D-07, security
-review and real Windows 11/macOS 14+ Apple Silicon evidence. Read
-[PHASE_1_BACKLOG.md](PHASE_1_BACKLOG.md),
+M0 is complete (remote CI run #1 passed; no M0 condition remains). Begin the authorized
+Wave 1A work: **M1 core** (domain/protocol/storage skeleton; schema v1 must not be frozen
+before S-3 + D-07), **M2** runtime abstraction/mock/contract suite, and schedule **S-3 first**
+(critical path for M1-04 schema freeze), plus S-1 and S-2. Wave 1B/M3 waits for M2 + M1 schema
+freeze (S-3/D-07) and D-18 provisional constants; M4 waits for S-1/D-05; M6 waits for
+S-2/D-06/D-21 and D-15; M5-07 waits for D-09; M7 waits for S-3/D-07, security review and
+real Windows 11/macOS 14+ Apple Silicon evidence (CI `windows-2025` and `macos-15` runs do
+not replace native evidence). Read [PHASE_1_BACKLOG.md](PHASE_1_BACKLOG.md),
 [reviews/PHASE_1_M0_COMPLETION_REPORT.md](reviews/PHASE_1_M0_COMPLETION_REPORT.md),
+[reviews/PHASE_1_M0_CLOSURE_UPDATE.md](reviews/PHASE_1_M0_CLOSURE_UPDATE.md),
 [reviews/PHASE_0_FINALIZATION_REPORT.md](reviews/PHASE_0_FINALIZATION_REPORT.md),
 [PHASE_0_READINESS.md](PHASE_0_READINESS.md) §5,
 [MODEL_SELECTION_AND_ONBOARDING.md](MODEL_SELECTION_AND_ONBOARDING.md) and
