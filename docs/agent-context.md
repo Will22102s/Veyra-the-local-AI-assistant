@@ -6,23 +6,31 @@
 
 ## 0. Resume snapshot (2026-12-24)
 
-- **Phase 0 complete. Phase 1 not started.** No Cargo workspace, crate, binary, test or UI
-  exists. The repository contains research, specifications, architecture and governance docs.
-- **Phase 1 verdict: READY WITH CONDITIONS** — see [PHASE_0_READINESS.md](PHASE_0_READINESS.md).
-- **Owner decisions needed before/during Phase 1:** D-01 license (recommended Apache-2.0),
-  D-02 platform priorities (ADR-0014), D-03 Phase 1 scope; then D-04 runtime binary
-  distribution, D-05 accept ADR-0009 after spike S-1, D-07 encryption at rest after spike S-3.
-  Addendum decisions D-16…D-20 (voice engines/phase, auto-selection policy, calibration
-  thresholds, voice packaging/audio retention, candidate catalog) are needed before Phase 2
-  selection/voice work. See [OPEN_DECISIONS.md](OPEN_DECISIONS.md).
-- **Addendum complete (2026-12-24):** [MODEL_SELECTION_AND_ONBOARDING.md](MODEL_SELECTION_AND_ONBOARDING.md)
+- **Phase 0 complete including the closure review; Phase 1 not started.** No Cargo
+  workspace, crate, binary, test or UI exists. The repository contains research,
+  specifications, architecture, governance and review docs.
+- **Phase 1 verdict: READY WITH CONDITIONS** — see [PHASE_0_READINESS.md](PHASE_0_READINESS.md)
+  and [reviews/PHASE_0_CLOSURE_REVIEW.md](reviews/PHASE_0_CLOSURE_REVIEW.md). Five independent
+  read-only subagent reviews (systems architecture, AI/model intelligence, security,
+  cross-platform, independent architecture reviewer) were executed and reconciled; their
+  corrections are applied to the canonical docs.
+- **Owner decisions needed before Phase 1 start:** D-01 license (recommended Apache-2.0),
+  D-02 platform priorities (ADR-0014), D-03 Phase 1 scope (including ADR-0018 Phase 1
+  contract subset), D-23 execution waves. Gates: D-21 local-admin auth before M6-02/M6-04;
+  D-15 headless secret fallback before M1-06/M6-02; D-07/S-3 encryption at rest **before
+  M1-04 schema v1 freeze**/M7; D-05/S-1 before M4; D-06/S-2 before M6; D-09 before M5.
+  Phase 2 decisions D-16…D-20, D-24, D-08, D-10, D-12, D-14 remain open. See
+  [OPEN_DECISIONS.md](OPEN_DECISIONS.md) (D-01…D-24).
+- **Addendum + closure review complete (2026-12-24):** [MODEL_SELECTION_AND_ONBOARDING.md](MODEL_SELECTION_AND_ONBOARDING.md)
   specifies General/Coding Assistant profiles, independent optional voice input (STT) and
   voice output (TTS) as separate components, hardware-based and manual HF selection modes,
   model-card contract, resource estimation with ranges/confidence, installation/verification
   workflow, separated model-intelligence responsibilities and target-device scoping.
-  ADR-0015 accepted (separation/target scoping); ADR-0016/0017 proposed.
+  ADR-0015 and ADR-0018 accepted; ADR-0005 Amendment 1 accepted (role + artifact manifest in
+  identity); ADR-0016/0017 remain proposed for policy/voice engines.
 - **Spikes required before dependent milestones:** S-1 llama.cpp sidecar (before M4), S-2
-  pairing/TLS crypto (before M6), S-3 SQLCipher vs AEAD (before M7 / real user data).
+  pairing/TLS crypto + local-admin auth prototype (before M6), S-3 SQLCipher vs AEAD
+  (**before M1-04 schema v1 freeze** / M7 / real user data).
 - **Phase 1 task list:** [PHASE_1_BACKLOG.md](PHASE_1_BACKLOG.md) (M0–M7).
 - **Environment observed:** Linux x86_64, 8 logical CPUs, 18 GiB RAM, NVIDIA GeForce MX250
   (2 GiB VRAM), Rust 1.100.1 at `~/.cargo/bin` (not on non-interactive `PATH`), `graphify`
@@ -60,8 +68,16 @@ Quick Invoke and Companions are not Phase 1 targets.
   model identity (`mid_<sha256>`, immutable) vs installation/display name vs assistant
   profile; secrets in OS secure storage; encryption at rest open (ADR-0011/D-07).
 - **Security (accepted, ADR-0007):** deny-by-default tools/permissions, model output and
-  model files untrusted, format allowlist (no pickle), pinned revisions + SHA-256, redacted
-  logs, no telemetry by default.
+  model files untrusted, format allowlist (no pickle), pinned revisions + SHA-256/hash-source
+  provenance, redacted logs, no telemetry by default. Closure review added: local-admin
+  authentication (D-21, loopback is not auth), origin-device binding for permission/cancel,
+  host-level `/v1/events`, idempotency storage, encrypted backups, HF token redirect strip,
+  local-path import restricted to local admin/configured dir, sidecar token never in argv.
+- **Key contract corrections (closure review):** canonical selection order choose → estimate
+  → preflight → confirm → persisted `InstallPlan` (by `ConfirmationId`) → download/import →
+  verify → register; `CandidateRef` vs `ModelIdentity` (manifest + `hash_source`); tagged
+  `TargetDeviceRef` (Host/Device + profile snapshot); single `ModelSource`; `RuntimeManager`
+  implements engine-facing `InferenceRuntime`; `veyra-models` depends only on `veyra-core`.
 - **Model selection/onboarding (addendum, proposed):** `ModelRole` (`llm`, `stt`, `tts`,
   `embedding`); General/Coding assistant profiles with independent voice toggles default off;
   hardware-based auto/manual candidates + manual HF search with the same mandatory
@@ -87,7 +103,8 @@ Quick Invoke and Companions are not Phase 1 targets.
 - Governance: [THREAT_MODEL.md](THREAT_MODEL.md), [RISK_REGISTER.md](RISK_REGISTER.md),
   [ASSUMPTIONS.md](ASSUMPTIONS.md), [OPEN_DECISIONS.md](OPEN_DECISIONS.md),
   [ADR_INDEX.md](ADR_INDEX.md) + `adr/`
-- Planning: [PHASE_1_BACKLOG.md](PHASE_1_BACKLOG.md), [PHASE_0_READINESS.md](PHASE_0_READINESS.md),
+- Planning/review: [PHASE_1_BACKLOG.md](PHASE_1_BACKLOG.md), [PHASE_0_READINESS.md](PHASE_0_READINESS.md),
+  [reviews/PHASE_0_CLOSURE_REVIEW.md](reviews/PHASE_0_CLOSURE_REVIEW.md),
   [status/CURRENT_STATUS.md](status/CURRENT_STATUS.md), [phases/PHASE_0_FOUNDATION.md](phases/PHASE_0_FOUNDATION.md)
 - Process: [ENGINEERING_CONVENTIONS.md](ENGINEERING_CONVENTIONS.md), [Home.md](Home.md)
 
@@ -111,10 +128,14 @@ Quick Invoke and Companions are not Phase 1 targets.
 
 ## 5. Next action
 
-If the owner approves D-01/D-02/D-03, start Phase 1 at **M0** (workspace, CI, quality gates)
-and **M1** (core/protocol/storage skeleton, model roles/profiles, selection interfaces),
-while scheduling spikes S-1/S-2/S-3. Phase 1 also includes estimator v0, General/Coding
-profile schema (voice default off), local-import preflight/verification/license recording and
-`ModelCardData` assembly. Read [PHASE_1_BACKLOG.md](PHASE_1_BACKLOG.md),
+If the owner approves D-01/D-02/D-03/D-23, start Phase 1 at **M0** (workspace, CI, quality
+gates) and **M1** core (protocol/storage skeleton, model roles/profiles, selection
+interfaces), while scheduling spikes S-3 (before M1-04 schema v1 freeze), S-1 and S-2. Phase
+1 also includes M2 runtime abstraction/mock/contract suite, estimator v0 (performance
+`Unknown` allowed; D-18 provisional constants), local-import selection/preflight/
+verification/license recording, host `/v1/events`, idempotency, local-admin auth (D-21), and
+real Windows/macOS evidence in M7. Read [PHASE_1_BACKLOG.md](PHASE_1_BACKLOG.md),
+[reviews/PHASE_0_CLOSURE_REVIEW.md](reviews/PHASE_0_CLOSURE_REVIEW.md),
 [MODEL_SELECTION_AND_ONBOARDING.md](MODEL_SELECTION_AND_ONBOARDING.md) and
-[ENGINEERING_CONVENTIONS.md](ENGINEERING_CONVENTIONS.md) before writing code.
+[ENGINEERING_CONVENTIONS.md](ENGINEERING_CONVENTIONS.md) before writing code. Never start
+dependent implementation on an unresolved decision or before its spike evidence.

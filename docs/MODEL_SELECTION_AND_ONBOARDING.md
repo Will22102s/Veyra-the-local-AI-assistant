@@ -163,15 +163,20 @@ flowchart TD
     G --> J[Model card + estimates\nname, repo, license, sizes, RAM/VRAM, rating, confidence]
     H --> J
     I --> J
-    J --> K{User confirms download?}
+    J --> L[Recompute estimate + InstallPreflight\ndisk, memory, runtime, license, hash policy]
+    L --> K{Preflight ok and user confirms download?}
     K -->|No / change| F
-    K -->|Yes| L[Preflight: disk, memory, runtime, license acceptance]
-    L --> M[Download with progress, pause/cancel/resume]
-    M --> N[Verify size, SHA-256, format/metadata, provenance]
-    N --> O[Register identity + installation + display name\nrecord license acceptance]
-    O --> P[Optional: load smoke test / benchmark\nprofile bound to installation]
-    P --> Q[Ready]
+    K -->|Yes| M[Persist confirmed InstallPlan\n+ estimate snapshot + pending license]
+    M --> N[Download with progress, pause/cancel/resume]
+    N --> O[Verify size, SHA-256/hash_source, format/metadata, provenance]
+    O --> P[Register identity + installation + display name\nfinalize license acceptance in one transaction]
+    P --> Q[Optional: load smoke test / benchmark\nprofile bound to installation]
+    Q --> R[Ready]
 ```
+
+**Canonical order:** choose → recompute estimate → preflight → show confirmation (including
+blockers/warnings) → confirm only if preflight ok and not stale → persist `InstallPlan` →
+download/import → verify → register.
 
 Details:
 
@@ -206,10 +211,13 @@ available and never changes identity.
 
 ### 3.4 Onboarding in Phase 1 (CLI)
 
-Phase 1 exposes the same state model through the CLI: `veyra hardware`, `veyra models
-recommend` (heuristic candidate list once Phase 1 recommendation v0 exists), `veyra models
-estimate`, `veyra models import` (local file), `veyra models rename/remove`, and profile
-commands. Interactive downloader UX and card presentation are Phase 2.
+Phase 1 exposes the same contract subset through the CLI: `veyra hardware`, `veyra models
+estimate`, `veyra models card` (data output; rating may be `Unrated`), `veyra models
+import` (local-import selection session → preflight → confirmation → persisted `InstallPlan`
+→ verification → registration; local paths restricted to local admin/configured import
+dir), `veyra models rename/remove`, and `veyra profiles ...` commands (voice-on/off returns
+blocked/`voice_model_missing` without models). Recommendation engine v1, interactive
+downloader UX, model-card UI and voice pipeline are Phase 2.
 
 ## 4. Selection modes
 
@@ -224,14 +232,19 @@ quantization preference, gated repos allowed).
 
 1. Generate candidate pool for the requested role (LLM for General/Coding; STT/TTS when
    voice is enabled; embedding when memory is enabled) from the configured catalog/source.
-2. Apply **hard filters** (format/architecture/runtime support, required capabilities such as
-   tool calling for the profile, disk/memory feasibility, license policy, gating/token).
+2. Apply **hard filters** (format/architecture/runtime support, disk feasibility using
+   `download + staging_peak + reserve`, memory feasibility, license-policy violations,
+   user-disallowed gating). Tool calling is an evidence-tiered capability: declared/template
+   heuristics before install, verified at runtime load; it is a scoring factor/warning before
+   install, not a metadata-only hard filter. Gated models remain selectable so the user can
+   accept the license at confirmation.
 3. Compute `ResourceEstimate` per survivor (§7).
 4. Score per task profile (§4.4) and compute rating, confidence, reasons and warnings.
-5. Auto-select the highest-ranked candidate **only if** it passes the policy threshold
-   (rating tier ≥ "Good match", confidence ≥ medium or measured, fit = comfortable/tight,
-   license acceptable, verification metadata available). Otherwise present the ranked list
-   and explain why no automatic pick was made (D-17 defines thresholds).
+5. Auto-select the highest-ranked candidate **only if** it passes the versioned
+   `SelectionPolicy` (recommended conservative default: rating ≥ Good match, confidence ≥
+   medium, fit = comfortable, license acceptable, publisher hash available or explicit
+   policy allowance, metadata verified). Otherwise present the ranked list and explain why
+   no automatic pick was made (D-17 defines thresholds).
 6. Show the selected model, its card summary and estimated resource requirements; require
    **explicit confirmation** before download. If the user declines, they can pick another
    recommended candidate or switch to manual search.
@@ -247,10 +260,17 @@ Advanced users can search and select supported models from Hugging Face. The flo
 1. **Search:** query by name/keyword; filters for role/pipeline tag (`text-generation`,
    `automatic-speech-recognition`, `text-to-speech`), format (`gguf`, `safetensors`, …),
    architecture, quantization, license, size, gated/private, language, publisher/org.
+   **Filter coverage:** Hugging Face `/api/models` supports `search`, `filter` (tags),
+   `pipeline_tag`, `author`, `language`, `gated`, sorting and pagination server-side;
+   architecture, quantization and size are post-filters over the fetched result set (with
+   visible coverage/pagination limits). Role is inferred from tags/architecture/library as
+   well as `pipeline_tag` (GGUF multimodal repos may not be tagged `text-generation`).
    Search results are discovery only, never ranked as recommendations.
 2. **Inspect:** repository metadata, files/tree, pinned revision, model card summary,
-   license, provenance (publisher, base model, commit date, verified/signed commit if
-   available), artifacts and sizes.
+   license (`gated`: not gated / auto / manual), provenance (publisher, base model, commit
+   date, signed commit if the API exposes it), artifacts and sizes. Metadata sources are
+   explicit: model info, tree, raw README, bounded `raw/config.json`, and GGUF header Range
+   read when available; missing fields fall back to heuristics with lower confidence.
 3. **Validation (mandatory, same pipeline as recommendations):** format allowlist, bounded
    metadata parse, architecture/runtime compatibility, capability check, resource estimate,
    license policy and acceptance, repository provenance checks. Unsupported models are
@@ -268,44 +288,70 @@ error with explanation, not a hidden risk.
 ### 4.3 Selection state and guardrails
 
 - `SelectionSession { id, target: TargetDeviceRef, profile_id, role, mode, candidates,
-  estimates, chosen: Option<CandidateRef>, state }`.
-- States: `Draft → CandidatesReady → CandidateChosen → Confirmed → Downloading → Verifying
-  → Installed | Cancelled | Failed`.
-- A `chosen` candidate is invalidated if its estimate is stale (hardware profile changed,
-  runtime changed, disk/memory changed) or the revision metadata changed; the user must
-  reconfirm.
-- The downloader accepts only a confirmed `InstallPlan` with a server-side confirmation
-  record; the UI cannot trigger a download by calling the download API directly without it.
+  chosen, estimate, estimate_inputs_snapshot, preflight, state, created_at, updated_at,
+  expires_at }`; `target` uses a tagged `HostId`/`DeviceId` identifier.
+- States: `Draft → CandidatesReady → CandidateChosen → PreflightPassed → Confirmed →
+  Downloading → Verifying → Installed | Cancelled | Failed`.
+- A `chosen` candidate is invalidated (`selection_stale`) if the `EstimateInputsSnapshot`
+  changes (hardware profile, runtime build, revision/hash/size, estimator/policy version) or
+  disk/memory changed; the user must reconfirm. A pure `is_stale(snapshot, current)` contract
+  is tested.
+- The downloader accepts only a persisted confirmed `InstallPlan` referenced by
+  `ConfirmationId` (server loads it); the UI cannot trigger a download by supplying or
+  mutating a plan, and the server rejects unconfirmed or stale plans.
 
 ### 4.4 Recommendation logic (summary)
 
 The full scoring model and task profiles are in
 [MODEL_INTELLIGENCE_RESEARCH.md](MODEL_INTELLIGENCE_RESEARCH.md) §7. For this addendum:
 
-| Profile | Task profile weights (starting point) | Required capabilities |
+**Profile composition (versioned `SelectionPolicy`):** a profile score is a weighted
+composition of task-profile scores, so the engine has a finite `TaskProfile` set
+(`Chat`, `ToolCalling`, `Reasoning`, `Coding`, `Multilingual`, `Summarization`, `Embeddings`,
+`Stt`, `Tts`).
+
+| Profile | Composition (starting weights) | Capability policy |
 |---|---|---|
-| General Assistant | Chat + tool calling + multilingual + context | Streaming; tool calling strongly preferred; multilingual useful |
-| Coding Assistant | Coding + reasoning + tool calling + longer context | Streaming; tool calling; larger context preferred |
-| Voice input (STT) | Transcription accuracy (language coverage), latency, size, license | Language support; streaming/partial results if available |
-| Voice output (TTS) | Naturalness/quality evidence, voice selection, latency, size, license | Voice/speaker options; streaming if available |
+| General Assistant | Chat 0.50 + ToolCalling 0.25 + Multilingual 0.15 + Summarization 0.10 | Streaming required; tool calling is a scoring factor/warning pre-install and a runtime gate after load; multilingual useful |
+| Coding Assistant | Coding 0.50 + Reasoning 0.20 + ToolCalling 0.20 + Chat 0.10 | Streaming required; tool calling as above; larger context weighted |
+| Voice input (STT) | Stt profile (transcription accuracy/language coverage, latency, size, license) — weights deferred to D-16/D-17 | Language support; streaming/partial results if available |
+| Voice output (TTS) | Tts profile (quality evidence, voice selection, latency, size, license) — weights deferred to D-16/D-17 | Voice/speaker options; streaming if available |
+
+One installed LLM may serve both General and Coding profiles (FR-PROF-03); the onboarding
+flow does not require two LLMs. A coding-specific model is recommended only when it clearly
+improves the Coding score and fits the hardware (D-17).
+
+**Capability evidence tiers:** (1) declared metadata/tag/template heuristic; (2) verified by
+a load/smoke test on this host; (3) benchmarked. Tool calling, reasoning and language support
+use these tiers; unverified capabilities reduce confidence and are shown as "unverified",
+never as guaranteed.
+
+**Quality evidence schema:** every quality input records source name, benchmark/version,
+score, date, independence (independent vs vendor-provided) and provenance URL. Unknown
+quality evidence is handled by renormalizing weights and applying a confidence penalty (not
+treated as zero quality); vendor-only claims receive lower weight than independent evidence.
+Freshness (`lastModified`) is a weak signal and never a primary quality proxy.
 
 Hard filters always apply first (hardware compatibility, runtime support, disk/memory
-feasibility, license policy, gating). Scoring then considers quality evidence, task
-capability, performance (measured or estimated), memory headroom, context, language coverage
-and freshness — **not** downloads, likes or raw parameter count. Each recommendation returns
-rating tier, optional numeric score, confidence, fit class, reasons, warnings and a breakdown.
+feasibility, license-policy violations). Scoring then considers quality evidence, task
+capability (tiered), performance (measured or estimated/Unknown), memory headroom, context,
+language coverage and freshness — **not** downloads, likes or raw parameter count. Each
+recommendation returns rating tier, optional numeric score, confidence, fit class, reasons,
+warnings and a breakdown.
 
-**Rating scale (proposed):**
+**Rating scale (proposed mapping; versioned):**
 
-| Tier | Meaning |
+| Tier | Meaning (relative to profile/role + target hardware) |
 |---|---|
-| **Best match** | Strong quality evidence for the task, comfortable fit, verified/known compatibility, acceptable license. |
-| **Good match** | Meets thresholds with minor trade-offs (e.g. tight fit or lower confidence). |
-| **Acceptable** | Works but has a clear limitation (e.g. slower, smaller context, unmeasured performance). |
-| **Not recommended** | Incompatible, fails a hard filter, or clearly poor fit; shown with reasons and not auto-selected. |
+| **Best match** | Score ≥ 80, confidence ≥ medium, comfortable fit, metadata verified, acceptable license, no blocking warnings. |
+| **Good match** | Score 65–79 or minor trade-off (e.g. tight fit or lower confidence); meets policy thresholds with warning. |
+| **Acceptable** | Score 50–64 or clear limitation (e.g. slower, smaller context, unmeasured performance). |
+| **Not recommended** | Score < 50, fails a hard filter, or clearly poor fit; shown with reasons and never auto-selected. |
+| **Unrated** | Discovery-only/manual candidates or missing evidence; no recommendation rating is claimed. |
 
-Ratings are **relative to the selected profile/role and target hardware**, not absolute model
-quality rankings.
+Auto-selection uses the conservative policy in §4.1 (recommended: Best/Good match, confidence
+≥ medium, comfortable fit, acceptable license, verified metadata); thresholds live in the
+versioned `SelectionPolicy` (D-17). Ratings are **relative**, not absolute quality rankings.
 
 ## 5. Voice model dependencies
 
@@ -325,10 +371,11 @@ Microphone → [STT component] → text → [Engine + LLM] → text → [TTS com
 - Voice capabilities are **profile settings**, and STT/TTS are **installations** with
   `ModelRole::Stt` / `ModelRole::Tts`, selected and installed through the same workflow
   (discovery, estimation, preflight, download, verification, license recording, removal).
-- Resource planning accounts for concurrent components: STT/TTS are small and may be loaded
-  on demand or kept resident; the estimator reports a **profile resource plan** (peak RAM/VRAM
-  with LLM + optional STT + optional TTS) so enabling voice does not silently overcommit the
-  host.
+- Resource planning accounts for concurrent components: STT/TTS models vary in size (small
+  Whisper/Kokoro models are small and CPU-capable; larger Whisper models are GPU-beneficial),
+  so each voice installation is estimated on its own metadata; the estimator reports a
+  **profile resource plan** (peak RAM/VRAM with LLM + optional STT + optional TTS) and may
+  load voice models on demand so enabling voice does not silently overcommit the host.
 
 ### 5.2 Verified research snapshot (2026-12-24)
 
@@ -350,6 +397,11 @@ Observations:
 - **No single engine covers both STT and TTS cleanly in Rust.** `sherpa-onnx` covers both
   via ONNX (Apache-2.0); whisper.cpp covers STT with MIT; Kokoro is a model whose runtime
   integration is open.
+- **Model/repository license ≠ full pipeline license.** TTS pipelines (including
+  Kokoro/sherpa-onnx-based ones) commonly use phonemizers such as espeak-ng (GPL-3.0) or
+  misaki; the D-16 spike MUST inventory engine + frontend + phonemizer + model licenses
+  before treating any candidate as permissive end-to-end. The Apache-2.0 label on a model
+  card does not guarantee an Apache-2.0 pipeline.
 - **Piper's licensing must be checked before use.** The archived MIT repository is not a
   maintained dependency; the active successor is GPL-3.0. This is a concrete example of why
   voice engines are an open decision (D-16) and why model/tooling licenses are recorded.
@@ -394,18 +446,18 @@ scope. The same data drives cards, detail views, comparison and the accessible l
 | **Model name** | Display label from repo/model metadata; user can rename after install (display name separate from identity) | — |
 | **Repository identifier** | `repo_id` + pinned revision (short SHA shown; full SHA in details) + artifact path | Provenance badge; "pinned" indicator |
 | **Intended purpose** | Role + task/profile fit (General, Coding, STT, TTS, embeddings) from pipeline tag, model card, capabilities | "Declared" vs "inferred" marker |
-| **Recommendation rating** | Tier + reasons for the selected profile/hardware (§4.4) | Relative to profile/hardware; show confidence and "why" |
-| **Model capabilities** | Streaming, tool calling, reasoning, vision/audio, languages, context, voice/speaker support, quantization | Supported / unsupported / unknown; unknown is shown as unknown |
-| **Download size** | Exact sum of artifact sizes from pinned tree (when available) | Exact for known files; otherwise estimate with source |
-| **Installed storage footprint** | Artifact sizes + metadata + staging overhead + filesystem reserve | Range (min–typical); staging shown separately |
+| **Recommendation rating** | Tier + reasons for the selected profile/hardware (§4.4); `Unrated` for discovery-only/manual candidates | Relative to profile/hardware; show confidence and "why" |
+| **Model capabilities** | Streaming, tool calling (evidence tier), reasoning, vision/audio, languages, context, voice/speaker support, quantization | Supported / unverified / unsupported / unknown; unknown is shown as unknown |
+| **Download size** | Exact sum of selected artifact sizes from pinned tree (when available; required artifacts only, never repo scripts) | Exact for known files; otherwise `Unknown` with source |
+| **Installed storage footprint** | Artifact sizes + metadata + filesystem rounding (excludes transient staging/reserve) | Range (min–typical); staging peak and free-space-required shown separately |
 | **Estimated RAM** | Range (min–recommended) for the target hardware and context | Range + confidence + basis (weights/KV/overhead/OS reserve) |
 | **Estimated VRAM** | Range (min–recommended) for discrete GPU; "Shared/unified memory" for Apple Silicon/iGPU with shared budget | Range + confidence; never show a fake dedicated VRAM number on unified memory |
 | **Context window** | Declared/max context from model metadata; recommended working context for the estimate | Show "max" vs "used for estimate" |
 | **Runtime compatibility** | Compatible runtime adapters + backends (CPU/CUDA/Metal/Vulkan/…) and required runtime version | Compatible / incompatible with reason; "untested" distinct from "unsupported" |
 | **Quantization format** | e.g. `GGUF Q4_K_M`, `safetensors BF16`, ONNX precision | Show format and size trade-off |
-| **License information** | Declared license id/name/link, gated flag, acceptance requirement | Unknown/missing license warning; not legal advice |
-| **Provenance** | Publisher/org, commit date, base model, signed commit if available, hash present (LFS OID), source (HF/local), verification status | Verified / unverified / missing hash |
-| **Resource fit** | Fit class (`comfortable` / `tight` / `will_not_fit` / `unknown`) with margin | Explain what drives the class |
+| **License information** | Declared license id/name/link, gated state (`not_gated`/`auto`/`manual`), acceptance requirement | Unknown/missing license warning; not legal advice |
+| **Provenance** | Publisher/org, commit date, base model, signed commit if available, hash presence + `hash_source` (`publisher_lfs` / `locally_computed`), source (HF/local), verification status | Verified (publisher hash) / locally hashed (publisher hash unavailable) / unverified / missing hash |
+| **Resource fit** | Fit class (`comfortable` / `tight` / `will_not_fit` / `unknown`) with margin and formula inputs | Explain what drives the class |
 
 ### 6.2 Detail view additions
 
@@ -437,11 +489,12 @@ Rules (design proposals):
    components change memory/speed; let users adjust context/quantization in the detail view
    and see the estimate update (Phase 2+).
 6. **Never fabricate performance.** Expected performance is shown only as a range with a
-   source; if unmeasured, say "Not yet benchmarked — estimate based on model class and
-   hardware" rather than inventing tok/s.
+   source; if unmeasured, show `Unknown` / "Not yet benchmarked on this device" with a
+   "Benchmark after install" action rather than inventing tok/s. A heuristic `EstimatedClass`
+   range is permitted only with a published, versioned formula and low-confidence label.
 7. **Uncertainty language.** Use "estimated", "may", "depending on" for projections;
-   "will not fit" only when the minimum estimate exceeds budget with margin; otherwise
-   "may not fit".
+   "will not fit" only when the clearly named fit input (recommended value vs budget) exceeds
+   the threshold; otherwise "may not fit".
 8. **Comparison view** shows the same fields side by side and highlights where values are
    estimates vs measured; it must not imply a single winner without task context.
 
@@ -473,91 +526,113 @@ Rules (design proposals):
 
 ### 7.1 What is estimated
 
+The canonical Rust shape is in [INTERFACE_CONTRACTS.md](INTERFACE_CONTRACTS.md) §4.1. Summary:
+
 ```rust
 pub struct ResourceEstimate {
     pub estimator_version: String,
-    pub model_identity: ModelIdentity,
-    pub target: TargetDeviceRef,               // host now; device-specific later
-    pub download: SizeValue,                   // exact when artifact list is known
-    pub installed_disk: SizeRange,             // includes staging + filesystem reserve
-    pub ram: MemoryRange,                      // min..recommended, for CPU/offload
-    pub vram: MemoryRange,                     // min..recommended; unified_memory flag
+    pub policy_version: String,
+    pub candidate: CandidateRef,               // NOT ModelIdentity: verification happens after download
+    pub target: TargetDeviceRef,               // tagged Host(HostId) | Device(DeviceId) + profile snapshot
+    pub download: SizeValue,                   // exact when artifact list known; else Unknown
+    pub installed_disk: SizeRange,             // installed footprint only (excludes transient staging + reserve)
+    pub staging_peak: SizeValue,               // transient staging peak
+    pub free_space_required: SizeValue,        // download + staging_peak + reserve (preflight)
+    pub ram: MemoryRange,                      // min..recommended + source + confidence + basis
+    pub vram: MemoryRange,                     // min..recommended + source + confidence + basis
     pub unified_memory: bool,
-    pub performance: PerformanceEstimate,      // TTFT + decode tok/s ranges + source
-    pub fit: FitClass,
-    pub confidence: Confidence,                // per field in details
-    pub assumptions: Vec<EstimateAssumption>,  // context, quant, offload, OS reserve, concurrent components
+    pub performance: PerformanceEstimate,      // TTFT + decode tok/s ranges OR explicit Unknown
+    pub fit: FitClass,                         // Comfortable | Tight | WillNotFit | Unknown
+    pub assumptions: Vec<EstimateAssumption>,
     pub warnings: Vec<EstimateWarning>,
-    pub computed_at: Timestamp,
+    pub computed_at: Timestamp,                // excluded from determinism assertions (injected Clock)
 }
 ```
 
-Every numeric field is `Option`/range with a `source` and `confidence`; missing data is
-`unknown`, never guessed silently.
+Every numeric field is `Option`/range with an `EstimateSource` and `Confidence`; missing data
+is `Unknown`, never guessed silently. `ResourceEstimator` is pure/versioned given
+`EstimateInput`; `computed_at` is injected and excluded from determinism tests.
 
 ### 7.2 Download requirements
 
 - **Exact** when the pinned revision tree lists artifact sizes (HF tree endpoint gives
-  `size` for each file, verified 2026-12-24): sum of required artifacts (weights + tokenizer/
-  config files + optional multimodal projector + chat template files if separate).
-- Include **staging overhead** during download: resumable downloads use a staging area on the
-  same filesystem; if hashing while streaming, no second copy is needed; otherwise account
-  for temp + final. Show staging separately so users understand peak disk usage.
-- Check **free disk space** before download: `download + staging + reserve` (reserve default
-  max(2 GiB, 10% of volume), configurable). If the volume is too small, show the blocker and
-  suggest another storage location or a smaller quantization.
+  `size` for each file, verified 2026-12-24): sum of the selected **required artifacts**
+  (weights + split GGUF shards + tokenizer/config files + optional multimodal projector +
+  chat template files if separate). Repository scripts/code are never selected or downloaded.
+  Tree pagination/truncation must be handled; if incomplete, show `Unknown`/partial with
+  coverage note, not a false "exact" value.
+- **Staging overhead** is reported separately (`staging_peak`): resumable downloads use a
+  staging area on the same filesystem; if hashing while streaming, no second copy is needed;
+  otherwise account for temp + final. Installed footprint excludes transient staging/reserve.
+- Check **free disk space** before download: `download + staging_peak + reserve` (reserve
+  default `max(2 GiB, 10% of volume)` — aligned with HARDWARE_PROFILING_RESEARCH; configurable).
+  If the volume is too small, show the blocker and suggest a smaller quantization or a
+  configured alternate storage location (if configured; otherwise do not promise it).
 
 ### 7.3 Installed disk requirements
 
 - **Artifact size** (exact once known) + small metadata/DB records + optional benchmark data.
 - Add a filesystem block/rounding allowance as a small range (e.g. +0–5%) rather than a
-  single exact number.
+  single exact number. Staging and volume reserve are **not** part of the installed footprint.
 - Installed footprint is shown per installation and aggregated per host; removing an
   installation shows reclaimable space (only if no other installation references the artifact).
-- Models are content-addressed in the model store; duplicate artifacts are stored once.
+- Models are content-addressed in the model store; duplicate artifacts are stored once;
+  multi-file models reference-count artifacts by content hash across identities.
 
 ### 7.4 Inference RAM requirements
 
 Inputs: weights (file size or parameter count × bytes/parameter), KV cache formula
-(2 × layers × kv_heads × head_dim × context × kv bytes), runtime/compute overhead
-(heuristic until calibrated), OS/desktop reserve, and other concurrent components.
+(2 × layers × kv_heads × head_dim × context × kv bytes; **defaults:** F16 KV = 2 bytes,
+batch = 1, single sequence; caveats for sliding-window attention, MLA, KV-cache quantization
+and concurrent slots), runtime/compute overhead (versioned backend/context model; heuristic
+until calibrated), OS/desktop reserve, and other concurrent components.
 
 - **CPU-resident / partial offload:** RAM range = weights not on GPU + KV cache (for CPU
   layers/context) + runtime overhead + OS reserve.
-- **Unified memory (Apple Silicon, iGPU, mobile):** one shared budget = total RAM − OS
-  reserve − configured headroom (default 15–20%); report RAM and "shared memory" rather than
-  a fake VRAM figure.
+- **Unified memory (Apple Silicon, iGPU, mobile):** shared budget = min(total RAM − OS
+  reserve, Metal `recommended_max_working_set_bytes` when available) minus a **single**
+  configured headroom (default 15–20%); report RAM and "shared memory" rather than a fake
+  VRAM figure. Do not apply a second 75% margin on top of the headroom.
 - **Concurrent components:** profile resource plan sums LLM + optional STT + optional TTS
   (if loaded concurrently) + OS reserve. STT/TTS may be load-on-demand; the plan shows both
   "LLM only" and "with voice" totals.
-- **Range:** min (weights + KV + minimal overhead) to recommended (with headroom and
-  recommended context); fit class derived from the recommended value vs budget.
+- **Range:** min (weights + KV + minimal overhead) to recommended (with recommended context
+  and headroom); fit class is computed from the **recommended** value vs the post-headroom
+  budget using versioned thresholds (Phase 1 provisional constants in D-18: comfortable
+  ≤75%, tight ≤95%, will-not-fit >95%; "will not fit" means recommended > 95%, not min).
+- **Partial offload in v0:** if the runtime does not expose offload planning, mark partial
+  offload as `Unknown`/unsupported rather than inventing a layer split.
 
 ### 7.5 GPU VRAM requirements
 
 - Discrete GPU: VRAM range = GPU-resident weights + KV cache on GPU + compute buffers +
-  driver/runtime overhead; fit vs dedicated VRAM budget with headroom.
-- Partial offload: show layers/offload estimate if supported by the runtime; mark
-  performance as estimate; VRAM range covers only GPU-resident part, RAM range covers the rest.
+  driver/runtime overhead; fit vs dedicated VRAM budget with a single headroom.
+- Partial offload: only when the runtime exposes layer/offload planning; mark performance as
+  estimate; VRAM range covers GPU-resident part, RAM range covers the rest; otherwise `Unknown`.
 - **No usable GPU backend** (runtime lacks CUDA/Metal/Vulkan, driver missing): VRAM = 0 and
   CPU/RAM path is shown with a warning.
 - **Unified memory:** show "Shared with system RAM" and the shared budget, never a separate
   VRAM number.
 - Multi-GPU: Phase 2+; initially choose one GPU (user-selectable) and mark multi-GPU as
-  unsupported/unknown.
+  unsupported/unknown. The runtime load request carries an optional device id; default is
+  the runtime's reported preferred device.
 
 ### 7.6 Expected performance
 
 - **Source hierarchy:** (1) benchmark record for the exact hardware fingerprint + runtime
-  version/build + model identity + quantization + context (`measured_this_device`);
-  (2) calibrated class estimate from measured records on similar hardware
-  (`measured_similar_hardware`); (3) heuristic class estimate from model size, quantization
-  and backend (`estimated_class`); (4) `unknown`.
+  version/build + model identity + quantization + context (`MeasuredThisDevice`);
+  (2) calibrated class estimate from measured records on matching hardware class
+  (`MeasuredSimilarHardware`; requires ≥1 measured record for the class and same GPU/VRAM/
+  CPU architecture class); (3) heuristic class estimate (`EstimatedClass`) only with a
+  published versioned formula; (4) `Unknown`.
+- **Phase 1 v0:** performance is `Unknown` with null ranges and "Not yet benchmarked on this
+  device" unless a versioned heuristic formula is explicitly published; no tok/s numbers are
+  invented. Phase 2 adds calibration from the benchmark harness.
 - Output: TTFT range and decode tokens/second range, not a single number; include the
-  conditions (prompt length, output length, context, batch = 1) and the source.
+  conditions (prompt length, output length, context, batch = 1, runtime build) and the source.
 - When no measurement exists, the UI says "Not yet benchmarked on this device" and offers
   "Benchmark after install" (Phase 2). No fabricated tok/s.
-- Confidence: high for exact measured; medium for similar hardware; low for heuristic;
+- Confidence: high for exact measured; medium for matching hardware class; low for heuristic;
   unknown when the model/runtime combination is untested.
 - Benchmarks from Phase 2 (`BenchmarkService`) feed a local calibration store keyed by
   hardware fingerprint, runtime build, model identity, quantization and context.
@@ -587,66 +662,82 @@ Before any download/import starts, the host computes `InstallPreflight`:
 
 | Check | Blocking? | Notes |
 |---|---|---|
-| Disk free space ≥ download + staging + reserve | Yes | Offer alternate storage location / smaller quantization |
+| Disk free space ≥ download + staging_peak + reserve | Yes | Offer smaller quantization; alternate storage location only if configured |
 | Memory/VRAM estimate vs current budget | Warning (or block if "will not fit") | Re-checked at load time |
 | Runtime adapter available and compatible | Yes | Explain which backend/build is missing |
 | Format/architecture allowlist and metadata parse | Yes | Unsupported models blocked with reason |
-| Revision pinned and artifact hash available | Yes for download | If no hash in metadata, compute and record, require pinned commit |
-| License declared / accepted / policy | Yes if policy requires | Gated repos need a token and acceptance |
-| Network reachable / source available | Yes for download | Local import path alternative |
+| Revision pinned (remote) and hash policy satisfied | Yes | Publisher LFS OID verified when available; if no publisher hash, compute locally, record `hash_source=locally_computed`, show warning and require explicit acknowledgment |
+| License declared / accepted / policy | Yes if policy requires | Gated repos need a token and acceptance; gating is not filtered out before acceptance |
+| Network reachable / source available | Yes for download | Local import path alternative (local admin or configured import dir) |
 | Host identity/keys and storage ready | Yes | |
+
+**Order:** choose candidate → recompute estimate → run preflight → show confirmation with
+blockers/warnings → confirm only if preflight ok and estimate not stale → persist `InstallPlan`
+→ download/import → verify → register.
 
 ### 8.2 Explicit user confirmation
 
 - The confirmation screen/dialog shows: model name + repo id + pinned revision, license
-  (with link) and acceptance checkbox if needed, download size, installed footprint,
-  estimated RAM/VRAM range + fit class + confidence, expected performance source, runtime
-  compatibility, and what will change (profile binding, display name default).
-- Auto-selection does not skip confirmation.
-- The confirmation produces an `InstallPlan` (artifacts, revision, destination, display
-  name, license acceptance record, estimate snapshot) that the downloader requires.
+  (with link) and acceptance checkbox if needed, download size, installed footprint, staging
+  peak/free space required, estimated RAM/VRAM range + fit class + confidence, expected
+  performance source (or `Unknown`), runtime compatibility, hash provenance, and what will
+  change (profile binding, display name default).
+- Auto-selection does not skip confirmation; preflight blockers prevent confirmation.
+- Confirmation persists an `InstallPlan` (artifacts, revision, destination, display name,
+  pending license acceptance, estimate snapshot, `EstimateInputsSnapshot`, actor) on the
+  selection session; the downloader accepts only its `ConfirmationId`.
 
 ### 8.3 Download progress, cancellation and recovery
 
-- `DownloadJob` states: `Queued → Downloading → Paused → Verifying → Completed | Cancelled
-  | Failed`.
+- `DownloadJob` states (Phase 2): `Queued → Downloading → Paused → Verifying → Completed |
+  Cancelled | Failed`.
 - Progress events: artifact, bytes downloaded/total, percent, speed, optional ETA
-  (labelled estimate), current file; emitted over the protocol event stream so clients
-  (desktop/mobile/CLI) can show progress.
-- **Resume:** HTTP Range requests where supported; verify ETag/LFS OID/size before resuming;
-  partial files stored as `*.part` in a staging directory on the same filesystem; resume
-  after app restart; if server does not support ranges, restart the artifact cleanly.
+  (labelled estimate), current file; emitted on host-level `GET /v1/events` (and pollable via
+  `GET /v1/downloads/{job_id}`) so clients (desktop/mobile/CLI) can show progress.
+- **Resume:** HTTP Range requests where supported. Resume validation uses pinned revision +
+  expected size + expected SHA-256/LFS OID where available; optional ETag/Last-Modified is
+  stored only as an optimization (not assumed for non-LFS/CDN/Xet files). Final full-hash
+  verification always runs. Partial files stored as `*.part` in a staging directory on the
+  same filesystem; resume after app restart; if the server cannot resume, restart the
+  artifact cleanly. On expiry/redirect, re-resolve the signed URL without forwarding
+  `Authorization` to other hosts.
 - **Cancel:** stops network activity promptly; user chooses delete partial or keep for
   resume (default keep until expiry, configurable TTL, cleaned on startup/housekeeping).
 - **Recovery:** retry only transient failures (timeouts, 5xx, interrupted connection) with
   backoff + jitter; hash mismatch is never auto-retried silently (re-download once, then
-  fail with `integrity_mismatch`); resumable job records persisted in SQLite.
+  fail with `integrity_mismatch`); job records persisted (Phase 2); startup reconciles
+  `downloading`/`verifying` jobs; one active job per artifact/identity; atomic rename/fsync
+  after verification; disk re-checked during download.
 - No download starts without confirmation; no background auto-download of models.
 
 ### 8.4 Integrity verification and safe formats
 
 1. **Format allowlist:** GGUF (LLM), safetensors (where a runtime adapter supports it),
-   ONNX (STT/TTS/embeddings where supported), plus tokenizer/config JSON and model card.
-   **Pickle/PyTorch `.bin`/`.pt`/`.pkl` rejected by default** (arbitrary code execution risk;
-   see MODEL_INTELLIGENCE_RESEARCH §3).
+   ONNX (STT/TTS/embeddings only when a runtime adapter supports it), plus tokenizer/config
+   JSON and model card. **Pickle/PyTorch `.bin`/`.pt`/`.pkl` rejected by default** (arbitrary
+   code execution risk; see MODEL_INTELLIGENCE_RESEARCH §3).
 2. **Revision identification:** resolve a 40-char commit SHA; record `repo_id`, `revision`,
-   `artifact_path`, `artifact_sha256`, `size_bytes` in `ModelIdentity`. Never download from
+   `artifact_path`, `artifact_manifest` (all files with sizes/SHA-256), `artifact_manifest_sha256`,
+   `artifact_sha256`, `size_bytes`, `hash_source` in `ModelIdentity`. Never download from
    `main` without pinning the resolved commit.
-3. **Hash verification:** compare computed SHA-256 with the LFS OID from the pinned tree;
-   verify exact size. If the source provides no hash, compute and record the hash of the
-   pinned revision artifact and show "hash computed locally; publisher hash unavailable".
+3. **Hash verification:** compare computed SHA-256 with publisher LFS OIDs from the pinned
+   tree when available; verify exact size. For non-LFS files with no publisher hash, compute
+   and record the hash locally, set `hash_source = LocallyComputed`, show "hash computed
+   locally; publisher hash unavailable", and require explicit acknowledgment; never label it
+   publisher-verified. Multi-file/split GGUF artifacts are verified as one manifest.
 4. **Bounded metadata parsing:** GGUF/safetensors/ONNX headers parsed with size/offset
    limits, no unsafe code in Veyra parsers, fuzzed; malformed metadata rejected.
 5. **No repository code execution:** never run repository Python code, `trust_remote_code`,
    setup scripts, tokenizer code, or downloaded executables; only data files are loaded.
-   Chat templates are treated as untrusted data (vetted templates preferred; never allow
-   template-driven tool execution).
+   Repository scripts are excluded from download plans. Chat templates are treated as
+   untrusted data (vetted templates preferred; never allow template-driven tool execution).
 6. **Provenance:** record publisher/org, commit date, base model, whether commit is signed
-   (if the API exposes it), source (HF/local), and license metadata; show warnings for
-   missing/conflicting license.
-7. **License recording:** store `license_id`, `name`, `link`, `gated`, `accepted_at`,
-   `accepted_by_device`, `revision`; license acceptance is per model/revision and surfaced in
-   exports. Unknown licenses are flagged.
+   (if the API exposes it), source (HF/local), hash provenance, and license metadata; show
+   warnings for missing/conflicting license.
+7. **License recording:** pending acceptance is recorded on `InstallPlan` at confirmation;
+   finalized `license_acceptance` (`license_id`, `name`, `link`, `gated`, `accepted_at`,
+   `accepted_by_actor`, `revision`) is inserted in the same transaction as identity +
+   installation after verification. Unknown licenses are flagged.
 8. **Runtime smoke test (optional):** after registration, a lightweight load/capability
    probe (or user-triggered benchmark) can confirm the runtime accepts the model; failures
    are recorded and surfaced, not hidden.
@@ -664,8 +755,10 @@ Before any download/import starts, the host computes `InstallPreflight`:
   offers "also delete model file" only when unreferenced); cancel/cleanup any download job
   for it; audit event; update profiles bound to it to a blocking state (or ask user to pick
   replacement) rather than silently switching models.
-- **Import of local files:** same preflight/verification/identity/registration flow; user
-  supplies path (or upload reference); hash computed; license recorded (user may supply
+- **Import of local files:** same selection-session → preflight → confirmation → persisted
+  `InstallPlan` → verification → registration flow (`mode = local_import`). Local paths are
+  allowed only for local admin or a configured import directory (canonicalized/contained);
+  remote clients upload to staging only. Hash is computed; license recorded (user may supply
   license if metadata missing, marked as user-provided).
 
 ## 9. Security requirements
@@ -680,17 +773,25 @@ Before any download/import starts, the host computes `InstallPreflight`:
 4. **Explicit confirmation:** no download without a confirmed `InstallPlan`; auto-selection
    never auto-downloads.
 5. **License & gating:** show license; require acceptance for gated/non-permissive models;
-   HF token only sent to `huggingface.co`, stored in SecretStore, never logged.
+   HF token stored only via write-only setup in SecretStore, sent only to `huggingface.co`,
+   `Authorization` stripped on cross-origin redirects, never in URLs/logs.
 6. **Resource exhaustion:** size limits, disk reserve, streaming hash, bounded concurrent
    downloads, memory reservation before load, queueing.
 7. **Voice privacy:** microphone permission only when used; visible recording indicator where
-   available; raw audio discarded by default; no background listening; no cloud fallback.
+   available; raw audio discarded by default; retained audio opt-in with encryption/TTL/
+   export exclusion; no background listening; no cloud fallback.
 8. **Prompt injection:** model output, model cards, memory and tool outputs untrusted; tools
    permission-gated (ADR-0007); downloaded models never execute code on install.
 9. **Auditability:** record selection/confirmation/download/verification/install/removal
    events with actor (device/local admin), timestamps and hashes, without secrets/content.
 10. **Storage safety:** staging and model paths canonicalized and contained; no symlink
-    escape; atomic registration after verification.
+    escape; atomic registration after verification; backups/exports encrypted or explicitly
+    protected.
+11. **Local-admin boundary:** local-path import, pairing start, delete-all, host.admin and
+    security-sensitive settings require explicit local-admin authentication (D-21), never
+    loopback alone; security-sensitive settings cannot be changed by a default paired device.
+12. **Origin binding:** permission decisions and turn cancellation are accepted only from the
+    originating device (or local admin); cross-device attempts return `origin_device_mismatch`.
 
 ## 10. Error handling
 
@@ -735,77 +836,94 @@ testable):
 | **Hardware profiling** | `HardwareProbe` (`veyra-hardware`) | OS probes, runtime probes | `HardwareProfile` + provenance | OS/runtime probes |
 | **Resource estimation** | `ResourceEstimator` (pure) | `ModelCandidate`/artifact metadata, `HardwareProfile`, `RuntimeCapabilities`, `CalibrationStore`, policy | `ResourceEstimate`, `FitClass`, profile `ResourcePlan` | hardware profile, calibration, metadata |
 | **Recommendation** | `RecommendationEngine` (pure policy + data) | profile/task, `HardwareProfile`, candidates, estimates, benchmark/calibration records, license policy | `RecommendationSet` (ranked, explained) | estimator, discovery data, calibration |
-| **Selection** | `SelectionService` (state machine) | target device, profile/role, mode, user actions | `SelectionSession`, confirmed `InstallPlan` | recommendation, discovery, estimator |
-| **Downloading** | `DownloadManager` | confirmed `InstallPlan`, source client | `DownloadJob` progress/events, staged files | network, storage, source |
-| **Verification** | `VerificationService` | staged artifact, expected identity/provenance | `VerifiedArtifact` or typed error | hashing, format parsers, source metadata |
-| **Model management** | `ModelManager` / registry (`veyra-models` + `veyra-storage`) | verified artifact, display name, profile bindings | `ModelIdentity`, `Installation`, events | storage, verification |
-| **Inference runtime** | `InferenceRuntime` + `RuntimeManager` (`veyra-inference`) | installation/model handle, requests | capability descriptors, stream events, benchmark metrics | model store, sidecar/external runtime |
-| **Benchmarking** (Phase 2) | `BenchmarkService` | installation, runtime, hardware profile | `BenchmarkRecord` → `CalibrationStore` | runtime manager, storage |
+| **Selection** | `SelectionService` (state machine; trait in INTERFACE_CONTRACTS §4.1) | target device, profile/role, mode, user actions | `SelectionSession`, confirmed persisted `InstallPlan` (by `ConfirmationId`) | recommendation, discovery, estimator |
+| **Downloading** (Phase 2) | `DownloadManager` | confirmed `ConfirmationId` (server loads plan), source client | `DownloadJob` progress/events, staged files | network, storage, source |
+| **Verification** | `VerificationService` | staged artifact, expected manifest/provenance | `VerifiedArtifact` (actual sha256 + hash_source) or typed error | hashing, format parsers, source metadata |
+| **Model management** | `ModelRegistry` (`veyra-models` + `veyra-storage`) | verified artifact, display name, profile bindings | `ModelIdentity`, `Installation`, finalized license, events | storage, verification |
+| **Inference runtime** | `InferenceRuntime` port implemented by `RuntimeManager` (`veyra-inference`) wrapping `RuntimeBackend`s | installation/model handle, requests | capability descriptors, stream events, benchmark metrics | model store, sidecar/external runtime |
+| **Benchmarking** (Phase 2) | `BenchmarkService` | installation, runtime, hardware profile | `BenchmarkRecord` → `CalibrationStore` | runtime manager (via core port), storage |
 
 Interface rules:
 
 - **Discovery never ranks.** It returns normalized metadata + artifacts + provenance.
-- **Hardware profiling never decides models.** It returns facts + provenance.
+- **Hardware profiling never decides models.** It returns facts + provenance (budgets, not
+  fit estimates; `ResourceEstimator` owns estimation).
 - **Estimator is deterministic and side-effect free** given inputs + `estimator_version`;
-  it never downloads or loads models.
+  it never downloads or loads models and depends only on core types/ports (not on
+  `veyra-hardware` or `veyra-inference` crates).
 - **Recommender is deterministic and explainable** given inputs + policy version; it never
-  downloads or installs. It takes a `target: TargetDeviceRef` (host now; other registered
-  devices later) rather than reading "this machine" implicitly.
-- **Selection owns user intent and confirmation**, and is the only producer of an
-  `InstallPlan`.
-- **Downloader only executes a confirmed plan**, never chooses models.
-- **Verification is mandatory** before `ModelManager` registers anything; no registration
-  path bypasses it.
+  downloads or installs. It takes a `target: TargetDeviceRef` (tagged Host/Device + profile
+  snapshot) rather than reading "this machine" implicitly.
+- **Selection owns user intent and confirmation**, and is the only producer of a persisted
+  `InstallPlan`; confirmation requires `preflight.ok` and a non-stale estimate.
+- **Downloader only executes a persisted confirmed plan referenced by `ConfirmationId`**,
+  never chooses models and never accepts a caller-built plan.
+- **Verification is mandatory** before `ModelRegistry` registers anything; no registration
+  path bypasses it; identity, installation and finalized license acceptance are written in
+  one transaction.
 - **Model management owns identity/installation/license/profile bindings**, not downloads or
   runtime.
 - **Runtime owns execution and capability probing**, not selection or storage policy.
 
 ### 11.1 Target-device scoping (future distributed)
 
-- Every recommendation/estimate/selection request carries `TargetDeviceRef { device_id,
-  hardware_profile_id, hardware_fingerprint }`.
-- Phase 1–2 target is always the centralized host (`device_id = host_id`), computed locally.
+- Every recommendation/estimate/selection request carries `TargetDeviceRef { target:
+  Host(HostId) | Device(DeviceId), hardware_profile_id: ProfileSnapshotId,
+  hardware_fingerprint }`.
+- Phase 1–2 target is always the centralized host (`target = Host(host_id)`), computed
+  locally; the host hardware profile snapshot is stored with its fingerprint.
 - Future distributed/hybrid: a client or host may request recommendations for another
-  registered device by passing that device's hardware profile; the same pure
-  `ResourceEstimator`/`RecommendationEngine` run against the target profile; the protocol
-  carries the target reference; model placement/installation on that device is a future
-  concern. No engine or UI rewrite is required.
+  registered device by passing that device's hardware profile snapshot (device →
+  hardware-profile link in storage); the same pure `ResourceEstimator`/`RecommendationEngine`
+  run against the target profile; the protocol carries the target reference; model
+  placement/installation on that device is a future concern. No engine or UI rewrite is
+  required.
 
 ### 11.2 Where the code lives (Phase 1–2 plan)
 
-- `veyra-hardware`: `HardwareProfile` probes + backend usability.
-- `veyra-inference`: `InferenceRuntime`, runtime manager, capability probing; later
-  `SpeechRuntime` adapters (D-16).
+- `veyra-hardware`: `HardwareProfile` probes + backend usability + budgets.
+- `veyra-inference`: `InferenceRuntime` port implementation (`RuntimeManager`), internal
+  `RuntimeBackend` adapters, capability probing; later `SpeechRuntime` adapters (D-16).
 - `veyra-models`: model source clients, metadata normalization, `ResourceEstimator`,
   `RecommendationEngine`, `SelectionService`, `DownloadManager`, `VerificationService`,
-  `ModelManager` registry logic, benchmark harness/calibration store (Phase 2).
-- `veyra-storage`: identities, installations, profile bindings, download jobs, license
-  acceptances, benchmark/calibration records, onboarding state.
+  `ModelRegistry` logic, benchmark harness/calibration store (Phase 2). Depends on
+  `veyra-core` only; host wires runtime/hardware implementations via core ports.
+- `veyra-storage`: identities, installations, profile bindings, selection sessions, license
+  acceptances, installation estimate snapshots, idempotency keys, metadata cache, benchmark/
+  calibration records, onboarding state; `download_job` in Phase 2 schema migration.
 - `veyra-host`: orchestrates these behind the API; `veyra-protocol`: selection/estimate/
-  download DTOs and events.
+  download DTOs and host-level events (`GET /v1/events`).
 
 ## 12. Data model additions (summary)
 
 Extends [STORAGE_DESIGN.md](STORAGE_DESIGN.md):
 
-- `model_identity.role` (`llm`, `stt`, `tts`, `embedding`, `vision_projector`) included in
-  the canonical identity tuple.
-- `installation`: add `role` (denormalized from identity for queries), `profile_bindings`
-  via profiles (not on installation), `verification_state`, `source_license_accepted_at`.
-- `assistant_profile`: add `kind`, `bindings_json` (llm/embedding), `voice_input_json`,
+- `model_identity.role` (`llm`, `stt`, `tts`, `embedding`, `vision_projector`), artifact
+  manifest + `artifact_manifest_sha256`, and `hash_source` (`publisher_lfs`/`locally_computed`)
+  — see ADR-0005 Amendment 1 and STORAGE_DESIGN §3.1.
+- `installation`: `role` (denormalized), `verification_state`; profile bindings live in
+  profiles.
+- `assistant_profile`: `kind`, `bindings_json` (llm/embedding), `voice_input_json`,
   `voice_output_json`.
-- `license_acceptance`: `id`, `identity_id`, `revision`, `license_id`, `accepted_at`,
-  `accepted_by_device_id`, `accepted_via` (`onboarding`, `manual`, `import`).
-- `download_job`: `id`, `install_plan_json`, `state`, `artifacts_json`, `bytes_total`,
-  `bytes_done`, `staging_rel_path`, `created_at`, `updated_at`, `error_code`.
-- `selection_session` / onboarding state: `id`, `profile_id`, `role`, `mode`, `target_json`,
-  `chosen_json`, `state`, `created_at`, `updated_at` (can be ephemeral + persisted for
-  resume).
+- `license_acceptance`: `identity_id` FK (inserted with identity+installation after
+  verification), `revision`, `license_id`, `accepted_at` (confirmation timestamp),
+  `accepted_by_actor` (`local_admin` or device id), `accepted_via` (`onboarding`,
+  `manual_search`, `local_import`).
+- `download_job` (Phase 2 schema migration, not v1): `id`, `selection_session_id`,
+  `install_plan_json`, `state`, `artifacts_json`, `bytes_total`, `bytes_done`,
+  `staging_rel_path`, `created_at`, `updated_at`, `error_code`.
+- `selection_session`: `id`, `target_device_kind`, `target_device_id`,
+  `target_hardware_profile_id`, `target_hardware_fingerprint`, `profile_id`, `role`, `mode`
+  (`hardware_recommended`, `manual_search`, `local_import`), `state`, `chosen_json`,
+  `estimate_json`, `estimate_inputs_json`, `preflight_json`, `install_plan_json`,
+  `created_at`, `updated_at`, `expires_at`.
+- `installation_estimate_snapshot` (mandatory for confirmed plans/installations):
+  `estimator_version`, `policy_version`, `estimate_json`, `estimate_inputs_json`,
+  `assumptions_json`, `created_at`.
+- `idempotency_key`, `metadata_cache`, `hardware_profile_cache`/`device_hardware_profile`
+  — see STORAGE_DESIGN §3.1/§3.6.
 - `benchmark_result` / calibration: keyed by hardware fingerprint + runtime build + model
   identity + quantization + context (Phase 2).
-- `resource_estimate_snapshot` (optional): stored with an `InstallPlan`/installation for
-  auditability of what the user was shown at confirmation time (estimator version, values,
-  assumptions).
 
 ## 13. Future extensibility
 
@@ -826,8 +944,8 @@ Extends [STORAGE_DESIGN.md](STORAGE_DESIGN.md):
 | Phase | Scope from this addendum |
 |---|---|
 | **Phase 0 (done)** | This design, research, contracts, ADRs (proposed), open decisions; no code/UI |
-| **Phase 1** | Domain `ModelRole` + profile schema (General/Coding; voice slots default off/disabled); `ResourceEstimator` v0 (download/disk/RAM/VRAM/performance ranges + confidence, GGUF LLM first); `SelectionService` state machine + `InstallPlan`; import preflight/verification/license recording; CLI surfaces for hardware/estimate/import/profile; no downloader, no card UI, no voice pipeline |
-| **Phase 2** | Recommendation engine v1 (hardware-based automatic + manual candidates, explainable ratings); manual HF search/filter with mandatory validation; model-card data + desktop onboarding/selection UI (cards, detail, compare, accessible list, arrow/keyboard navigation); verified resumable downloader with preflight/confirmation/cancel/recovery; storage management/removal; benchmark harness feeding calibration; optional STT/TTS model selection + independent voice toggles (voice runtime pipeline per D-16) |
+| **Phase 1** | Domain `ModelRole` + profile schema (General/Coding; voice slots default off/disabled); basic HF metadata lookup (search/inspect only, discovery never ranks); `ResourceEstimator` v0 (download/installed disk/staging/RAM/VRAM ranges + confidence for GGUF LLM; performance `Unknown` unless a versioned heuristic is published; D-18 provisional fit constants); `SelectionService` state machine + persisted `InstallPlan`; local-import preflight/verification/license recording; `ModelCardData` (rating may be `Unrated`); CLI surfaces for hardware/estimate/card/import/profile (voice-on/off returns blocked/`voice_model_missing` without models); no downloader, no recommendation engine v1, no card UI, no voice pipeline |
+| **Phase 2** | Recommendation engine v1 (hardware-based automatic + manual candidates, explainable ratings, versioned `SelectionPolicy`); manual HF search/filter with mandatory validation; model-card data + desktop onboarding/selection UI (cards, detail, compare, accessible list, arrow/keyboard navigation); verified resumable downloader with preflight/confirmation/cancel/recovery (schema migration for `download_job`); storage management/removal; benchmark harness feeding calibration; optional STT/TTS model selection + independent voice toggles (voice runtime pipeline per D-16) |
 | **Phase 3** | Mobile clients: swipeable cards + accessible list alternative, onboarding/selection, download progress/resume, voice input/output where permitted (microphone permissions, local network); mobile voice components via host |
 | **Phase 4** | Quick Invoke invocation methods; voice activation (wake word optional) uses the voice input capability already configured |
 | **Phase 5** | Companions can use existing voice output/settings and permissioned productivity tools; no engine changes |
@@ -837,11 +955,15 @@ Extends [STORAGE_DESIGN.md](STORAGE_DESIGN.md):
 
 | ID | Question | Options | Owner | Needed by |
 |---|---|---|---|---|
-| **D-16** | Voice engine selection and phase | STT: whisper.cpp (MIT) vs sherpa-onnx (Apache-2.0) vs Candle Whisper vs Vosk; TTS: Kokoro (Apache-2.0) vs sherpa-onnx vs Coqui MPL-2.0; avoid GPL Piper1/espeak-ng in-process; runtime adapter vs sidecar; Phase 2 vs 3 | Architect + owner | Phase 2 voice work |
-| **D-17** | Automatic selection policy | Rating/confidence thresholds for auto-pick; one LLM for both profiles vs separate coding model; fallback behavior when no candidate qualifies; whether automatic selection is per role | Owner + architect | Phase 2 onboarding |
-| **D-18** | Estimator calibration and uncertainty thresholds | When to label comfortable/tight/will_not_fit; headroom defaults; how many measured records before "measured similar hardware"; estimator versioning | Architect | Phase 2 |
-| **D-19** | Voice runtime packaging and audio retention | In-process vs sidecar STT/TTS; streaming protocol; default discard of raw audio (proposed); retention opt-in policy; microphone indicator | Architect + owner | Phase 2/3 |
+| **D-16** | Voice engine selection and phase | STT: whisper.cpp (MIT) vs sherpa-onnx (Apache-2.0) vs Candle Whisper vs Vosk; TTS: Kokoro (model Apache-2.0; **verify phonemizer/espeak-ng GPL dependency**) vs sherpa-onnx vs Coqui MPL-2.0; avoid GPL Piper1/espeak-ng in-process; runtime adapter vs sidecar; Phase 2 vs 3; run spike S-4 | Architect + owner | Phase 2 voice work |
+| **D-17** | Automatic selection policy | Rating/confidence/fit thresholds for auto-pick (versioned `SelectionPolicy`); whether a coding-specific model is recommended in addition to one shared LLM; fallback behavior when no candidate qualifies; whether automatic selection is per role | Owner + architect | Phase 2 onboarding |
+| **D-18** | Estimator calibration and uncertainty thresholds | Phase 1 provisional constants (headroom, comfortable/tight/will-not-fit boundaries, min-vs-recommended rule, unified-memory working-set cap); later measured-similar threshold, estimator versioning, calibration data policy (ties D-10) | Architect + owner | Phase 1 v0 (provisional) / Phase 2 |
+| **D-19** | Voice runtime packaging and audio retention UX | In-process vs sidecar STT/TTS; authenticated duplex audio transport; retained-audio storage/TTL/encryption/export exclusion; microphone indicator; raw-audio discard default fixed by FR-VOICE-05 | Architect + owner | Phase 2/3 |
 | **D-20** | Candidate pool / catalog | Pure live Hugging Face search vs curated seed catalog vs both; provenance/verification badges; minimum quality evidence for "Best match" | Owner + architect | Phase 2 |
+| **D-21** | Local-admin authentication | OS-user-bound credential / Unix socket peer cred / named pipe ACL; loopback alone is not authentication; required for pairing start, delete-all, host.admin, local-path import, security-sensitive settings | Architect + owner | Phase 1 M6 |
+| **D-22** | Host key recovery/rotation/certificate repair | Host identity backup/escrow vs re-pair; data-key recovery vs irrecoverability; lost OS keychain behavior | Owner + architect | Phase 1 S-2/M6/M7 |
+| **D-23** | Phase 1 execution split (waves) | One phase vs 1A core host/CLI + 1B model intelligence/selection | Project owner | Phase 1 start |
+| **D-24** | Mobile platform boundary and `veyra-ffi` | Native `PlatformServices` over UniFFI vs `cfg(target_os)` modules; discovery adapters; `veyra-ffi` boundary | Architect + owner | Phase 3 design |
 
 Related existing decisions: D-04 (runtime binaries), D-05 (llama.cpp sidecar), D-08 (desktop
 UI), D-09 (memory/embedding models), D-10 (benchmark sources), D-14 (mobile targets).

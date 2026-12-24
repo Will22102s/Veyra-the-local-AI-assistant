@@ -35,64 +35,109 @@ timeout) → stop mDNS → checkpoint WAL and close SQLite.
 
 ## 2. Model discovery, import and installation
 
+The canonical pipeline for every install (local import, recommended candidate, or manual
+Hugging Face selection) is:
+
+`choose candidate → recompute estimate → InstallPreflight → show confirmation (license,
+sizes, RAM/VRAM, fit, warnings) → confirm only if preflight ok and not stale → persist
+confirmed InstallPlan → download/import → VerificationService → register ModelIdentity +
+Installation + finalized license_acceptance in one transaction`.
+
+There is no direct "install" endpoint and no registration before verification. Discovery
+returns metadata only and never ranks; filtering/scoring happens in the estimator and
+recommender.
+
 ### 2.1 Local import (Phase 1)
 
 ```mermaid
 sequenceDiagram
-    participant User as User / CLI
+    participant User as Local admin / CLI (or remote upload)
     participant Host as Host API
-    participant Models as veyra-models
+    participant Sel as SelectionService
+    participant Est as ResourceEstimator
     participant Store as veyra-storage
-    participant HW as veyra-hardware
+    participant Ver as VerificationService
+    participant Reg as ModelRegistry
 
-    User->>Host: POST /v1/models/import { path or file }
-    Host->>Models: validate format allowlist (GGUF first), size, path containment
-    Models->>Models: compute SHA-256, parse bounded GGUF metadata
-    Models->>HW: check runtime/arch compatibility + memory fit estimate
-    Models->>Store: upsert model_identity (immutable) + installation (display_name)
-    Host-->>User: 201 installation + identity + compatibility + warnings
+    User->>Host: POST /v1/models/import { path or upload ref }
+    Note over Host: local path allowed only for local admin or configured import dir; remote clients upload to staging only
+    Host->>Sel: create selection session (mode=local_import, role, profile)
+    Host->>Sel: inspect bounded metadata, compute estimate, run InstallPreflight
+    Sel-->>User: model card + estimates + preflight (license, size, fit, warnings)
+    User->>Host: POST /v1/selection/sessions/{id}/confirm { display_name, license_acceptance? }
+    Host->>Store: persist confirmed InstallPlan + estimate snapshot + pending license
+    Host->>Ver: verify staged artifact (format allowlist, size, SHA-256, bounded metadata)
+    alt verification succeeds
+        Ver-->>Host: VerifiedArtifact { sha256, hash_source }
+        Host->>Reg: register ModelIdentity + Installation + license_acceptance (one transaction)
+        Reg-->>User: installed model (identity + display name + compatibility)
+    else verification fails
+        Ver-->>Host: typed error (integrity_mismatch / unsupported_format / metadata_invalid)
+        Host-->>User: failure; nothing registered
+    end
 ```
 
 Rules:
 
-- The user-provided display name is stored on the installation only.
+- The user-provided display name is stored on the installation only; identity is immutable.
 - If the same identity is already installed, a new installation may reference it; the
   artifact file is not duplicated.
 - Rejections are explicit: unsupported format, hash mismatch, unreadable metadata,
   incompatible architecture, insufficient disk/memory (warning, not always fatal).
+- Local-path import is restricted to local admin or a configured import directory;
+  canonicalize and contain paths (no symlink escape).
 
-### 2.2 Hugging Face discovery and verified download (Phase 1 metadata, Phase 2 download)
+### 2.2 Hugging Face discovery, selection and verified download (Phase 1 metadata; Phase 2 download)
 
 ```mermaid
 sequenceDiagram
     participant User as Client
     participant Host as Host API
-    participant Models as veyra-models
+    participant Disc as ModelSource (HF)
+    participant Est as ResourceEstimator
+    participant Rec as RecommendationEngine
+    participant Sel as SelectionService
     participant HF as Hugging Face Hub
-    participant Store as veyra-storage
+    participant DL as DownloadManager
+    participant Ver as VerificationService
+    participant Reg as ModelRegistry
 
-    User->>Host: GET /v1/models/discover?query=...
-    Host->>Models: search(query)
-    Models->>HF: GET /api/models?search=... (no token unless user configured)
-    HF-->>Models: repo summaries
-    Models->>HF: GET /api/models/{repo} + tree/{revision}?recursive=true
-    HF-->>Models: cardData, license, gated, artifacts, sha256 (LFS oid), GGUF metadata
-    Models->>Store: cache normalized metadata with revision + fetched_at
-    Models->>Models: filter by format/runtime/hardware; build candidate set
-    Host-->>User: candidates with license, size, compatibility, warnings
-
-    User->>Host: POST /v1/models/install { repo_id, revision_sha, artifact_path, display_name, accept_license }
-    Host->>Models: resolve + verify (pinned revision, size limit, hash)
-    Models->>HF: GET /resolve/{revision}/{artifact_path} (stream)
-    Models->>Models: write temp file, hash while streaming, verify sha256
-    Models->>Store: register identity + installation
-    Host-->>User: installed model with display name
+    User->>Host: GET /v1/models/discover or /v1/selection/search (filters)
+    Host->>Disc: search/inspect (pinned revision, tree, README, config/GGUF metadata)
+    Disc->>HF: GET /api/models, tree/{revision}, raw/config.json, GGUF header Range (bounded)
+    HF-->>Disc: metadata, sizes, LFS OIDs, license, gated state
+    Disc->>Host: cache normalized metadata (TTL/revision) — discovery only, no ranking
+    Host->>Est: estimate candidates for target hardware
+    Host->>Rec: rank by profile/role with hard filters and license policy
+    Rec-->>User: model cards (rating, reasons, confidence, warnings; Unrated for discovery-only)
+    User->>Host: POST /v1/selection/sessions/{id}/choose { candidate }
+    Host->>Est: recompute estimate + preflight
+    Host-->>User: confirmation view (license, download/installed/staging sizes, RAM/VRAM, fit, warnings)
+    User->>Host: POST /v1/selection/sessions/{id}/confirm { display_name, license_acceptance? }
+    Host->>Sel: persist confirmed InstallPlan (fails if preflight blocked or estimate stale)
+    User->>Host: POST /v1/downloads { confirmation_id } (Phase 2)
+    Host->>DL: start(confirmation_id) — server loads persisted plan; rejects unconfirmed/stale
+    DL->>HF: GET /resolve/{revision}/{artifact} (stream; no auth on cross-origin redirects)
+    DL-->>User: download_progress / download_state on GET /v1/events
+    DL->>Ver: staged artifacts + expected manifest (size, sha256/hash_source)
+    Ver->>Ver: format allowlist, bounded metadata, SHA-256/size check
+    alt verification succeeds
+        Ver-->>Host: VerifiedArtifact
+        Host->>Reg: register ModelIdentity + Installation + license_acceptance (one transaction)
+        Host-->>User: install_state installed
+    else verification fails
+        Ver-->>Host: typed error; no registration
+        Host-->>User: install_state failed
+    end
 ```
 
-Security rules for this flow: pinned revision only; hash verified before registration; gated
-models require a stored Hugging Face token sent only to `huggingface.co`; license shown and
-explicitly accepted for gated or non-permissive models; no pickle weights; model card content
-is untrusted and rendered safely.
+Security rules for this flow: pinned revision only; publisher LFS SHA-256 verified when
+available, otherwise locally computed hash recorded with `hash_source=locally_computed` and
+explicit user acknowledgment of the provenance limitation; gated models require a stored
+Hugging Face token sent only to `huggingface.co` with `Authorization` stripped on
+cross-origin redirects; license shown and explicitly accepted for gated or non-permissive
+models; no pickle weights; repository scripts are never downloaded/executed; model card
+content is untrusted and rendered safely. No automatic selection ever starts a download.
 
 ## 3. Conversation turn with tool call and permission
 
@@ -106,26 +151,27 @@ sequenceDiagram
     participant Tool as ToolExecutor
     participant RT as InferenceRuntime
 
-    Client->>Host: POST /v1/conversations/{id}/turns
+    Client->>Host: POST /v1/conversations/{id}/turns (Idempotency-Key)
     Host->>Store: load conversation + profile + recent messages
-    Host->>Engine: run_turn(TurnRequest)
-    Engine->>Store: create turn (Running) + user message (seq n)
-    Engine->>RT: generate(InferenceRequest with history + tool schemas)
+    Host->>Engine: run_turn(TurnRequest with origin_device_id)
+    Engine->>Store: create turn (Queued → Running) + user message (seq n)
+    Engine->>RT: ensure_loaded(installation) [RuntimeManager implements InferenceRuntime]
+    Engine->>RT: generate(handle, InferenceRequest with history + tool schemas)
     RT-->>Engine: TextDelta / ReasoningDelta stream
-    Engine-->>Host: TurnEvent stream
+    Engine-->>Host: TurnEvent stream (event_seq per turn)
     Host-->>Client: SSE text_delta / reasoning_delta
     RT-->>Engine: ToolCallCompleted {name, arguments_json}
     Engine->>Engine: validate JSON against tool schema + policy
-    Engine->>Gate: authorize(PermissionRequest)
+    Engine->>Gate: authorize(PermissionRequest {request_id, origin_device_id})
     Gate-->>Host: PermissionRequested event
-    Host-->>Client: SSE permission_requested
-    Client->>Host: POST /v1/turns/{id}/permission {allow_once}
+    Host-->>Client: SSE permission_requested (origin device only)
+    Client->>Host: POST /v1/turns/{id}/permission {request_id, allow_once} [origin device/local admin]
     Host->>Gate: resolve decision
     Gate-->>Engine: AllowOnce
     Engine->>Tool: execute(validated args, ToolContext)
     Tool-->>Engine: ToolOutput (bounded, redacted for logs)
     Engine->>Store: persist tool message + audit entry
-    Engine->>RT: generate(history + tool result)
+    Engine->>RT: generate(handle, history + tool result)
     RT-->>Engine: more TextDelta ... Usage ... Finished
     Engine->>Store: persist assistant message + turn Completed
     Engine-->>Host: TurnCompleted
@@ -139,7 +185,9 @@ Failure paths:
 - **Runtime crash:** turn marked `Failed` with `runtime_unavailable`; partial text preserved;
   runtime manager restarts the sidecar lazily on the next turn.
 - **Client disconnect:** the host keeps running the turn (bounded by timeouts) and persists
-  events; the client can resume the SSE stream by `Last-Event-ID`.
+  messages/turn state; events are not persisted. The client resumes by `Last-Event-ID` from
+  the bounded per-turn replay buffer if still live, or receives `turn_state` + persisted
+  messages via `after_seq`.
 - **Cancel:** client POSTs cancel; cancellation token aborts generation/tool; turn marked
   `Cancelled`; partial output kept and labelled.
 - **Host crash/restart:** on startup, turns in `Running`/`Queued` become `Interrupted`;
@@ -155,12 +203,12 @@ Order of prompt construction for a turn:
 3. Conversation history from the most recent messages that fit the token budget (reserve
    space for output and tools).
 4. Tool schemas for tools the profile allows and the runtime/model supports.
-5. Current user message and any attachments (bounded; images only if model capability says so).
+5. Current user message (v1: text only; attachments are deferred to a future migration).
 
 Context trimming: keep the system/profile block, drop oldest history first, preserve the
 latest user message and active tool results; record a `context_trimmed` notice in the turn
-metadata (not in model output). Token counts use the runtime's tokenizer when exposed,
-otherwise a conservative estimator clearly labelled as estimate.
+metadata (not in model output). Token counts use `InferenceRuntime::count_tokens` when the
+runtime exposes it, otherwise a conservative estimator clearly labelled as estimate.
 
 ## 5. Pairing and device authorization
 
@@ -171,16 +219,17 @@ sequenceDiagram
     participant Client as Client app
     participant Store as veyra-storage
 
-    Admin->>Host: POST /v1/pairing/start (local admin)
+    Admin->>Host: POST /v1/pairing/start (local-admin auth, not loopback alone)
     Host->>Store: create pairing_session (id, secret hash, expires, single-use)
-    Host-->>Admin: QR payload + short code (displayed locally)
+    Host-->>Admin: QR payload + short code (displayed locally; short-lived, single-use)
     Client->>Client: scan QR (or enter host address + short code)
-    Client->>Host: TLS connect; verify SPKI fingerprint from QR/pinned record
+    Client->>Host: TLS connect; QR path verifies SPKI fingerprint from QR
+    Note over Client,Host: code path binds SPKI/cert fingerprint into the SPAKE2 transcript (S-2)
     Client->>Host: POST /v1/pairing/claim (pairing_id, secret proof or SPAKE2 msg, device pubkey)
     Host->>Store: verify session, expiry, attempt count
     Host-->>Client: SPAKE2 response + host identity pubkey + host proof
-    Client->>Host: POST /v1/pairing/confirm (client proof, requested device name)
-    Host->>Store: create device (pubkey, name, default scopes) + issue credential
+    Client->>Host: POST /v1/pairing/confirm (client proof, requested device name, requested scopes)
+    Host->>Store: create device (pubkey, name, granted scopes) + issue credential
     Host-->>Client: device_id + credential; pairing session consumed
     Client->>Client: store device private key in OS secure storage
 ```
@@ -250,17 +299,17 @@ sequenceDiagram
     participant User as User (CLI / desktop / mobile)
     participant Host as Host API
     participant HW as HardwareProfiler
-    participant Disc as ModelDiscovery (HF / local)
+    participant Disc as ModelSource (HF / local)
     participant Est as ResourceEstimator
     participant Rec as RecommendationEngine
     participant Sel as SelectionService
-    participant DL as DownloadManager
+    participant DL as DownloadManager (Phase 2)
     participant Ver as VerificationService
-    participant MM as ModelManager
+    participant MM as ModelRegistry
     participant RT as RuntimeManager
 
     User->>Host: start onboarding / choose profile + role (+ voice toggles)
-    Host->>HW: hardware profile (cached or refresh)
+    Host->>HW: hardware profile snapshot (cached or refresh)
     Host->>Disc: candidates for role (recommended pool or manual search)
     Disc-->>Host: normalized metadata + pinned revision + artifact sizes/hashes
     Host->>Est: estimate(candidate, target=host, runtime caps, calibration)
@@ -269,17 +318,18 @@ sequenceDiagram
     Rec-->>Host: ranked RecommendationSet (rating, reasons, warnings)
     Host-->>User: model cards / list (auto-selected candidate or manual pick)
     User->>Host: choose candidate (manual mode applies same validation)
-    Host->>Sel: choose + compute preflight
+    Host->>Est: recompute estimate for chosen candidate
+    Host->>Sel: preflight (disk, memory, runtime, license, hash policy)
     Sel-->>User: selected model + license + estimates + preflight (explicit confirm)
-    User->>Host: confirm download
-    Host->>Sel: confirm → InstallPlan (requires models.manage)
-    Host->>DL: start(InstallPlan)
-    DL-->>User: download_progress events (bytes, %, speed)
+    User->>Host: confirm download (requires models.manage; fails if preflight blocked/stale)
+    Host->>Sel: confirm → persist InstallPlan + estimate snapshot + pending license
+    Host->>DL: start(confirmation_id) — server loads persisted plan
+    DL-->>User: download_progress events on GET /v1/events
     User->>Host: pause / cancel / resume (optional)
-    DL->>Ver: staged artifacts + expected sha256/size
+    DL->>Ver: staged artifacts + expected manifest (size, sha256/hash_source)
     Ver->>Ver: format allowlist, bounded metadata parse, SHA-256/size check
     Ver-->>Host: VerifiedArtifact (or typed error; no registration on failure)
-    Host->>MM: register ModelIdentity + Installation (display name, license acceptance)
+    Host->>MM: register ModelIdentity + Installation + finalized license_acceptance (one transaction)
     Host->>RT: optional capability probe / smoke test / benchmark
     Host-->>User: installed + profile bound (or clear failure state)
 ```
@@ -287,7 +337,7 @@ sequenceDiagram
 Rules: auto-selection never starts a download; confirmation is mandatory; stale estimates
 (hardware/runtime/revision changed) invalidate the choice and require reconfirmation;
 manual mode uses the same validation; nothing registers before verification; the downloader
-accepts only a confirmed `InstallPlan`.
+accepts only a persisted confirmed `InstallPlan` referenced by `ConfirmationId`.
 
 ## 7.2 Voice input/output (addendum, optional and independent)
 
@@ -328,9 +378,10 @@ sequenceDiagram
   (non-secret), model installation metadata (identities + display names) and benchmark
   results; excludes device private keys, tokens and pairing material. Markdown rendering per
   conversation is derived from the same export model.
-- **Backup:** online SQLite backup or `VACUUM INTO` to a temporary file, wrapped in an
-  encrypted archive (Phase 2, pending D-07), written to a user-selected location; restore
-  validates schema version and migrations.
+- **Backup:** online SQLite backup or `VACUUM INTO` to a temporary file, wrapped in a
+  passphrase-encrypted archive (Phase 1; never plaintext by default) and written to a
+  user-selected location; restore validates schema version and migrations. Host identity
+  key loss/reinstall unpairs devices (D-22).
 - **Delete conversation:** removes conversation + messages + turns in one transaction;
   optionally removes derived memory; audit log records the deletion event without content.
 - **Delete all data:** requires explicit confirmation; deletes database rows, model files

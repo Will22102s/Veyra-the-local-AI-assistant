@@ -4,6 +4,7 @@
 - **Date:** 2026-12-24
 - **Deciders:** Phase 0 architect
 - **Related:** [STORAGE_DESIGN.md](../STORAGE_DESIGN.md), [INTERFACE_CONTRACTS.md](../INTERFACE_CONTRACTS.md), [MODEL_INTELLIGENCE_RESEARCH.md](../MODEL_INTELLIGENCE_RESEARCH.md)
+- **Amended by:** [ADR-0005 Amendment 1](ADR-0005-amendment-1-model-role-in-identity.md) (adds `role` to the canonical identity tuple)
 
 ## Context
 

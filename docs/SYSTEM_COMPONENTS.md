@@ -15,16 +15,17 @@ implemented.
 | `veyra-protocol` | library crate | 1 | Versioned wire DTOs, event envelopes, error codes, capability negotiation. |
 | `veyra-engine` | library crate | 1 | Turn pipeline: context assembly, model invocation, tool loop, permission requests, streaming events, cancellation. |
 | `veyra-inference` | library crate | 1 | `InferenceRuntime` implementations: mock, managed llama.cpp adapter, OpenAI-compatible HTTP adapter; runtime manager/queue. |
-| `veyra-hardware` | library crate | 1 | Cross-platform hardware probes, backend usability checks, hardware profile, memory-fit estimator. |
+| `veyra-hardware` | library crate | 1 | Cross-platform hardware probes, backend usability checks, hardware profile, memory/disk budgets (no fit estimator; `ResourceEstimator` in `veyra-models` owns estimates). |
 | `veyra-models` | library crate | 1–2 | Logically separate model-intelligence components: discovery (`ModelSource`), metadata normalization, **resource estimation**, **recommendation**, **selection/onboarding**, **downloading**, **verification**, **model management** (identity/installation/display name/profile bindings), benchmark harness/calibration. See MODEL_SELECTION_AND_ONBOARDING §11. |
 | `veyra-storage` | library crate | 1 | SQLite system of record, migrations, repositories, backups, export/delete. |
-| `veyra-platform` | library crate | 1 | OS abstraction: paths, secret store, OS identity, power/network hints; later notifications, autostart, shortcuts. |
+| `veyra-platform` | library crate | 1 | OS abstraction: paths, secret store, OS identity, power/network hints; later notifications, autostart, shortcuts (desktop); mobile native boundary per D-24. |
 | `veyra-host` | library crate | 1 | Host composition root: API server, pairing, authn/authz, sessions, device registry, mDNS advertisement, turn orchestration glue. |
 | `veyra-client` | library crate | 1 | Client SDK: discovery, pairing, secure transport, SSE stream handling, reconnect/resume, local cache, typed API. |
 | `apps/veyra-hostd` | binary crate | 1 | Host process entry point: config, logging, wiring, signal handling, shutdown. |
 | `apps/veyra-cli` | binary crate (`veyra`) | 1 | Operator and client CLI: host admin, pair, chat, models, devices, hardware, export/delete. |
 | `apps/veyra-desktop` | Tauri v2 app | 2 | Desktop GUI shell; UI, model manager, hardware dashboard, permission prompts. |
-| `apps/veyra-mobile` | native shells + UniFFI | 3 | Android (Kotlin) and iOS (Swift) client shells and platform integrations. |
+| `apps/veyra-mobile` | native shells + UniFFI | 3 | Android (Kotlin) and iOS (Swift) client shells and platform integrations; native `PlatformServices`/discovery boundary per D-24. |
+| `crates/veyra-ffi` | library crate (UniFFI) | 3 | Mobile bindings; depends only on `veyra-client` + protocol/core DTOs (never host/storage/inference); async/SSE callbacks + error mapping. |
 | `llama-server` | child process (external binary) | 1 | Local inference over loopback HTTP. Supervised by `veyra-hostd`; not built by Veyra. |
 | Quick Invoke module(s) | platform modules/apps | 4 | Shortcuts, assistant role, App Intents, Quick Panel, optional wake word. |
 | Companions module | optional client module | 5 | Characters, animation states, productivity actions via existing tools. |
@@ -117,12 +118,15 @@ without any adapter.
   unified memory, driver), NPU presence, available acceleration backends and confidence/source.
 - Probe backend usability by asking runtime adapters (e.g. does the configured llama-server
   build list CUDA/Metal/Vulkan devices?) and optionally running a tiny smoke test.
-- Estimate model memory need (weights + KV cache + overhead) and fit class (comfortable /
-  tight / will not fit) from a model's metadata and the hardware profile.
-- Cache profiles with invalidation; expose refresh.
+- Provide **budgets** only: dedicated VRAM, unified/shared memory budget (including Metal
+  `recommended_max_working_set_bytes` when available), system RAM, free disk, OS reserve.
+- Cache profiles with fingerprint/snapshot id and invalidation; expose refresh.
 
-**Boundary rules:** detection ≠ performance. No benchmark scores are fabricated here;
-performance numbers come only from the benchmark harness in `veyra-models`/Phase 2.
+**Boundary rules:** detection ≠ performance; hardware profiling never decides models or
+produces fit classes. `ResourceEstimator` (in `veyra-models`, pure/versioned) owns memory-fit
+estimation and profile resource plans using hardware budgets + model metadata + runtime
+capabilities + calibration. No benchmark scores are fabricated here; performance numbers
+come only from the benchmark harness (Phase 2).
 
 **Why a crate:** platform-specific probing is substantial and independently testable with
 recorded fixtures per OS.
@@ -182,7 +186,12 @@ guard, power/network change hints, OS/version detection.
 permission prompts, app lifecycle hooks — each behind capability traits with per-OS modules.
 
 **Boundary rules:** narrow traits; callers must handle `Unsupported`. No UI toolkit or Tauri
-dependency.
+dependency. `veyra-platform` traits are canonical for OS behavior; the Tauri desktop shell
+either delegates to them or documents exactly which WebView-facing features use Tauri
+plugins (one capability detector; ADR-0012 Phase 2 spike). Mobile Keychain/Keystore,
+NSD/Bonjour and permission prompts use native Swift/Kotlin `PlatformServices` passed across
+UniFFI (or `cfg(target_os)` modules) per D-24; mobile discovery uses native NSD/Bonjour
+adapters behind a `Discovery` port, not desktop `mdns-sd`.
 
 **Why a crate:** host, CLI and desktop/mobile shells need the same OS abstractions, and
 platform code is where conditional compilation concentrates.
@@ -217,7 +226,8 @@ with an ephemeral loopback server; the binary is a thin entry point.
 - Typed API methods mirroring protocol v1: conversations, turns, streaming (SSE with
   `Last-Event-ID` resume), permissions, models, hardware, devices, memory, settings, export.
 - Reconnect with exponential backoff + jitter, heartbeat, resume.
-- Local read cache (SQLite or file cache) and pending outbox; explicit offline state.
+- Local read cache (SQLite or file cache) in Phase 1; pending outbox and explicit offline
+  send are Phase 2.
 - Invocation intent entry point (text/audio reference) for future Quick Invoke.
 
 **Boundary rules:** no engine, storage-host or inference dependencies. Works over a
@@ -235,10 +245,11 @@ mDNS, then waits for shutdown signals. Handles graceful shutdown and restart of 
 
 ### 12.2 `apps/veyra-cli` (`veyra`)
 
-Subcommands (Phase 1): `host run|status`, `hardware`, `models list|inspect|import|rename|remove`,
-`devices list|revoke`, `pair`, `chat` (interactive streaming, permission prompts), `export`,
-`delete`, `doctor` (diagnostics). It is both a host admin tool (local admin via loopback/OS
-user) and a network client.
+Subcommands (Phase 1): `host run|status`, `hardware`, `models list|inspect|estimate|card|
+import|rename|remove`, `profiles list|create|bind|voice-on|voice-off`, `devices list|revoke`,
+`pair`, `chat` (interactive streaming, permission prompts), `export`, `delete`, `doctor`
+(diagnostics). It is both a host admin tool (local admin via explicit D-21 authentication,
+never loopback alone) and a network client.
 
 ### 12.3 `apps/veyra-desktop` (Phase 2)
 
@@ -258,11 +269,16 @@ memory, settings/export/delete.
 ### 12.5 Future modules
 
 - **Quick Invoke:** per-platform invocation providers that call the client API with an
-  invocation intent; compact Quick Panel UI; optional local wake-word detector (explicit
-  opt-in, visible indicator, no cloud audio) reusing the optional voice input capability.
+  invocation intent; compact Quick Panel UI; optional local wake-word detector on
+  desktop/eligible hosts only (explicit opt-in, visible indicator, no cloud audio) reusing
+  the optional voice input capability. Mobile activation is limited to OS assistant/App
+  Intents/foreground push-to-talk.
 - **Companions:** optional client-side module subscribing to conversation/turn events,
   rendering characters and animations, and invoking existing permissioned tools for text,
-  grammar, clipboard and cross-device actions.
+  grammar, clipboard and cross-device actions. Client-local actions (clipboard, selected
+  text, overlays) require a future client-action capability/permission contract and platform
+  limits (iOS no overlays; Android overlay special permission; Wayland compositor-dependent);
+  "no engine changes" is not assumed for client-local productivity actions.
 - **Voice pipeline (optional, independent):** client-side microphone capture and speaker
   playback + host-side STT/TTS components selected per profile (`ModelRole::Stt` /
   `ModelRole::Tts`); text-only profiles and clients never depend on it. Engines and phase

@@ -151,8 +151,6 @@ flowchart TB
     INF --> COREP
     HW --> COREP
     MODELS --> COREP
-    MODELS --> HW
-    MODELS --> INF
     STORE --> COREP
     PROTO --> COREP
     CLIENT --> PROTO
@@ -178,14 +176,15 @@ Ports live in `veyra-core::ports` (full signatures in [INTERFACE_CONTRACTS.md](I
 
 | Port | Responsibility | Phase 1 implementations |
 |---|---|---|
-| `InferenceRuntime` | Load/unload models, describe capabilities, stream generation, cancel, optional embeddings | `llama.cpp` managed adapter, OpenAI-compatible HTTP adapter, mock |
-| `ConversationStore` | Conversations, turns, messages, sequence cursors | SQLite |
-| `MemoryStore` | Long-term memory items and retrieval | SQLite (keyword; embeddings in Phase 2) |
-| `PermissionGate` | Authorize tool/sensitive actions, record decisions | Host-mediated prompt + SQLite grants |
-| `ToolRegistry` / `ToolExecutor` | Explicit tool catalog and bounded execution | Built-in safe tools |
-| `HardwareProbe` | Produce `HardwareProfile` | OS probes in `veyra-hardware` |
-| `ModelSource` | Search/inspect/resolve model artifacts | Hugging Face client |
-| `SecretStore` | Device keys and data keys | `veyra-platform` (OS secure storage) |
+| `InferenceRuntime` | Engine-facing port: ensure_loaded/unload, capabilities, generate/cancel, count_tokens, optional embeddings | `RuntimeManager` in `veyra-inference` wrapping `llama.cpp`, OpenAI-compatible, mock backends |
+| `ConversationStore` | Conversations, turns, messages, sequence cursors, guarded turn transitions, idempotency | SQLite |
+| `MemoryStore` | Long-term memory items and scored/scope retrieval | SQLite (keyword; embeddings in Phase 2) |
+| `PermissionGate` | Authorize tool/sensitive actions with request id + cancellation; record decisions | Host-mediated prompt (origin device) + SQLite grants |
+| `ToolRegistry` / `ToolExecutor` | Explicit tool catalog and bounded execution | Built-in safe tools implemented in `veyra-host` (OS tools via `veyra-platform`) |
+| `HardwareProbe` | Produce `HardwareProfile` facts/budgets + fingerprint/snapshot | OS probes in `veyra-hardware` |
+| `ModelSource` | Search/inspect/resolve model artifacts (discovery only) | Hugging Face client / local file source |
+| `ResourceEstimator`, `RecommendationEngine`, `SelectionService`, `DownloadManager`, `VerificationService`, `ModelRegistry` | Model selection/install responsibilities (ADR-0015/0018) | `veyra-models` + storage; pure estimator/recommender |
+| `SecretStore` | Device keys and data keys | `veyra-platform` (OS secure storage; D-15 fallback) |
 | `Clock`, `IdGenerator` | Deterministic time and IDs | System (UUIDv7) / fake in tests |
 
 ## 6. Asynchronous execution model
@@ -216,12 +215,15 @@ explicit, typed streams scoped to a turn or a session.
   `PermissionDecided`, `ToolExecutionStarted`, `ToolExecutionFinished`, `Usage`,
   `TurnCompleted`, `TurnCancelled`, `TurnFailed`.
 - **Persistence vs streaming:** durable state is written to `conversation`/`message`/`turn`
-  tables; the event stream is an ephemeral projection with a monotonically increasing
-  `seq` per turn. Clients that reconnect can fetch persisted messages and resume the stream
-  from `Last-Event-ID` while the turn is live.
+  tables; events are not persisted. Each turn has a per-turn `event_seq` (independent of the
+  per-conversation `seq` used for persisted messages) and a bounded in-memory replay buffer.
+  On reconnect with `Last-Event-ID`, the host replays buffered events if the turn is still
+  live; otherwise it emits a terminal `turn_state` reconstructed from storage and the client
+  fetches missed messages via `after_seq`.
 - **Protocol events (`ServerEvent`)** — `veyra-protocol` wraps turn events plus host-level
-  events (device paired/revoked, model installation changed, hardware profile changed).
-  Every envelope carries `event_id`, `seq`, `host_id`, `ts`, `protocol_version`.
+  events on `GET /v1/events` (device paired/revoked, model installed/removed, hardware
+  profile changed, selection/download/verification/install state). Every envelope carries
+  `event_id`, `event_seq`, `host_id`, `ts`, `protocol_version`.
 - **Host internal events** — runtime manager state changes and model installation changes
   use `tokio::sync::broadcast` with bounded capacity; lagging subscribers resync from
   storage rather than replaying history.
@@ -260,7 +262,7 @@ change.
 - **Secrets:** never in `config.toml`. Device private keys, pairing secrets, data keys and
   Hugging Face tokens live in `SecretStore` (OS keychain/secure storage), with an explicit
   documented fallback for headless Linux where no Secret Service exists (see
-  [OPEN_DECISIONS.md](OPEN_DECISIONS.md) D-07).
+  [OPEN_DECISIONS.md](OPEN_DECISIONS.md) D-15).
 - **Host network defaults:** `bind = "127.0.0.1"`, `lan_enabled = false`, no UPnP, no remote
   exposure. Enabling LAN requires an explicit setting and displays the listening addresses.
 
@@ -286,33 +288,45 @@ Key boundaries:
 
 1. **Client ↔ Host:** TLS 1.3 with a per-host certificate pinned at pairing; device
    authentication with per-device Ed25519 keys; per-device scoped grants; pairing is
-   short-lived and single-use (QR high-entropy secret, or SPAKE2 for typed codes).
-2. **Host ↔ Inference runtime:** loopback-only child process with per-launch bearer token;
-   built-in tools/UI/MCP/CORS disabled; no external interface binding.
+   short-lived and single-use (QR high-entropy secret, or SPAKE2 for typed codes with
+   SPKI/cert fingerprint bound into the transcript). Permission decisions and cancellation
+   are bound to the originating device. Local-admin endpoints require an explicit OS-user-
+   bound local-admin credential (D-21), never loopback alone.
+2. **Host ↔ Inference runtime:** loopback-only child process with per-launch token passed
+   via environment/stdin/fd (never argv); built-in tools/UI/MCP/CORS disabled; no external
+   interface binding.
 3. **Model ↔ Engine:** model output, model cards, chat templates and tool arguments are
-   untrusted data. Tool calls are schema-validated and authorized before execution.
+   untrusted data. Tool calls are schema-validated and authorized before execution; high-risk
+   tools always require explicit approval.
 4. **Tool ↔ OS:** explicit tools only; deny-by-default permissions; scoped path allowlists;
    argument-array process execution (no shell interpolation); audit log; optional OS sandbox.
 5. **Host ↔ Internet:** no outbound traffic except user-initiated model discovery/download
-   and explicit integrations. Hugging Face tokens only sent to Hugging Face.
+   and explicit integrations. Hugging Face tokens stored via write-only setup in SecretStore,
+   sent only to `huggingface.co`, stripped on cross-origin redirects, never in URLs/logs.
 6. **Data at rest:** SQLite system of record; encryption mechanism pending D-07 (SQLCipher
-   vs application-level AEAD) with keys outside the database.
+   vs application-level AEAD) with keys outside the database; backups/exports encrypted or
+   explicitly protected; retained audio/attachments file-level encrypted when implemented.
 
 ## 12. Host–client architecture summary
 
 - **Discovery:** mDNS/DNS-SD service `_veyra._tcp.local` advertising host ID, protocol major
   version, pairing-required flag and capabilities. Manual `host:port` entry is always
   available. TXT records contain no personal data.
-- **Pairing:** host opens a 5-minute, single-use pairing window; displays QR (addresses,
-  host ID, SPKI fingerprint, high-entropy pairing secret) and a short code. Client proves
-  possession of the secret (QR) or runs SPAKE2 (code); both exchange long-term device public
-  keys and issue a device credential bound to the host identity.
-- **Sessions:** short-lived session tokens bound to the device key; capability negotiation on
-  connect; idle timeout; explicit disconnect; revocation removes the device and invalidates
-  sessions.
+- **Pairing:** host opens a 5-minute, single-use pairing window (requires local-admin auth);
+  displays QR (addresses, host ID, SPKI fingerprint, high-entropy pairing secret) and a short
+  code. Client proves possession of the secret (QR) or runs SPAKE2 (code; SPKI/cert
+  fingerprint bound into transcript); both exchange long-term device public keys and issue a
+  device credential bound to the host identity. Scopes are granted at pairing (defaults
+  exclude admin/device management/data export).
+- **Sessions:** short-lived session tokens bound to the device identity (single-use nonce,
+  server-authoritative TTL/idle timeout, clock-skew tolerance; scope changes and revocation
+  take effect immediately); capability negotiation on connect; explicit disconnect;
+  revocation removes the device, its grants and its sessions.
 - **Streaming:** `POST /v1/conversations/{id}/turns` returns a `turn_id`; client opens
-  `GET /v1/turns/{turn_id}/events` (SSE) with `Last-Event-ID` resume. Cancellation and
-  permission decisions are separate POSTs. WebSocket is reserved for future full-duplex voice.
+  `GET /v1/turns/{turn_id}/events` (SSE) with `Last-Event-ID` resume (bounded replay buffer +
+  `turn_state` fallback). Host-level events use `GET /v1/events`. Cancellation and permission
+  decisions are separate POSTs bound to the originating device. WebSocket is reserved for
+  future full-duplex voice (D-19).
 - **Sync & offline:** host is source of truth; per-conversation `seq`; clients cache for
   offline reading; reconnect fetches missed messages and resumes live turns; interrupted
   turns are marked explicitly after host restart.

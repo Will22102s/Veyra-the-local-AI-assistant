@@ -60,7 +60,7 @@ crates/apps only when their design is approved.
 | Host service (`veyra-host`) | Yes (library) | Integration-testable composition root; binary separate |
 | Client SDK (`veyra-client`) | Yes | Shared by CLI, desktop, mobile, future Quick Invoke |
 | OS-specific probes (win/linux/mac) | No — modules | Feature count does not justify crates |
-| Individual tools (time, files, clipboard) | No — modules in engine/tool registry | Small, uniform, explicit registration |
+| Individual tools (time, files, clipboard) | No — implementations in `veyra-host` (OS-touching ones in `veyra-platform`); engine consumes `ToolRegistry`/`ToolExecutor` core ports | Small, uniform, explicit registration; keeps engine I/O-free |
 | Assistant profiles, memory, settings | No — domain/storage modules | No independent dependency weight |
 | Quick Invoke, Companions | Later, separate crates/apps | Only when built; must not bloat core |
 | Every inference runtime | No | Only adapters with real demand; heavy ones may split later |
@@ -79,6 +79,7 @@ flowchart TD
     plat[veyra-platform]
     host[veyra-host]
     client[veyra-client]
+    ffi[veyra-ffi (Phase 3)]
     hostd[apps/veyra-hostd]
     cli[apps/veyra-cli]
 
@@ -87,8 +88,6 @@ flowchart TD
     inf --> core
     hw --> core
     models --> core
-    models --> hw
-    models --> inf
     store --> core
     plat --> core
     host --> core
@@ -101,11 +100,17 @@ flowchart TD
     host --> plat
     client --> proto
     client --> plat
+    ffi --> client
     hostd --> host
     hostd --> plat
     cli --> client
-    cli --> host
+    cli -.->|"feature `host-admin` (host run/status)"| host
 ```
+
+`veyra-models` depends only on `veyra-core` (types/ports), not on `veyra-hardware` or
+`veyra-inference`: hardware budgets and runtime capabilities are passed in as core types,
+so the estimator/recommender are pure and testable without infrastructure. `veyra-ffi`
+depends only on `veyra-client` + protocol/core DTOs (never host/storage/inference).
 
 Rules:
 
@@ -128,7 +133,7 @@ members = ["crates/*", "apps/veyra-hostd", "apps/veyra-cli"]
 [workspace.package]
 version = "0.1.0"
 edition = "2024"
-rust-version = "1.9x"        # pinned in Phase 1 after toolchain selection
+rust-version = "1.95"        # provisional floor (sysinfo 0.40.5 MSRV; pin in M0)
 license = "Apache-2.0"       # pending owner approval (D-01 / ADR-0013)
 repository = "…"
 
@@ -143,7 +148,7 @@ uuid = { version = "…", features = ["v7", "serde"] }
 # etc. — pinned during Phase 1
 
 [workspace.lints.rust]
-unsafe_code = "forbid"          # exceptions require an ADR + localized allow
+unsafe_code = "deny"            # audited platform FFI modules may `allow` locally with safety comment + ADR if non-trivial
 missing_docs = "warn"
 
 [workspace.lints.clippy]
@@ -156,12 +161,13 @@ panic = "warn"
 
 Workspace-level choices to confirm in Phase 1:
 
-- **Edition / MSRV:** Rust edition 2024; MSRV chosen to match the newest required dependency
-  and CI runners, pinned in `rust-toolchain.toml`. The Phase 0 environment has Rust 1.100.1.
-  Tauri v2's global-shortcut plugin currently requires Rust ≥ 1.94, so Phase 1 should set
-  MSRV at or above the highest requirement among chosen dependencies.
-- **Unsafe policy:** `unsafe_code = "forbid"` by default; only audited platform FFI modules
-  may opt in with a documented safety comment and an ADR if non-trivial.
+- **Edition / MSRV:** Rust edition 2024; MSRV **≥ 1.95** (sysinfo 0.40.5 MSRV; Tauri
+  global-shortcut plugin requires ≥ 1.94), pinned in `rust-toolchain.toml`. The Phase 0
+  environment has Rust 1.100.1. Document per-OS toolchain prerequisites (MSVC Build Tools,
+  Xcode CLT, C compiler/pkg-config for bundled SQLite, NASM/CMake if `aws-lc-rs` is chosen).
+- **Unsafe policy:** `unsafe_code = "deny"` workspace-wide; only audited platform FFI
+  modules may `allow` locally with a safety comment and an ADR if non-trivial (`forbid`
+  cannot be overridden locally).
 - **Lints:** `clippy::all` and `pedantic` at warn, `unwrap_used`/`expect_used` warn (tests may
   allow), CI treats warnings as errors.
 
@@ -277,18 +283,23 @@ Candidate dependency shortlist (versions pinned in Phase 1, not commitments yet)
 
 ## 12. Build and CI outline
 
-- `cargo fmt --check`, `cargo clippy --all-targets --all-features -- -D warnings`,
-  `cargo test --workspace`, `cargo deny check`, `cargo doc --no-deps`.
-- CI matrix: `ubuntu-latest`, `windows-latest`, `macos-latest` (Apple Silicon runner where
-  available), Rust stable + MSRV.
-- Optional jobs: `sqlcipher` feature build, `--no-default-features` core build, mobile target
-  checks (`cargo check --target aarch64-linux-android`, `aarch64-apple-ios`) once Phase 3 starts.
-- Caching via `Swatinem/rust-cache`; actions pinned to commit SHAs (supply-chain hygiene).
+- Default commands (do **not** use `--all-features` in the default matrix because
+  `sqlcipher` pulls OpenSSL/SQLCipher before D-07): `cargo fmt --check`,
+  `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace`,
+  `cargo test --workspace --no-default-features`, `cargo deny check`, `cargo doc --no-deps`.
+- Dedicated optional `sqlcipher` job runs `--all-features` with its toolchain prerequisites.
+- CI matrix pins explicit images matching the platform baseline: e.g. `ubuntu-22.04` (glibc
+  baseline), `windows-2022`/Windows 11-compatible runner, `macos-14` arm64 (Apple Silicon
+  primary), Rust stable + MSRV. Record the mapping in M0/ROADMAP.
+- Supply chain: GitHub Actions pinned by full commit SHA, dependency review, SBOM generation
+  at release; caching via `Swatinem/rust-cache`.
 - Release builds use LTO + `codegen-units = 1` for host/CLI; debug builds keep symbols.
+- Mobile target checks (`cargo check --target aarch64-linux-android`, `aarch64-apple-ios`)
+  are compile-only checks and not runtime evidence; Phase 3 adds NDK/Xcode/UniFFI setup.
 
 ## 13. Decisions and open items
 
 - **ADR-0001 (Accepted):** modular monolith workspace with the crate boundaries above.
-- **Open:** MSRV/edition finalization, `figment` vs hand-rolled config, SQLCipher feature,
-  UniFFI crate name/layout for mobile (Phase 3), whether desktop embeds host or connects to
-  `veyra-hostd` (D-12).
+- **Open:** MSRV/edition finalization (provisional ≥1.95), `figment` vs hand-rolled config,
+  SQLCipher feature, `veyra-ffi` layout and mobile platform boundary (D-24), whether desktop
+  embeds host or connects to `veyra-hostd` (D-12).

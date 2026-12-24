@@ -106,13 +106,15 @@ These terms are normative for contracts, code and documentation.
 |---|---|
 | **Host** | The device running `veyra-hostd` that owns conversations, memory, model installations and inference. Initially one host per user. |
 | **Client** | A device or application that connects to a host (CLI, desktop app, mobile app, future Quick Invoke/Companion shells). |
-| **Model identity** | The immutable technical identity of model weights: source, repository ID, revision commit, artifact path, artifact SHA-256, format and architecture. Never user-editable. |
+| **Model identity** | The immutable technical identity of model weights: source, repository ID, revision commit, artifact path, artifact SHA-256, format, **role** (`llm`/`stt`/`tts`/`embedding`; future `vision_projector`) and architecture. Never user-editable. |
 | **Installation** | A model identity installed on a specific host, with local storage state, runtime compatibility and an optional user-editable **display name**. |
 | **Display name** | A user-assigned label for an installation (e.g. "My Coding Model"). Not an identity and never used for lookup, deduplication or protocol addressing. |
-| **Assistant profile** | User-configurable assistant behavior: persona/system prompt, default model bindings per task profile, tool policy and memory settings. Independent of any model identity or display name. |
+| **Assistant profile** | User-configurable assistant behavior: persona/system prompt, role bindings (`llm`, optional `embedding`, independent optional voice input `stt` / voice output `tts`), tool policy and memory settings. Independent of any model identity or display name. Initial profiles: General Assistant and Coding Assistant. |
 | **Runtime adapter** | An implementation of the `InferenceRuntime` port that can run or connect to a specific inference backend and translate requests/events. |
 | **Capability** | A feature detected at runtime (hardware, runtime, platform or protocol), such as `tool_calling`, `metal`, `global_shortcut`, `app_intents`. Capabilities are negotiated, never assumed. |
-| **Task profile** | A recommendation target with its own weights, e.g. general chat, tool calling, reasoning, coding, multilingual, summarization, embeddings, future speech. |
+| **Task profile** | A recommendation target with its own weights, e.g. general chat, tool calling, reasoning, coding, multilingual, summarization, embeddings, and (when voice recommendation is scheduled) STT/TTS. Assistant profiles compose task profiles; speech is a `ModelRole`, not a task profile. |
+| **Quick Panel** | A compact, text-first invocation surface for a quick prompt or command; part of Quick Invoke (Phase 4), not Phase 2. |
+| **Custom activation phrases** | User-defined phrases that trigger Quick Invoke where the platform supports it; optional and feature-detected, never assumed universal. |
 | **Conversation** | An ordered collection of turns owned by the host. |
 | **Turn** | One user request plus the assistant's response, including any reasoning, tool calls and permission decisions. |
 | **Session** | An authenticated client connection to a host. Distinct from a conversation. |

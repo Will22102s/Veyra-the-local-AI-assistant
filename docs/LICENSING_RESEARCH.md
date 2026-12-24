@@ -108,10 +108,12 @@ Alternatives if priorities differ:
 | OpenWakeWord / sherpa-onnx (future wake word/STT) | Apache-2.0 (verify) | Future; Porcupine is proprietary and would need a commercial license |
 | whisper.cpp (STT) | MIT | Candidate STT engine; verified 2026-12-24 |
 | Vosk (STT) | Apache-2.0 | Candidate STT engine; verified 2026-12-24 |
-| Kokoro (TTS) | Apache-2.0 (repo and `hexgrad/Kokoro-82M` model card) | Candidate TTS model; verified 2026-12-24 |
+| Kokoro (TTS) | Apache-2.0 (repo and `hexgrad/Kokoro-82M` model card) | Candidate TTS model; verified 2026-12-24. **Caution:** TTS pipelines may use espeak-ng/misaki phonemizers; model license ≠ full pipeline license — verify in D-16 spike |
 | Piper | `rhasspy/piper` MIT but archived (2025-08-26); `OHF-Voice/piper1-gpl` **GPL-3.0** (active) | Do not link GPL-3.0 successor into Apache-2.0 core in-process without an approved isolation/licensing decision |
 | Coqui TTS / `idiap/coqui-ai-TTS` | MPL-2.0 | File-level copyleft; maintained fork active; original stale since 2024 |
-| espeak-ng | GPL-3.0 | Avoid linking into core; isolation/legal review required |
+| espeak-ng | GPL-3.0 | Avoid linking into core; isolation/legal review required; commonly used as TTS phonemizer backend |
+| TLS providers (`ring`, `aws-lc-rs`) | Verify per crate (commonly ISC/Apache-2.0/OpenSSL-style for aws-lc) | Add to `cargo deny` allowlist after verification in M0; SQLCipher pulls OpenSSL (Apache-2.0) |
+| Tauri frontend JS/TS dependencies | Varies (MIT/Apache-2.0 etc.) | Rust `cargo deny` does not cover JS; add lockfile + license/audit check for the desktop frontend in Phase 2 |
 
 **Policy:** allowlist MIT, Apache-2.0, BSD-2-Clause, BSD-3-Clause, ISC, Zlib, Unicode-3.0,
 MPL-2.0 (file-level copyleft; require review before adding), CC0/Public Domain for data.

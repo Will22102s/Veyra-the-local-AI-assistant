@@ -130,25 +130,29 @@ The versioned `HardwareProfile` contract is in [INTERFACE_CONTRACTS.md](INTERFAC
 Key properties:
 
 - Every field has a `source` (probe name) and `confidence`; missing data is `None`.
-- Profile is cached with a fingerprint (hash of stable fields) and re-probed on demand, on
-  hardware-change hints where available, and on host startup (cheap probes only).
-- Fingerprint is used to key benchmark calibration data.
+- Profile includes `profile_snapshot_id` (`ProfileSnapshotId`) and `fingerprint` (hash of
+  stable fields only: CPU/GPU models, VRAM/RAM class, arch — excluding volatile available
+  RAM/timestamps); cached and re-probed on demand, hardware-change hints where available,
+  and host startup (cheap probes only).
+- GPU includes `recommended_max_working_set_bytes` where available (Metal); disks include
+  filesystem and removable flags.
+- Fingerprint is used to key benchmark calibration data and persisted profile snapshots
+  (host snapshot; future device→profile link).
 - Profiles are shareable in diagnostics (no personal data beyond hardware model strings).
 
-## 6. Memory-fit estimation
+## 6. Hardware budgets vs memory-fit estimation
 
-Detailed formula and fit classes are in [MODEL_INTELLIGENCE_RESEARCH.md](MODEL_INTELLIGENCE_RESEARCH.md) §6.2.
-Hardware-side responsibilities:
+`veyra-hardware` provides **facts and budgets only**; `ResourceEstimator` (in
+`veyra-models`, pure/versioned; see MODEL_SELECTION_AND_ONBOARDING §7 and ADR-0015) owns
+memory-fit estimation, fit classes and profile resource plans. Hardware-side responsibilities:
 
-- Provide budgets: dedicated VRAM per GPU, unified/shared memory budget, system RAM budget,
-  disk free space.
-- Default safety headroom: 15–20% of budget (configurable), because OS/desktop compositors,
-  other apps and the runtime itself consume memory.
-- Distinguish:
-  - **GPU-resident:** weights + KV + overhead ≤ dedicated VRAM budget.
-  - **Partial offload:** some layers on GPU, rest in system RAM (slower; estimate flagged).
-  - **CPU/RAM-resident:** weights + KV + overhead ≤ available RAM budget.
-  - **Will not fit:** none of the above.
+- Provide budgets: dedicated VRAM per GPU, unified/shared memory budget (including Metal
+  `recommended_max_working_set_bytes` when available), system RAM budget, disk free space.
+- Provide OS reserve/headroom inputs; the estimator applies a single configured headroom
+  (default 15–20%) — do not apply a second fit margin on top of it.
+- Distinguish GPU-resident, partial offload (only when runtime exposes offload planning),
+  CPU/RAM-resident and will-not-fit inputs using the estimator's versioned policy (D-18
+  provisional Phase 1 constants).
 - Re-check available memory before loading; a model that fit at profile time may fail later.
   On OOM, report `resource_exhausted` with the measured/attempted budget and suggest smaller
   quantization.

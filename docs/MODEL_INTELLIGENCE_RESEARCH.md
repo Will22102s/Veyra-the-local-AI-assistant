@@ -43,16 +43,30 @@ Observed example 2 — `ggml-org/Qwen3-8B-GGUF` (2026-12-24):
 
 ### 2.2 What the API gives and what it does not
 
-- **Available:** repository identity, pinned commit SHA, gated/private flags, license in
-  `cardData`/tags, file list and sizes, LFS SHA-256, safetensors parameter counts by dtype,
-  GGUF summary metadata (architecture, context length, chat template, total parameters),
-  downloads/likes, tags, base model links.
+- **Available (observed 2026-12-24):** repository identity, pinned commit SHA, `gated`
+  (`false | "auto" | "manual"`), private flag, license in `cardData`/tags, file list and
+  sizes (tree endpoint), LFS SHA-256 OIDs, safetensors parameter counts by dtype, and a
+  `gguf` summary object (observed for one repo: architecture, context length, chat template,
+  total parameters). Presence/fields of the `gguf` object across all GGUF repos, and whether
+  it contains KV-cache parameters (`n_layers`, `n_kv_heads`, `head_dim`), is **not verified**
+  for all repos; bounded `raw/config.json` and GGUF header Range reads are needed for
+  reliable estimates and must be tested with fixtures.
+- **Search filters:** `/api/models` supports `search`, `filter` (tags), `pipeline_tag`,
+  `author`, `language`, `gated`, sorting and pagination; architecture, quantization and size
+  are **not** server-side query parameters and require client-side post-filtering over the
+  fetched result set (with visible coverage/pagination limits). Search results may omit
+  sizes/structured `cardData`; inspect/tree calls are needed. Role must be inferred from
+  tags/architecture/library as well as `pipeline_tag` (GGUF multimodal repos may not be
+  tagged `text-generation`).
 - **Not reliably available:** quantization-specific quality, real-world speed on the user's
   hardware, tool-calling reliability, language coverage beyond tags/cards, license nuances
   beyond the declared identifier, whether a GGUF file's embedded chat template is safe or
-  correct, whether a repository will remain available.
+  correct, signed-commit fields (not documented in the endpoints above), whether a
+  repository will remain available.
 - **Implication:** the recommendation engine must combine declared metadata with measured
-  local benchmarks and treat missing data as unknown, not as zero.
+  local benchmarks, document metadata sources per field, and treat missing data as unknown,
+  not as zero. Live HF verification covered specific fields/endpoints; the full filter matrix
+  and multi-repo GGUF metadata coverage remain Phase 1/2 fixture-test tasks.
 
 ## 3. Model formats and metadata
 
@@ -93,14 +107,20 @@ installation ID and degrades explicitly if that installation is removed.
 
 `ModelRepoInfo` (from a `ModelSource`) normalizes source-specific data into:
 
-- **Repo:** `repo_id`, `revision_sha`, `last_modified`, `gated`, `private`, `license`
-  (`id`, `name`, `link`, `gated`), `tags`, `pipeline_tag`, `library_name`, `base_models`,
-  `languages`, `downloads`, `likes` (discovery signals only), `readme_excerpt` (bounded).
+- **Repo:** `repo_id`, `revision_sha`, `last_modified`, `gated` (`not_gated`/`auto`/`manual`),
+  `private`, `license` (`id`, `name`, `link`, `gated`), `tags`, `pipeline_tag`,
+  `library_name`, `base_models`, `languages`, `downloads`, `likes` (discovery signals only),
+  `readme_excerpt` (bounded).
 - **Artifacts:** for each file: `path`, `size_bytes`, `sha256` (LFS OID when present),
   `format`, `quantization`, `architecture`, `context_length`, `parameter_count`,
-  `is_multimodal_projector`, `has_chat_template`.
-- **Provenance:** `fetched_at`, `api_endpoint`, `revision_sha`; cached with TTL and
-  invalidated when the pinned revision changes.
+  `is_multimodal_projector`, `has_chat_template`; split GGUF shards and auxiliary files are
+  kept as a manifest, and repository scripts are excluded from install plans.
+- **Metadata sources:** each derived field records where it came from (model info, tree,
+  README, bounded `raw/config.json`, GGUF header Range read, or heuristic fallback); missing
+  KV/context fields lower confidence or return unknown.
+- **Provenance:** `fetched_at`, `api_endpoint`, `revision_sha`; cached in `metadata_cache`
+  with TTL and invalidated when the pinned revision changes; search→inspect N+1 requests are
+  batched/bounded, with 429 backoff and pagination/truncation handling.
 
 Parsing rules: bounded JSON (max sizes), no HTML/script rendering, unknown fields ignored,
 missing license = `unknown` with a warning, never infer a license from tags alone when
@@ -114,30 +134,44 @@ A candidate is **incompatible** if any holds:
 
 1. Format/architecture not supported by the selected runtime adapter or by any installed
    adapter (e.g. GGUF with an architecture the llama.cpp build does not know).
-2. Required capability missing (e.g. task requires tool calling and the runtime/model
-   reports none).
-3. Artifact size exceeds free disk space (with reserve).
+2. **Required capability unsupported at runtime:** tool calling, reasoning, vision or
+   language support is evidence-tiered (declared/tag/template heuristic → verified by
+   load/smoke test → benchmarked). Before install, missing evidence is a scoring penalty/
+   warning, not a metadata-only hard filter; a runtime-reported lack of a required capability
+   is a hard gate at load. General/Coding profiles treat tool calling as strongly preferred
+   (scoring factor), not a pre-install metadata hard filter.
+3. Disk feasibility: `download + staging_peak + reserve` exceeds free disk space (same
+   calculation as preflight).
 4. Estimated memory exceeds the device budget even with the smallest available
    quantization/offload (see below).
-5. License violates the user's license policy (e.g. user disallows non-commercial licenses).
-6. Gated/private and no valid token / license not accepted.
+5. License violates the user's explicit license policy (e.g. user disallows non-commercial
+   licenses).
+6. Gating/token: gated/private models without a valid token are **not** filtered out before
+   acceptance; they remain visible with a "requires token/acceptance" state and are blocked
+   at preflight/confirmation until the user provides a token and accepts the license.
 
 ### 6.2 Memory estimate (clearly labelled estimate until measured)
 
 - **Weights:** `artifact_size_bytes` (GGUF) or `parameters × bytes_per_parameter` (safetensors).
 - **KV cache (estimate):**
   `2 × n_layers × n_kv_heads × head_dim × context_tokens × kv_bytes_per_element`
-  (2 for key and value). Use model config/GGUF metadata when present; otherwise fall back to
-  architecture-class heuristics and lower confidence.
+  (2 for key and value; **defaults:** F16 KV = 2 bytes, batch = 1, single sequence; caveats
+  for sliding-window attention, MLA, KV-cache quantization and concurrent slots). Use model
+  config/GGUF metadata when present; otherwise fall back to architecture-class heuristics
+  and lower confidence.
 - **Runtime overhead (estimate):** compute buffers, graph allocation, tokenizer, context
-  overhead — heuristic range (hundreds of MB to ~1–2 GB depending on backend/context),
-  refined by benchmark calibration per backend.
+  overhead — versioned backend/context model with heuristic constants (hundreds of MB to
+  ~1–2 GB depending on backend/context), refined by benchmark calibration per backend.
 - **Budget:** dedicated VRAM for discrete GPUs; for unified memory (Apple Silicon, mobile,
-  integrated GPUs) use total RAM minus OS reserve and configured headroom (default safety
-  margin 15–20%, user-adjustable).
-- **Fit classes:** `Comfortable` (estimate ≤ 75% budget), `Tight` (75–95%), `WillNotFit`
-  (> 95% or weights alone exceed budget). Partial GPU offload is represented separately
-  (GPU layers + CPU/RAM spill) and marked as slower/estimated.
+  integrated GPUs) use `min(total RAM − OS reserve, recommended_max_working_set_bytes when
+  available)` minus **one** configured headroom (default 15–20%, user-adjustable). Do not
+  apply a second fit margin on top of that headroom.
+- **Fit classes (provisional D-18 v0 constants; applied to the recommended value vs
+  post-headroom budget):** `Comfortable` (≤ 75%), `Tight` (75–95%), `WillNotFit` (> 95% or
+  weights alone exceed budget). "Will not fit" is not based on the minimum estimate; the
+  minimum/recommended rule is versioned in the estimator policy. Partial GPU offload is
+  represented separately only when the runtime exposes offload planning; otherwise it is
+  `Unknown`/unsupported in v0.
 
 These formulas are architectural estimates. Phase 2 benchmarks replace the overhead and
 throughput constants with measured values per hardware fingerprint and runtime.
@@ -196,8 +230,8 @@ only as an optional discovery sort in search results (never in recommendations).
       "installation_or_artifact": "Qwen/.../Qwen3-8B-Q4_K_M.gguf",
       "score": 78.4,
       "confidence": "medium",
-      "fit": "comfortable",
-      "estimated_speed": { "source": "unmeasured_class_estimate", "decode_tok_s": null },
+      "fit": "Comfortable",
+      "estimated_speed": { "source": "Unknown", "decode_tok_s": null },
       "reasons": ["Native tool calling template present", "Q4_K_M fits comfortably in 8 GiB VRAM", "..."],
       "warnings": ["License apache-2.0", "Speed not yet benchmarked on this GPU"],
       "breakdown": { "quality_evidence": 0.7, "task_capability": 0.9, "...": "..." }
@@ -252,7 +286,7 @@ Failures are recorded, never discarded.
 | Malicious GGUF metadata / parser exploit | Bounded parser, fuzzed in tests, no unsafe code in parser, size/offset validation; sandboxed sidecar process; updates |
 | Poisoned chat template | Treat as untrusted; prefer vetted templates; do not allow template-driven tool execution; disable server-side agent features |
 | Model card XSS/HTML | Sanitized Markdown rendering; no script/HTML; plain-text fallback |
-| Gated/private token leak | Token stored in SecretStore; sent only to `huggingface.co`; never in logs/URLs |
+| Gated/private token leak | Token stored via write-only setup in SecretStore; sent only to `huggingface.co`; `Authorization` stripped on cross-origin redirects; never in logs/URLs |
 | Supply-chain substitution | Pin commit SHA + verify SHA-256 of every artifact; reject mismatches |
 | License violation | Surface license and gating; require explicit acceptance for gated/non-permissive; user license policy |
 | Prompt injection via model output | Tool calls validated and permission-gated (see THREAT_MODEL) |

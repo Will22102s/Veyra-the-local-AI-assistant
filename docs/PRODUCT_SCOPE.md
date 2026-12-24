@@ -38,12 +38,14 @@ In scope:
   are Phase 2.
 - Assistant engine: streaming conversation turns, cancellation, assistant profiles, a
   bounded tool loop with a permission gate and one or two safe tools, minimal explicit memory
-  (save/list/delete facts; no embeddings required).
+  if D-09 confirms (save/list/delete facts; no embeddings required).
 - Host service: loopback by default, opt-in LAN, mDNS advertisement, QR/code pairing,
   per-device keys and scopes, HTTPS/TLS 1.3 + SSE streaming, resumable events, device
   management, conversation sync.
-- CLI client (`veyra`): pair, chat, list devices, list/rename/remove models, show hardware,
-  show status, export/delete data.
+- CLI client (`veyra`): pair, chat, list devices, list/inspect/estimate/card/import/rename/
+  remove models, manage General/Coding profiles and independent voice toggles (voice remains
+  blocked/`voice_model_missing` without models), show hardware, show status, export/delete
+  data.
 - Verification: unit, contract, protocol, storage-migration and integration tests; CI on
   Windows/Linux/macOS; dependency/license checks.
 
@@ -82,20 +84,22 @@ mobile apps, payments.
   ratings and explicit estimate vs measured labels.
 - Local benchmark harness (llama.cpp first) and calibration records tied to hardware profiles.
 - Memory v1 with local embeddings and/or keyword retrieval, provenance, edit/delete, opt-out.
-- Quick Panel shell (text-first) if scheduled by the owner; Quick Invoke platform integrations
-  are a separate phase.
+- Quick Panel and Quick Invoke platform integrations remain Phase 4 (not Phase 2).
 
 ### 2.3 Phase 3 — Mobile clients and cross-device polish
 
-- Android client (native shell + Rust client via UniFFI): pairing, chat, streaming, device
-  management, notifications, local network discovery; swipeable model cards with accessible
-  list-view alternative and arrow/button equivalents; onboarding/selection and download
-  progress/resume; optional voice input/output where platform permissions allow.
-- iOS/iPadOS client (Swift shell + Rust client via UniFFI): pairing, chat, streaming, App
-  Intents/Shortcuts/Action Button entry points where supported; swipeable model cards with
-  accessible list view; optional voice input/output where permitted (no background wake word).
+- Android client (native shell + Rust client via UniFFI; platform boundary per D-24): pairing,
+  chat, streaming, device management, local/foreground notifications (no FCM/cloud push),
+  native local network discovery; swipeable model cards with accessible list-view alternative
+  and arrow/button equivalents; onboarding/selection and download progress/resume; optional
+  voice input/output where platform permissions allow (no background wake word).
+- iOS/iPadOS client (Swift shell + Rust client via UniFFI; platform boundary per D-24):
+  pairing, chat, streaming, App Intents/Shortcuts/Action Button entry points where supported;
+  swipeable model cards with accessible list view; local/foreground notifications (no
+  APNs/cloud push); optional voice input/output where permitted (no background wake word).
 - Offline reading cache, reconnect/resume, conversation sync polish.
-- Platform packaging/signing/notarization pipeline for desktop and mobile.
+- Platform packaging/signing/notarization pipeline for desktop and mobile (developer builds
+  are Phase 2; signed/notarized distribution artifacts are Phase 3).
 - Accessibility pass (WCAG 2.2 AA) for all client UIs, including selection cards, comparison
   and list views.
 
@@ -113,9 +117,9 @@ mobile apps, payments.
 
 | Platform | Phase 1 | Phase 2 | Phase 3 | Later |
 |---|---|---|---|---|
-| Windows 11 x64 | Host + CLI | Desktop client | Packaging polish | Quick Invoke, companions |
-| Linux x64 | Host + CLI | Desktop client | Packaging (deb/AppImage/Flatpak research) | Quick Invoke (portal-dependent) |
-| macOS 14+ (Apple Silicon primary) | Host + CLI | Desktop client | Signing/notarization | Quick Invoke (App Intents on macOS where supported) |
+| Windows 11 x64 | Host + CLI | Desktop client (developer build) | Signing/packaging polish | Quick Invoke, companions |
+| Linux x64 | Host + CLI | Desktop client (developer build) | Packaging (deb/AppImage/Flatpak research) | Quick Invoke (portal-dependent) |
+| macOS 14+ (Apple Silicon primary) | Host + CLI | Desktop client (developer build) | Signing/notarization + distribution | Quick Invoke (App Intents on macOS where supported; Swift extension design required) |
 | Android | — | — | Client | Assistant role, Quick Invoke |
 | iOS / iPadOS | — | — | Client | App Intents, Shortcuts, Action Button |
 

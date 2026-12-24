@@ -54,10 +54,13 @@ Notation: PK primary key, FK foreign key, UNI unique, IDX indexed.
 | `source` | TEXT | `huggingface`, `local_file` |
 | `repo_id` | TEXT NULL | e.g. `Qwen/Qwen3-8B-GGUF` |
 | `revision` | TEXT NULL | 40-char commit SHA |
-| `artifact_path` | TEXT | path within repo or original filename |
-| `artifact_sha256` | TEXT | 64 hex |
-| `artifact_size_bytes` | INTEGER | |
-| `format` | TEXT | `gguf`, `safetensors`, `onnx` |
+| `artifact_path` | TEXT | primary weights path within repo or original filename |
+| `artifact_sha256` | TEXT | 64 hex (primary artifact) |
+| `artifact_size_bytes` | INTEGER | primary artifact size |
+| `artifact_manifest_json` | TEXT | canonical list of all artifacts (primary, split shards, tokenizer/config, projector) with path/size/sha256/hash_source |
+| `artifact_manifest_sha256` | TEXT | SHA-256 of canonical manifest (included in identity tuple) |
+| `hash_source` | TEXT | `publisher_lfs` or `locally_computed` (provenance, not in tuple) |
+| `format` | TEXT | `gguf`, `safetensors`, `onnx` (ONNX only when runtime adapter supports it) |
 | `role` | TEXT | `llm`, `stt`, `tts`, `embedding`, `vision_projector` |
 | `architecture` | TEXT NULL | e.g. `qwen3` |
 | `quantization` | TEXT NULL | e.g. `Q4_K_M` |
@@ -66,12 +69,14 @@ Notation: PK primary key, FK foreign key, UNI unique, IDX indexed.
 | `license_id` | TEXT NULL | SPDX-ish or `other`/`unknown` |
 | `license_name` | TEXT NULL | |
 | `license_url` | TEXT NULL | |
-| `license_gated` | INTEGER | 0/1 |
+| `license_gated` | TEXT | `not_gated`, `auto`, `manual` |
 | `metadata_json` | TEXT | bounded normalized metadata (no chat template body) |
 | `created_at` | INTEGER | |
 
-UNI (`source`, `repo_id`, `revision`, `artifact_path`, `artifact_sha256`, `format`, `role`,
-`architecture`).
+UNI (`source`, `repo_id`, `revision`, `artifact_path`, `artifact_sha256`,
+`artifact_manifest_sha256`, `format`, `role`, `architecture`). Dedup also relies on the
+`mid_` PK; SQLite UNIQUE treats NULLs as distinct, so local-file rows (NULL repo/revision)
+are deduplicated by `id`.
 
 **`installation`**
 
@@ -79,7 +84,7 @@ UNI (`source`, `repo_id`, `revision`, `artifact_path`, `artifact_sha256`, `forma
 |---|---|---|
 | `id` | TEXT PK | `inst_<uuidv7>` |
 | `identity_id` | TEXT FK → `model_identity.id` | |
-| `role` | TEXT | denormalized from identity for queries (`llm`, `stt`, `tts`, `embedding`) |
+| `role` | TEXT | denormalized from identity for queries (`llm`, `stt`, `tts`, `embedding`, `vision_projector`) |
 | `display_name` | TEXT | user-editable; not unique |
 | `enabled` | INTEGER | 0/1 |
 | `default_for_json` | TEXT | JSON array of task profiles |
@@ -93,10 +98,24 @@ IDX (`identity_id`), IDX (`display_name`) for display only.
 
 **`benchmark_result`** (Phase 2): `id`, `installation_id`, `hardware_profile_id`,
 `suite_version`, `runtime_name`, `runtime_version`, `runtime_build`, `model_identity_id`,
-`metrics_json`, `started_at`, `completed_at`, `status`.
+`quantization`, `context_tokens`, `metrics_json`, `started_at`, `completed_at`, `status`.
 
-**`hardware_profile_cache`**: `id`, `profile_version`, `profile_json`, `captured_at`,
-`fingerprint`.
+**`hardware_profile_cache`**: `id` (`ProfileSnapshotId`), `target_device_id` (HostId or
+DeviceId), `profile_version`, `profile_json`, `captured_at`, `fingerprint`. Device rows may
+reference a device's hardware snapshot for future device-specific recommendations.
+
+**`device_hardware_profile`** (future distributed): `device_id`, `hardware_profile_id`,
+`captured_at`, `source`. Phase 1–2 stores the host snapshot only; schema accommodates future
+device snapshots.
+
+**`idempotency_key`**: `device_id`, `endpoint`, `key`, `request_hash`, `response_json`,
+`turn_id`, `created_at`, `expires_at`; PK (`device_id`, `endpoint`, `key`). Scoped to device
++ endpoint; conflicting payload with same key → 409; TTL (e.g. 24 h) and cleanup job.
+Survives restarts.
+
+**`metadata_cache`** (Phase 1/2): `source`, `repo_id`, `revision`, `metadata_json`,
+`fetched_at`, `expires_at`; PK (`source`, `repo_id`, `revision`). TTL + revision invalidation;
+reduces HF N+1/rate-limit pressure.
 
 ### 3.2 Conversations and turns
 
@@ -119,9 +138,10 @@ IDX (`identity_id`), IDX (`display_name`) for display only.
 | `id` | TEXT PK | UUIDv7 |
 | `conversation_id` | TEXT FK → `conversation.id` ON DELETE CASCADE | |
 | `seq` | INTEGER | unique per conversation |
-| `installation_id` | TEXT FK → `installation.id` | SET NULL on install removal? No: keep identity snapshot; use nullable + snapshot columns |
+| `installation_id` | TEXT NULL FK → `installation.id` ON DELETE SET NULL | nullable; snapshot columns preserve history if installation removed |
 | `model_identity_id` | TEXT | snapshot for history even if installation removed |
 | `profile_id` | TEXT NULL | snapshot |
+| `input_modality` | TEXT | `text` or `voice` (voice transcript is text; marker only) |
 | `status` | TEXT | `queued`, `running`, `completed`, `cancelled`, `failed`, `interrupted` |
 | `finish_reason` | TEXT NULL | |
 | `error_code` | TEXT NULL | |
@@ -141,7 +161,7 @@ UNI (`conversation_id`, `seq`), IDX (`status`).
 | `turn_id` | TEXT FK → `turn.id` ON DELETE CASCADE | |
 | `seq` | INTEGER | unique per conversation |
 | `role` | TEXT | `user`, `assistant`, `tool`, `system` |
-| `content_json` | TEXT | array of content parts (text, attachment refs) |
+| `content_json` | TEXT | array of content parts (v1: text only; attachments deferred to a future migration) |
 | `reasoning_text` | TEXT NULL | separate from final content |
 | `tool_call_id` | TEXT NULL | |
 | `tool_name` | TEXT NULL | |
@@ -150,9 +170,14 @@ UNI (`conversation_id`, `seq`), IDX (`status`).
 UNI (`conversation_id`, `seq`), IDX (`turn_id`). A snapshot of tool arguments/results is
 stored in the message/audit entry as needed; sensitive payloads follow D-07 encryption.
 
-**`attachment`**: `id`, `conversation_id`, `message_id`, `kind`, `mime`, `size_bytes`,
-`sha256`, `local_rel_path`, `created_at`. Files live under the data dir, not as blobs by
-default; bounded size and allowlisted types.
+**Attachments (deferred, not schema v1):** image/audio attachments and an `attachment` table
+are reserved for a future migration once a requirement, upload endpoint, allowlist and
+encryption story exist. v1 carries text only.
+
+**Retained audio (Phase 2/3, only if `retain_audio=true`):** opt-in raw audio files are
+encrypted at rest under D-07 (file-level AEAD or encrypted store), excluded from logs,
+diagnostics and default exports, deleted by TTL and on memory/conversation deletion, and
+covered by S-3 scope. No audio is stored by default.
 
 ### 3.3 Profiles, memory, tools
 
@@ -188,8 +213,9 @@ never compared across incompatible models.
 **`permission_grant`**: `id`, `device_id`, `tool`, `action`, `scope_json`, `risk`,
 `granted_at`, `expires_at`, `revoked_at`, `granted_by_device_id`.
 
-**`tool_audit_log`** (append-only): `id`, `conversation_id`, `turn_id`, `device_id`, `tool`,
-`action`, `scope_json`, `decision` (`allow_once`, `allow_scope`, `deny`, `auto`), `outcome`
+**`tool_audit_log`** (append-only; write/update/delete blocked by SQLite triggers or
+restricted connection role): `id`, `conversation_id`, `turn_id`, `device_id`, `tool`,
+`action`, `scope_json`, `decision` (`allow_once`, `allow_scope`, `deny`), `outcome`
 (`success`, `error`, `denied`), `summary` (redacted, bounded), `created_at`. IDX
 (`conversation_id`, `created_at`).
 
@@ -217,35 +243,48 @@ never compared across incompatible models.
 **`schema_migrations`**: `version` PK, `applied_at`, `checksum` (migration file hash).
 
 **`audit_event`** (host-level): `id`, `ts`, `actor` (`local_admin`, device id), `kind`
-(`device_paired`, `device_revoked`, `model_installed`, `model_removed`, `data_exported`,
-`data_deleted`, `settings_changed`, `model_download_started`, `model_download_cancelled`,
-`license_accepted`, `selection_confirmed`), `summary_json`. No message content.
+(`device_paired`, `device_revoked`, `model_installed`, `model_imported`, `model_removed`,
+`model_download_started`, `model_download_completed`, `model_download_failed`,
+`model_download_cancelled`, `verification_succeeded`, `verification_failed`,
+`installation_blocked`, `license_accepted`, `selection_confirmed`, `data_exported`,
+`data_deleted`, `settings_changed`), `summary_json`. No message content.
 
 ### 3.6 Model selection, licensing and downloads (addendum)
 
-**`license_acceptance`**: `id`, `identity_id` FK, `revision`, `license_id`, `license_name`,
-`license_url`, `accepted_at`, `accepted_by_device_id`, `accepted_via` (`onboarding`,
-`manual_search`, `local_import`), `license_text_hash` (optional). Unique per
-(`identity_id`, `revision`, `license_id`, `accepted_by_device_id`); acceptance is recorded
-before registration and surfaced in exports.
+**`license_acceptance`**: `id`, `identity_id` FK (inserted in the same transaction as
+`model_identity` + `installation` **after verification**), `revision`, `license_id`,
+`license_name`, `license_url`, `accepted_at` (confirmation timestamp preserved from
+`InstallPlan`), `accepted_by_actor` (`local_admin` or device id), `accepted_via`
+(`onboarding`, `manual_search`, `local_import`), `license_text_hash` (optional). Pending
+acceptance lives in `selection_session`/`InstallPlan` at confirmation; the FK is satisfied
+only when the verified identity exists. Unique per (`identity_id`, `revision`, `license_id`,
+`accepted_by_actor`); surfaced in exports.
 
-**`selection_session`**: `id`, `target_device_id`, `target_hardware_fingerprint`,
-`profile_id`, `role`, `mode` (`hardware_recommended`, `manual_search`), `state`
-(`draft`, `candidates_ready`, `candidate_chosen`, `confirmed`, `downloading`, `verifying`,
-`installed`, `cancelled`, `failed`), `chosen_json` (candidate ref), `estimate_json`
-(snapshot), `created_at`, `updated_at`, `expires_at`. Sessions are resumable across
-reconnects and purged after expiry if not installed.
+**`selection_session`**: `id` (`sel_...`), `target_device_kind` (`host`/`device`),
+`target_device_id`, `target_hardware_profile_id` (`ProfileSnapshotId`),
+`target_hardware_fingerprint`, `profile_id`, `role`, `mode` (`hardware_recommended`,
+`manual_search`, `local_import`), `state` (`draft`, `candidates_ready`, `candidate_chosen`,
+`preflight_passed`, `confirmed`, `downloading`, `verifying`, `installed`, `cancelled`,
+`failed`), `chosen_json` (candidate ref), `estimate_json` (snapshot), `estimate_inputs_json`
+(`EstimateInputsSnapshot` for stale checks), `preflight_json`, `install_plan_json`
+(persisted at confirmation; mandatory for local import and download), `created_at`,
+`updated_at`, `expires_at`. Sessions are resumable across reconnects and purged after expiry
+if not installed.
 
-**`download_job`**: `id`, `selection_session_id`, `install_plan_json`, `state` (`queued`,
-`downloading`, `paused`, `verifying`, `completed`, `cancelled`, `failed`), `artifacts_json`
-(path, expected size, expected sha256, bytes done, `.part` path), `bytes_total`,
-`bytes_done`, `staging_rel_path`, `error_code`, `attempt_count`, `created_at`,
-`updated_at`, `completed_at`. Job records are persisted so downloads can resume after a
-host restart; cancelled/failed jobs are cleaned up per retention policy.
+**`download_job`** (Phase 2, schema migration; not schema v1): `id`, `selection_session_id`,
+`install_plan_json`, `state` (`queued`, `downloading`, `paused`, `verifying`, `completed`,
+`cancelled`, `failed`), `artifacts_json` (path, expected size, expected sha256/hash_source,
+bytes done, `.part` path), `bytes_total`, `bytes_done`, `staging_rel_path`, `error_code`,
+`attempt_count`, `created_at`, `updated_at`, `completed_at`. Persisted so downloads resume
+after host restart; startup reconciles `downloading`/`verifying` jobs; cancelled/failed jobs
+cleaned per retention policy. Phase 1 keeps only the `DownloadManager` trait + confirmed
+`InstallPlan` invariant with fakes.
 
-**`installation_estimate_snapshot`** (optional but recommended): `installation_id`,
-`estimator_version`, `estimate_json`, `assumptions_json`, `created_at` — records what the
-user was shown at confirmation time for auditability and support.
+**`installation_estimate_snapshot`** (mandatory for every confirmed `InstallPlan` /
+installation): `id`, `installation_id` (or `selection_session_id` before registration),
+`estimator_version`, `policy_version`, `estimate_json`, `estimate_inputs_json`,
+`assumptions_json`, `created_at` — records what the user was shown at confirmation time for
+auditability, stale checks and support.
 
 **`calibration_record`** (Phase 2, extends `benchmark_result`): keyed by
 (`hardware_fingerprint`, `runtime_name`, `runtime_version`, `runtime_build`,
@@ -322,21 +361,38 @@ may lack a Secret Service.
   sensitive blobs (message content, memory content, tool payloads) when SQLCipher build is
   not available; OS full-disk encryption is recommended but never assumed.
 
-**Recommendation (proposed):** run spike S-3 in Phase 1 comparing Option A and Option C on
-all three desktop targets for build complexity, performance and key recovery UX, then accept
-one via ADR-0011 before storing real user data. Until then, Phase 1 development uses
-non-sensitive test data and isolates a `StorageCipher` abstraction so the choice does not
-leak into repositories.
+**Recommendation (proposed):** run spike S-3 in Phase 1 comparing Option A, Option B and
+Option C on all three desktop targets (and mobile cross-compile feasibility) for build
+complexity, performance and key recovery UX, then accept one via ADR-0011 **before the
+M1-04 schema v1 freeze** (or include neutral ciphertext envelope/key-version columns and a
+declared FTS strategy in v1). Until then, Phase 1 development uses non-sensitive test data
+and isolates a `StorageCipher` abstraction:
+
+```rust
+pub trait StorageCipher: Send + Sync {
+    fn encrypt(&self, plaintext: &[u8], aad: &[u8]) -> Result<Vec<u8>, StorageError>;
+    fn decrypt(&self, ciphertext: &[u8], aad: &[u8]) -> Result<Vec<u8>, StorageError>;
+    fn key_version(&self) -> u32;
+    fn rewrap(&self, new_key: &DataKey) -> Result<(), StorageError>;
+}
+```
 
 Key management (common to all options):
 
 - A random 256-bit data key per host; stored in OS secure storage (`SecretStore`).
-- If secure storage is unavailable: explicit user choice between passphrase-wrapped key
-  (Argon2id) or running without at-rest encryption with a visible warning; never silently
-  store the key next to the database.
-- Key rotation: re-encrypt via backup/restore path or SQLCipher `PRAGMA rekey` (Option A).
-- Exports/backups are encrypted with a user-supplied passphrase (age/XChaCha20-Poly1305) in
-  Phase 2.
+- If secure storage is unavailable (D-15): explicit user choice between passphrase-wrapped
+  key (Argon2id) or running without at-rest encryption with a visible warning; never
+  silently store the key next to the database.
+- Key rotation: re-encrypt via backup/restore path or SQLCipher `PRAGMA rekey` (Option A);
+  rotation triggers documented in S-3.
+- **File encryption scope:** retained voice audio and future attachment files are outside
+  SQLCipher/DB-field encryption and must be encrypted at the file level (AEAD) under the
+  same data-key policy when implemented; S-3 includes this scope. Attachments are deferred
+  from schema v1; retained audio is opt-in and Phase 2/3.
+- **Backups/exports** are encrypted with a user-supplied passphrase (age/XChaCha20-Poly1305)
+  from Phase 1 onward when they contain sensitive data (or require restrictive file
+  permissions + explicit warning + non-default opt-in until passphrase encryption ships).
+  A plaintext database copy must never bypass at-rest encryption.
 
 ## 8. Backup, export, import and deletion
 
@@ -345,11 +401,18 @@ Key management (common to all options):
 - Online backup via SQLite backup API or `VACUUM INTO` while the host runs (writer paused
   briefly or backup from a read snapshot).
 - Phase 1: local manual backup command (`veyra export --backup` / admin API) writing a
-  consistent database copy plus manifest (schema version, app version, created_at, checksum).
-- Phase 2: encrypted archive, scheduled local rotation (opt-in), restore command with
-  validation and automatic migration.
+  consistent database copy plus manifest (schema version, app version, created_at, checksum)
+  **inside a passphrase-encrypted archive** (age/XChaCha20-Poly1305); plaintext backups are
+  not produced by default. If the user explicitly opts into an unencrypted backup, require a
+  warning and restrictive file permissions.
+- Phase 2: scheduled local rotation (opt-in), restore command with validation and automatic
+  migration.
 - Model files are **not** included in backups by default (large, re-downloadable or
   re-importable); manifest lists identities so restore can report missing models.
+- **Host identity key loss:** deleting host keys (or `delete-all`) or reinstalling the host
+  changes `HostId`/SPKI and invalidates every paired device's pinned certificate; devices
+  must re-pair. Host key backup/escrow is open (D-22). Backups exclude private keys unless
+  the user explicitly chooses an encrypted identity backup (D-22).
 
 ### Export
 
@@ -358,7 +421,8 @@ Key management (common to all options):
   messages), `memory`, `profiles`, `installations` (identity + display name + defaults),
   `settings` (non-secret), `benchmark_results`.
 - JSON/JSONL primary; Markdown per conversation derived from the same data.
-- Excludes: device public/private keys, pairing sessions, HF tokens, data keys, logs.
+- Excludes: device public/private keys, pairing sessions, HF tokens, data keys, logs, raw
+  retained audio unless explicitly included (encrypted).
 - Import (Phase 2+): validate schema, never overwrite existing IDs silently; report conflicts.
 
 ### Deletion
@@ -366,10 +430,10 @@ Key management (common to all options):
 | Action | Deletes | Notes |
 |---|---|---|
 | Delete message/turn | Not exposed in Phase 1; conversation delete only | Simplifies sync semantics |
-| Delete conversation | conversation, messages, turns, attachments (if not referenced) | Optionally delete derived memory (`delete_derived_memory=true`) |
+| Delete conversation | conversation, messages, turns, retained audio/attachments (if not referenced) | Optionally delete derived memory (`delete_derived_memory=true`) |
 | Delete memory item | memory row + embedding | |
 | Remove installation | installation row | `delete_files=false` default; if true and no other installation references the artifact, delete the file |
-| Revoke device | device row marked revoked; sessions invalidated | Audit event kept |
+| Revoke device | device row marked revoked; sessions invalidated; all device permission grants revoked; live tokens rejected immediately | Audit event kept |
 | Delete all data | all tables, model files (if chosen), logs, caches, keys | Requires explicit confirmation; states what cannot be guaranteed erased |
 
 **Honest limits:** SQLite/WAL pages, filesystem journaling, SSD wear-levelling, OS backups

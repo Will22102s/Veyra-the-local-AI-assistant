@@ -47,7 +47,7 @@ inference, user-controlled data, hardware-aware model recommendations and intero
 - [[THREAT_MODEL]] — assets, actors, trust boundaries, threats, residual risk
 - [[RISK_REGISTER]] — likelihood/impact, mitigations, triggers
 - [[ASSUMPTIONS]] — assumptions with verification paths
-- [[OPEN_DECISIONS]] — D-01…D-15 with owners and deadlines
+- [[OPEN_DECISIONS]] — D-01…D-24 with owners and deadlines
 - [[ADR_INDEX]] — canonical ADR index
 
 ## Decisions
@@ -59,6 +59,7 @@ inference, user-controlled data, hardware-aware model recommendations and intero
   - [[adr/ADR-0003-centralized-host-client-architecture|0003 — Centralized host–client architecture]]
   - [[adr/ADR-0004-local-first-no-cloud-core|0004 — Local-first, no cloud core]]
   - [[adr/ADR-0005-model-identity-alias-profile-separation|0005 — Identity, display name, profile separation]]
+  - [[adr/ADR-0005-amendment-1-model-role-in-identity|0005a — Model role in canonical identity]]
   - [[adr/ADR-0006-sqlite-system-of-record|0006 — SQLite system of record]]
   - [[adr/ADR-0007-deny-by-default-permissions|0007 — Deny-by-default permissions]]
   - [[adr/ADR-0008-documentation-and-knowledge-governance|0008 — Documentation and knowledge governance]]
@@ -72,16 +73,25 @@ inference, user-controlled data, hardware-aware model recommendations and intero
   - [[adr/ADR-0014-platform-priorities-and-minimum-targets|0014 — Platform priorities (D-02)]]
   - [[adr/ADR-0016-model-selection-onboarding-workflow|0016 — Model selection modes & onboarding workflow (D-17/D-18/D-20)]]
   - [[adr/ADR-0017-independent-optional-voice-components|0017 — Independent optional voice components (D-16/D-19)]]
+  - [[adr/ADR-0018-phase1-model-selection-contract-subset|0018 — Phase 1 model-selection/voice-profile contract subset (accepted)]]
 
-## Phase records
+## Phase records and reviews
+
+- [[reviews/PHASE_0_CLOSURE_REVIEW|Phase 0 closure review]] — independent architecture review, reconciliation and Phase 1 readiness
 
 - [[phases/PHASE_0_FOUNDATION|Phase 0 — Foundation, Research & Architectural Blueprint]] — complete 2026-12-24
 
 ## Knowledge graph
 
-Graphify is optional local development tooling (CLI 0.9.115 in the Phase 0 environment).
-Generated output lives in `graphify-out/` (gitignored, regenerable) and is never hand-edited
-or copied into `docs/`. Indexing exclusions live in `.graphifyignore`.
+Graphify is local development tooling (CLI 0.9.115 in the Phase 0 environment). Generated
+output lives in `graphify-out/` (gitignored, regenerable) and is never hand-edited or copied
+into `docs/`. Indexing exclusions live in `.graphifyignore`.
+
+The repository `Will22102s/Veyra-the-local-AI-assistant` is connected to the Graphify MCP
+workspace (repository ID `02d91c47-635a-456a-8b63-a5f2cdc963dd`; Free plan indexes only
+`README.md` from documents). Durable project notes are saved with the Graphify `remember`
+tool at milestones and mirrored in this Obsidian vault (`docs/`). Graphify memory may need
+review before normal recall; verify recalled notes against the repository.
 
 When code exists, query before significant cross-module changes:
 
@@ -98,7 +108,7 @@ is enabled.
 ## Current status
 
 - **Phase 0 complete (2026-12-24), including the Model Intelligence & Selection addendum.**
-  All required documents, research notes, ADRs (17: 9 accepted, 8 proposed) and governance
+  All required documents, research notes, ADRs (19 files: 11 accepted, 8 proposed) and governance
   registers exist; verification performed (see [[status/CURRENT_STATUS]]).
 - **Phase 1 not started.** No Cargo workspace, crate, binary, test or UI exists.
 - **Verdict: READY WITH CONDITIONS** — owner approvals (D-01, D-02, D-03) and spikes

@@ -41,6 +41,13 @@ register, not a security threat list (security threats live in
 | R-30 | Voice privacy incident: raw audio retained/logged or background listening | 3 | 4 | 12 | Default discard after transcription; opt-in retention; mic permission only when used; no background listening in Phase 2; visible indicator where OS provides; redaction | Security reviewer | Phase 2–3 |
 | R-31 | Model-card/selection UI inaccessible (swipe-only mobile, keyboard traps) or fails WCAG 2.2 AA | 3 | 2 | 6 | First-class accessible list view; arrow/keyboard navigation; SC 2.5.7 alternative; status messages; accessibility tests | Architect | Phase 2–3 |
 | R-32 | Coding Assistant recommendation overpromises: no strong coding model fits modest hardware, or one model cannot serve both profiles well | 3 | 3 | 9 | Honest fit/rating labels; allow one LLM for both profiles; show trade-offs and "no strong match" state; user override | Owner + architect | Phase 2 |
+| R-33 | Local-admin authentication gap (loopback treated as OS-user auth) lets local processes open pairing or call admin endpoints | 3 | 5 | 15 | D-21 explicit OS-user-bound local-admin credential; correct loopback claim; threat T-59; negative tests M6-04 | Security reviewer | Phase 1 M6 |
+| R-34 | Permission decision/cancel hijack across paired devices | 2 | 4 | 8 | Bind permission/cancel endpoints to originating device or local admin; `origin_device_mismatch` tests | Security reviewer | Phase 1 M5/M6 |
+| R-35 | Model download/selection contract drift causes implementation of unsafe flow (stale `/v1/models/install`, local import bypass, missing host events, estimator contradictions) | 4 | 4 | 16 | Closure review corrections applied: canonical selection order, persisted InstallPlan, host `/v1/events`, single ResourceEstimate/ModelSource, local import via selection session; contract tests | Architect | Phase 1 M1/M3 |
+| R-36 | Phase 1 scope too large / schedule slips | 4 | 4 | 16 | Execution waves (D-23), M2 runtime abstraction/spikes, separable addendum items; owner may split 1A/1B | Owner + architect | Phase 1 start |
+| R-37 | Voice pipeline licensing (espeak-ng/GPL phonemizer) or engine fragmentation discovered late | 3 | 4 | 12 | D-16 spike S-4 inventory of engine+frontend+phonemizer+model licenses; prefer MIT/Apache; no GPL in-process | Architect + owner | Phase 2 voice work |
+| R-38 | Mobile platform boundary/notifications/packaging unresolved (Keychain/Keystore, NSD/Bonjour, no cloud push, signing/notarization) | 4 | 3 | 12 | D-24 platform boundary; native PlatformServices/discovery adapters; local/foreground notifications only; Phase 3 signing/packaging; real-device tests | Architect + owner | Phase 2/3 |
+| R-39 | Multi-file/split GGUF and missing publisher hashes weaken verification/dedup | 3 | 4 | 12 | Artifact manifest + manifest hash in identity; `hash_source` provenance; explicit acknowledgment for locally computed hashes; fixture tests | Architect | Phase 1 M3 / Phase 2 |
 
 ## Top risks requiring attention before/at Phase 1 start
 
@@ -55,5 +62,10 @@ register, not a security threat list (security threats live in
 6. **R-27 / R-29 / R-30** model-selection trust — honest uncertainty labels, no validation
    bypass in manual mode, explicit confirmation, voice privacy defaults; design and test
    these in Phase 1 contracts before Phase 2 UI/downloader.
-7. **R-25** voice licensing/engine fragmentation — run D-16 spike before committing to STT/TTS
-   engines; keep GPL tools out of the permissive core.
+7. **R-25 / R-37** voice licensing/engine fragmentation — run D-16 spike before committing to
+   STT/TTS engines; inventory phonemizer/espeak-ng GPL dependencies; keep GPL tools out of
+   the permissive core.
+8. **R-33 / R-34** security boundaries — local-admin authentication (D-21) and origin-device
+   binding must be designed/tested before M6 pairing/local-admin endpoints.
+9. **R-35 / R-36** contract drift and Phase 1 size — apply closure-review corrections and
+   consider execution waves (D-23).

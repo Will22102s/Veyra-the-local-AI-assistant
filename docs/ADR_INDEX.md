@@ -1,7 +1,7 @@
 # Veyra — Architecture Decision Record Index
 
 - **Status:** Active index (Phase 0, 2026-12-24)
-- **Related:** [DECISIONS in AGENTS.md](../AGENTS.md), [OPEN_DECISIONS.md](OPEN_DECISIONS.md), [ENGINEERING_CONVENTIONS.md](ENGINEERING_CONVENTIONS.md)
+- **Related:** [AGENTS.md](../AGENTS.md) (architecture governance), [OPEN_DECISIONS.md](OPEN_DECISIONS.md), [ENGINEERING_CONVENTIONS.md](ENGINEERING_CONVENTIONS.md), [PHASE_0_CLOSURE_REVIEW.md](reviews/PHASE_0_CLOSURE_REVIEW.md)
 
 Architecture Decision Records (ADRs) capture decisions that are expensive to reverse or that
 future phases must not silently contradict.
@@ -13,6 +13,7 @@ future phases must not silently contradict.
 | [0003](adr/ADR-0003-centralized-host-client-architecture.md) | Centralized host–client architecture (Architecture A) | **Accepted** | Phase 0 architect |
 | [0004](adr/ADR-0004-local-first-no-cloud-core.md) | Local-first, no cloud dependency in essential core | **Accepted** | Phase 0 architect |
 | [0005](adr/ADR-0005-model-identity-alias-profile-separation.md) | Separate model identity, installation display name and assistant profile | **Accepted** | Phase 0 architect |
+| [0005a](adr/ADR-0005-amendment-1-model-role-in-identity.md) | Amendment 1 — model role in the canonical model identity tuple | **Accepted** | Phase 0 closure review (amends 0005) |
 | [0006](adr/ADR-0006-sqlite-system-of-record.md) | SQLite as the host system of record | **Accepted** | Phase 0 architect |
 | [0007](adr/ADR-0007-deny-by-default-permissions.md) | Deny-by-default permissions and explicit security boundaries | **Accepted** | Phase 0 architect |
 | [0008](adr/ADR-0008-documentation-and-knowledge-governance.md) | Documentation and knowledge governance | **Accepted** | Phase 0 architect |
@@ -24,7 +25,8 @@ future phases must not silently contradict.
 | [0014](adr/ADR-0014-platform-priorities-and-minimum-targets.md) | Platform priorities and minimum targets | **Proposed** | Owner (D-02) |
 | [0015](adr/ADR-0015-model-intelligence-responsibility-separation.md) | Separated model intelligence responsibilities and target-scoped selection | **Accepted** | Phase 0 architect (implementation details Proposed) |
 | [0016](adr/ADR-0016-model-selection-onboarding-workflow.md) | Model selection modes and onboarding workflow | **Proposed** | Owner (D-17, D-18, D-20) + Phase 2 |
-| [0017](adr/ADR-0017-independent-optional-voice-components.md) | Independent optional voice components (STT / LLM / TTS) | **Proposed** | Owner (D-16, D-19) + Phase 2 |
+| [0017](adr/ADR-0017-independent-optional-voice-components.md) | Independent optional voice components (STT / LLM / TTS) | **Proposed** | Owner (D-16, D-19) + Phase 2 (Phase 1 contract subset accepted by ADR-0018) |
+| [0018](adr/ADR-0018-phase1-model-selection-contract-subset.md) | Phase 1 model-selection and voice-profile contract subset | **Accepted** | Phase 0 closure review (policy/engines remain Proposed in 0016/0017) |
 
 ## Status meanings
 
@@ -56,4 +58,4 @@ future phases must not silently contradict.
 | Process & governance | 0008 |
 | Runtime & platform | 0009, 0012, 0014 |
 | Licensing | 0013 |
-| Model selection, onboarding, voice | 0015, 0016, 0017 |
+| Model selection, onboarding, voice | 0015, 0016, 0017, 0018 |

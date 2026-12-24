@@ -19,8 +19,18 @@ meaning. Wire formats are versioned (`protocol_version = "1.0"`).
 | `MessageId` | UUIDv7 string | Host-generated |
 | `ModelIdentityId` | `mid_` + 64 hex chars | SHA-256 of canonical identity tuple (see §2.1); immutable |
 | `InstallationId` | `inst_` + UUIDv7 | Local installation record |
+| `ProfileId` | `prof_` + UUIDv7 | Assistant profile record |
+| `ProfileSnapshotId` | `hws_` + UUIDv7 | Persisted hardware-profile snapshot used by an estimate/selection |
+| `MemoryId` | `mem_` + UUIDv7 | Long-term memory item |
+| `GrantId` | `grt_` + UUIDv7 | Permission grant |
+| `SelectionSessionId` | `sel_` + UUIDv7 | Selection/onboarding session |
+| `DownloadJobId` | `dl_` + UUIDv7 | Download job (Phase 2) |
+| `RequestId` | `req_` + UUIDv7 | Idempotency/correlation ID for requests |
+| `AttachmentId` | `att_` + UUIDv7 | Reserved for future attachments (not in schema v1) |
 | `ModelHandleId` | `mh_` + UUIDv7 | Ephemeral runtime load handle |
 | `EventId` | `evt_` + UUIDv7 | Per emitted event |
+| `TargetDeviceId` | tagged: `Host(HostId)` or `Device(DeviceId)` | Host today; paired device in future distributed mode |
+| `Actor` | `LocalAdmin` or `Device(DeviceId)` | Confirmation/acceptance/audit actor; local CLI/admin is not a paired device |
 | Timestamps | RFC 3339 UTC, millisecond precision | e.g. `2026-12-24T21:00:00.000Z` |
 | Hashes | lowercase hex | SHA-256 = 64 chars |
 | Revisions | 40-char git commit SHA | Never a branch or tag for downloads |
@@ -30,33 +40,46 @@ meaning. Wire formats are versioned (`protocol_version = "1.0"`).
 ### 2.1 Model identity (immutable)
 
 ```rust
+pub struct ArtifactRef {
+    pub path: String,                      // repo-relative or import-relative path
+    pub sha256: String,
+    pub size_bytes: u64,
+    pub hash_source: HashSource,           // PublisherLfs | LocallyComputed
+}
+
 pub struct ModelIdentity {
     pub id: ModelIdentityId,
     pub source: ModelSourceKind,          // HuggingFace | LocalFile | (future)
     pub repo_id: Option<String>,          // e.g. "Qwen/Qwen3-8B-GGUF"
     pub revision: Option<String>,         // pinned 40-char commit SHA
-    pub artifact_path: String,            // e.g. "Qwen3-8B-Q4_K_M.gguf"
-    pub artifact_sha256: String,          // verified before registration
+    pub artifact_path: String,            // primary weights artifact, e.g. "Qwen3-8B-Q4_K_M.gguf"
+    pub artifact_sha256: String,          // verified primary artifact hash
     pub artifact_size_bytes: u64,
+    pub artifact_manifest: Vec<ArtifactRef>, // primary + auxiliary/split shards/projector/tokenizer files
+    pub artifact_manifest_sha256: String, // SHA-256 of canonical manifest (sorted path,size,sha256)
+    pub hash_source: HashSource,          // primary artifact hash provenance
     pub format: ModelFormat,              // Gguf | Safetensors | Onnx | (allowlisted)
     pub role: ModelRole,                  // Llm | Stt | Tts | Embedding | VisionProjector
     pub architecture: Option<String>,     // from metadata, e.g. "qwen3"
     pub quantization: Option<String>,     // e.g. "Q4_K_M"
     pub parameter_count: Option<u64>,
     pub context_length: Option<u32>,
-    pub license: Option<LicenseInfo>,     // { id, name?, url?, gated }
+    pub license: Option<LicenseInfo>,     // { id, name?, url?, gated: GatedState }
     pub created_at: Timestamp,
 }
 
 pub enum ModelRole { Llm, Stt, Tts, Embedding, VisionProjector }
+pub enum HashSource { PublisherLfs, LocallyComputed }
+pub enum GatedState { NotGated, Auto, Manual }
 ```
 
 Canonical identity tuple hashed to produce `ModelIdentityId`:
-`source | repo_id | revision | artifact_path | artifact_sha256 | format | role | architecture`.
-Any change to weights or metadata that affects those fields yields a new identity.
-STT, LLM and TTS are separate roles and separate installations; a model artifact has one
-primary role (a multimodal projector is a separate `VisionProjector` artifact linked to an
-LLM installation).
+`source | repo_id | revision | artifact_path | artifact_sha256 | artifact_manifest_sha256 | format | role | architecture`.
+Any change to weights, auxiliary artifacts or metadata that affects those fields yields a new
+identity. Split GGUF shards, tokenizer/config files and a multimodal projector are listed in
+`artifact_manifest`; the projector is a separate `VisionProjector` artifact linked to an LLM
+installation. Pre-download estimates/cards use `CandidateRef` (not a `ModelIdentity`); a
+`ModelIdentity` is created only after verification.
 
 ### 2.2 Installation and display name
 
@@ -143,10 +166,11 @@ pub struct Conversation {
 pub struct Turn {
     pub id: TurnId,
     pub conversation_id: ConversationId,
-    pub seq: u64,
-    pub model_identity_id: ModelIdentityId,
-    pub installation_id: InstallationId,
+    pub seq: u64,                          // per-conversation sequence
+    pub model_identity_id: ModelIdentityId, // snapshot; history survives installation removal
+    pub installation_id: Option<InstallationId>, // nullable if installation removed; snapshot above remains
     pub profile_id: Option<ProfileId>,
+    pub input_modality: InputModality,     // Text | Voice (voice transcript is text; marker only)
     pub status: TurnStatus,                // Queued | Running | Completed | Cancelled | Failed | Interrupted
     pub finish_reason: Option<FinishReason>,
     pub error: Option<WireError>,
@@ -156,8 +180,11 @@ pub struct Turn {
     pub completed_at: Option<Timestamp>,
 }
 
+pub enum InputModality { Text, Voice }
 pub enum MessageRole { User, Assistant, Tool, System }
-pub enum ContentPart { Text(String), ImageRef(AttachmentId), AudioRef(AttachmentId) }
+// v1 carries text only. Image/audio attachments (ImageRef/AudioRef/AttachmentId) are
+// reserved for a future schema/protocol migration and are not in schema v1.
+pub enum ContentPart { Text(String) }
 pub struct Message {
     pub id: MessageId,
     pub conversation_id: ConversationId,
@@ -176,7 +203,8 @@ pub struct Message {
 
 ```rust
 pub struct PermissionRequest {
-    pub device_id: DeviceId,
+    pub request_id: RequestId,             // correlates SSE permission_requested with decision POST
+    pub origin_device_id: DeviceId,        // device that originated the turn; only it (or local admin) may decide/cancel
     pub conversation_id: ConversationId,
     pub turn_id: TurnId,
     pub tool: String,
@@ -193,6 +221,13 @@ pub enum PermissionDecision {
     Deny { reason: Option<String> },
 }
 ```
+
+Permission decision and turn cancellation are accepted only from the originating
+`origin_device_id` (or local admin); another paired device with `chat` scope receives 403
+`origin_device_mismatch`. `tool_policy` may pre-authorize only low-risk, reversible tools;
+high-risk/irreversible tools always require explicit per-call approval. Timeouts default to
+deny. The engine emits `PermissionRequested`/`PermissionDecided` around the
+`PermissionGate::authorize(req, cancel)` call.
 
 ### 2.6 Capabilities
 
@@ -216,7 +251,31 @@ Capabilities are discovered per runtime and per model; the engine degrades expli
 (e.g. does not offer tool calls when `tool_calling == None`, unless a flagged prompt fallback
 is enabled by the user in a later phase).
 
+Platform capabilities (client/host platform features) are separate from runtime capabilities:
+
+```rust
+pub enum PlatformCapability {
+    GlobalShortcut, AssistantRole, AppIntents, ActionButton, WakeWord,
+    LocalNetworkDiscovery, SecureStorage, BackgroundHost, Notifications,
+}
+pub enum PlatformCapabilityStatus {
+    Supported,
+    Unsupported { reason: String },
+    Unknown,
+}
+```
+
+Platform capabilities are reported by the client/platform layer and (where relevant)
+advertised in `GET /v1/info`; they are feature-detected, never assumed. Clients keep a
+graceful fallback for every `Unsupported`/`Unknown` capability (see CROSS_PLATFORM_RESEARCH §3).
+
 ## 3. Inference port
+
+`InferenceRuntime` is the **engine-facing port** from `veyra-core`. It is implemented by
+`RuntimeManager` in `veyra-inference`; concrete adapters implement the internal
+`RuntimeBackend` trait in `veyra-inference` (never seen by the engine). The engine calls
+`ensure_loaded`/`generate`/`unload` only through this port; the manager enforces memory
+reservations, the per-model single-writer queue, and health/restart policy.
 
 ```rust
 #[async_trait]
@@ -224,7 +283,7 @@ pub trait InferenceRuntime: Send + Sync {
     fn descriptor(&self) -> RuntimeDescriptor; // id, name, version, kind (Managed | External | Mock)
     async fn probe(&self) -> Result<RuntimeHealth, VeyraError>;
     async fn capabilities(&self, model: &ModelIdentity) -> Result<RuntimeCapabilities, VeyraError>;
-    async fn load(&self, spec: LoadModelRequest) -> Result<ModelHandle, VeyraError>;
+    async fn ensure_loaded(&self, installation: &Installation) -> Result<ModelHandle, VeyraError>;
     async fn unload(&self, handle: &ModelHandle) -> Result<(), VeyraError>;
     async fn generate(
         &self,
@@ -232,12 +291,23 @@ pub trait InferenceRuntime: Send + Sync {
         request: InferenceRequest,
         cancel: CancellationToken,
     ) -> Result<InferenceStream, VeyraError>;
+    async fn count_tokens(
+        &self,
+        handle: &ModelHandle,
+        messages: &[ChatMessage],
+        tools: &[ToolSchema],
+    ) -> Result<Option<u32>, VeyraError> {
+        Ok(None) // caller uses conservative estimator when None
+    }
     async fn embed(&self, handle: &ModelHandle, request: EmbedRequest)
         -> Result<EmbedResponse, VeyraError> {
         Err(VeyraError::Unsupported("embeddings"))
     }
 }
 ```
+
+The host constructs `RuntimeManager` with concrete `RuntimeBackend`s and passes it to the
+engine as `Arc<dyn InferenceRuntime>`. The engine never calls backend `load` directly.
 
 Normalized request/events:
 
@@ -279,20 +349,16 @@ Adapter contract rules (tested by a shared suite):
 
 ### 3.1 Runtime manager
 
-The manager is not a separate port; it is a `veyra-inference` component used by the host:
+`RuntimeManager` implements `InferenceRuntime` (the engine-facing port) and wraps one or
+more `RuntimeBackend` adapters (llama.cpp sidecar, OpenAI-compatible HTTP, mock). It owns:
 
-```rust
-impl RuntimeManager {
-    pub async fn ensure_loaded(&self, installation: &Installation) -> Result<ModelHandle, VeyraError>;
-    pub async fn generate(&self, handle: ModelHandle, req: InferenceRequest, cancel: CancellationToken)
-        -> Result<InferenceStream, VeyraError>;
-    pub async fn unload(&self, handle: &ModelHandle) -> Result<(), VeyraError>;
-    pub async fn health(&self) -> RuntimeHealth;
-}
-```
+- `ensure_loaded(installation)`: memory reservation, load, capability probe, health check;
+- bounded queue per loaded model and a single writer to the backend generation endpoint;
+- `generate`/`count_tokens`/`unload`/`health`; cancellation; lazy restart with backoff.
 
-It enforces a bounded queue per loaded model, memory reservations, and a single writer to
-the runtime's generation endpoint.
+`RuntimeBackend` (internal to `veyra-inference`) has `descriptor`, `probe`, `capabilities`,
+`load`, `unload`, `generate`, optional `embed`; backend-specific flags and parsing stay in
+the adapter. The engine never depends on `veyra-inference` or on a concrete backend.
 
 ## 4. Other ports (summary)
 
@@ -300,23 +366,32 @@ the runtime's generation endpoint.
 #[async_trait] pub trait ConversationStore {
     async fn create_conversation(&self, c: NewConversation) -> Result<Conversation, VeyraError>;
     async fn get_conversation(&self, id: &ConversationId) -> Result<Option<Conversation>, VeyraError>;
+    async fn list_conversations(&self, filter: ConversationFilter) -> Result<Vec<Conversation>, VeyraError>;
+    async fn rename_conversation(&self, id: &ConversationId, title: Option<String>) -> Result<(), VeyraError>;
+    async fn delete_conversation(&self, id: &ConversationId) -> Result<(), VeyraError>;
     async fn append_message(&self, m: NewMessage) -> Result<Message, VeyraError>;
     async fn messages_after(&self, id: &ConversationId, after_seq: u64, limit: usize)
         -> Result<Vec<Message>, VeyraError>;
     async fn upsert_turn(&self, t: Turn) -> Result<(), VeyraError>;
-    // list/rename/delete as specified in STORAGE_DESIGN.md
+    async fn get_turn(&self, id: &TurnId) -> Result<Option<Turn>, VeyraError>;
+    async fn list_turns_by_status(&self, status: TurnStatus) -> Result<Vec<Turn>, VeyraError>;
+    async fn transition_turn(&self, id: &TurnId, from: &[TurnStatus], to: TurnStatus)
+        -> Result<bool, VeyraError>; // guarded WHERE status IN (...)
 }
 
 #[async_trait] pub trait MemoryStore {
     async fn remember(&self, item: NewMemoryItem) -> Result<MemoryItem, VeyraError>;
-    async fn retrieve(&self, query: &str, limit: usize) -> Result<Vec<MemoryItem>, VeyraError>;
+    async fn retrieve(&self, request: RetrievalRequest) -> Result<Vec<ScoredMemoryItem>, VeyraError>;
     async fn list(&self, filter: MemoryFilter) -> Result<Vec<MemoryItem>, VeyraError>;
     async fn update(&self, id: &MemoryId, patch: MemoryPatch) -> Result<MemoryItem, VeyraError>;
     async fn delete(&self, id: &MemoryId) -> Result<(), VeyraError>;
 }
+// RetrievalRequest { query, scope, limit, threshold, embedding_model? }
+// ScoredMemoryItem { item, score, provenance }
 
 #[async_trait] pub trait PermissionGate {
-    async fn authorize(&self, req: PermissionRequest) -> Result<PermissionDecision, VeyraError>;
+    async fn authorize(&self, req: PermissionRequest, cancel: CancellationToken)
+        -> Result<PermissionDecision, VeyraError>;
     async fn list_grants(&self) -> Result<Vec<PermissionGrant>, VeyraError>;
     async fn revoke(&self, grant_id: &GrantId) -> Result<(), VeyraError>;
 }
@@ -325,6 +400,16 @@ pub trait Tool: Send + Sync {
     fn descriptor(&self) -> ToolDescriptor; // name, description, JSON schema, permissions, risk, reversible
     fn execute(&self, ctx: ToolContext, args: serde_json::Value)
         -> BoxFuture<'_, Result<ToolOutput, ToolError>>;
+}
+
+#[async_trait] pub trait ToolRegistry {
+    fn descriptors(&self, policy: &ToolPolicy) -> Vec<ToolDescriptor>;
+    fn get(&self, name: &str) -> Option<Arc<dyn Tool>>;
+}
+
+#[async_trait] pub trait ToolExecutor {
+    async fn execute(&self, tool: &str, ctx: ToolContext, args: serde_json::Value)
+        -> Result<ToolOutput, ToolError>;
 }
 
 #[async_trait] pub trait HardwareProbe {
@@ -337,6 +422,7 @@ pub trait Tool: Send + Sync {
     async fn inspect(&self, repo_id: &str, revision: Option<&str>) -> Result<ModelRepoInfo, VeyraError>;
     async fn resolve_artifact(&self, spec: ArtifactSpec) -> Result<ResolvedArtifact, VeyraError>;
 }
+// Single discovery port: `ModelSource` (no separate `ModelDiscovery` trait).
 
 pub trait SecretStore: Send + Sync {
     fn get(&self, key: &SecretKey) -> Result<Option<SecretBytes>, PlatformError>;
@@ -344,44 +430,116 @@ pub trait SecretStore: Send + Sync {
     fn delete(&self, key: &SecretKey) -> Result<(), PlatformError>;
     fn capability(&self) -> SecretStoreCapability; // OsKeychain | FileFallback | None
 }
+
+#[async_trait] pub trait SelectionService { /* see §4.1 */ }
+#[async_trait] pub trait ModelRegistry { /* identity/installation/profile bindings/license/storage accounting */ }
+#[async_trait] pub trait BenchmarkService { /* Phase 2; run suite -> BenchmarkRecord -> CalibrationStore */ }
 ```
+
+Platform service traits in `veyra-platform` (Phase 1): `Paths`, `OsInfo`, `SecureRandom`,
+`SingleInstance`, `PowerHints`, `LocalNetworkInfo`, `SecretStore`; each returns
+`Result<_, PlatformError>` and reports capability (`Supported`/`Unsupported(reason)`).
+`Clock` and `IdGenerator` are small core traits injected for deterministic tests.
 
 `HardwareProfile`, `ToolDescriptor`, `ToolOutput`, `ModelSearchQuery`, `ModelRepoInfo`,
 `ResolvedArtifact` shapes are defined in §6 and in the respective research docs.
 
-### 4.1 Model selection, estimation and installation ports (addendum, proposed)
+### 4.1 Model selection, estimation and installation ports (ADR-0018 Phase 1 contract subset)
 
 These interfaces keep discovery, hardware profiling, estimation, recommendation, selection,
 downloading, verification, model management and runtime logically separate (see
 [MODEL_SELECTION_AND_ONBOARDING.md](MODEL_SELECTION_AND_ONBOARDING.md) §11). All take a
 `TargetDeviceRef` so future distributed deployments can request device-specific results
-without changing the engine.
+without changing the engine. Policy thresholds, catalog, calibration and voice engines
+remain Proposed (ADR-0016/0017, D-16…D-20).
 
 ```rust
+pub enum TargetDeviceId { Host(HostId), Device(DeviceId) }
 pub struct TargetDeviceRef {
-    pub device_id: DeviceId,               // host_id for the centralized host
+    pub target: TargetDeviceId,            // Host for the centralized host (Phase 1–2)
     pub hardware_profile_id: ProfileSnapshotId,
     pub hardware_fingerprint: String,
 }
 
-pub struct ResourceEstimate {
-    pub estimator_version: String,
-    pub model_identity: ModelIdentity,
-    pub target: TargetDeviceRef,
-    pub download: SizeValue,               // { bytes, source, confidence }
-    pub installed_disk: SizeRange,         // { min_bytes, max_bytes, includes_staging, confidence }
-    pub ram: MemoryRange,                  // { min_bytes, recommended_bytes, confidence, basis }
-    pub vram: MemoryRange,                 // { min_bytes, recommended_bytes, confidence, basis }
-    pub unified_memory: bool,
-    pub performance: PerformanceEstimate,  // ttft_ms, decode_tokens_per_second ranges + source
-    pub fit: FitClass,                     // Comfortable | Tight | WillNotFit | Unknown
-    pub assumptions: Vec<EstimateAssumption>,
-    pub warnings: Vec<EstimateWarning>,
-    pub computed_at: Timestamp,
+pub struct CandidateRef {                  // pre-verification candidate (no full identity yet)
+    pub source: ModelSourceKind,
+    pub repo_id: Option<String>,
+    pub revision: Option<String>,          // pinned 40-char SHA for remote candidates
+    pub artifact_path: String,             // primary artifact
+    pub role: ModelRole,
+    pub format: ModelFormat,
+    pub expected_size_bytes: Option<u64>,
+    pub expected_sha256: Option<String>,   // publisher LFS OID when available
+    pub hash_source: Option<HashSource>,   // None until known/computed
 }
 
 pub enum EstimateSource { MeasuredThisDevice, MeasuredSimilarHardware, EstimatedClass, Unknown }
 pub enum Confidence { High, Medium, Low, Unknown }
+pub enum FitClass { Comfortable, Tight, WillNotFit, Unknown }
+pub enum RatingTier { BestMatch, GoodMatch, Acceptable, NotRecommended, Unrated }
+pub enum TaskProfile { Chat, ToolCalling, Reasoning, Coding, Multilingual, Summarization, Embeddings, Stt, Tts }
+
+pub struct SizeValue { pub bytes: Option<u64>, pub source: EstimateSource, pub confidence: Confidence }
+pub struct SizeRange { pub min_bytes: Option<u64>, pub max_bytes: Option<u64>,
+                       pub source: EstimateSource, pub confidence: Confidence }
+pub struct MemoryRange {
+    pub min_bytes: Option<u64>, pub recommended_bytes: Option<u64>,
+    pub source: EstimateSource, pub confidence: Confidence,
+    pub basis: String,                     // e.g. "weights + KV + overhead + OS reserve; F16 KV, batch=1"
+}
+pub struct PerformanceEstimate {
+    pub ttft_ms: Option<Range>,
+    pub decode_tokens_per_second: Option<Range>,
+    pub source: EstimateSource,            // Unknown -> both ranges None (no fabricated numbers)
+    pub confidence: Confidence,
+    pub conditions: Option<String>,        // prompt/output/context/quantization/runtime build
+}
+
+pub struct ResourceEstimate {
+    pub estimator_version: String,
+    pub policy_version: String,
+    pub candidate: CandidateRef,           // NOT ModelIdentity: hash/verification not done yet
+    pub target: TargetDeviceRef,
+    pub download: SizeValue,
+    pub installed_disk: SizeRange,         // installed footprint only (excludes transient staging + volume reserve)
+    pub staging_peak: SizeValue,           // transient staging peak during download/import
+    pub free_space_required: SizeValue,    // download + staging_peak + reserve (preflight check)
+    pub ram: MemoryRange,
+    pub vram: MemoryRange,                 // shared/unified memory reported via unified_memory + basis
+    pub unified_memory: bool,
+    pub performance: PerformanceEstimate,  // ranges or explicit Unknown
+    pub fit: FitClass,
+    pub assumptions: Vec<EstimateAssumption>,
+    pub warnings: Vec<EstimateWarning>,
+    pub computed_at: Timestamp,            // excluded from determinism assertions (injected Clock)
+}
+
+pub struct EstimateInput {
+    pub candidate: CandidateRef,
+    pub artifact_metadata: ModelArtifactMetadata, // GGUF/config fields, exact sizes, context, quant
+    pub hardware: HardwareProfile,
+    pub target: TargetDeviceRef,
+    pub runtime: RuntimeCapabilities,
+    pub calibration: CalibrationSnapshot,
+    pub policy: EstimationPolicy,          // provisional Phase 1 constants (D-18)
+    pub now: Timestamp,
+}
+pub struct ProfilePlanInput { pub profile: AssistantProfile, pub role_estimates: Vec<ResourceEstimate> }
+pub struct ResourcePlan { pub llm: Option<MemoryRange>, pub stt: Option<MemoryRange>,
+                          pub tts: Option<MemoryRange>, pub peak_ram: MemoryRange,
+                          pub peak_vram: MemoryRange, pub notes: Vec<String> }
+
+pub struct SelectionPolicy {               // versioned; auto-selection thresholds (D-17)
+    pub policy_version: String,
+    pub min_auto_rating: RatingTier,
+    pub min_auto_confidence: Confidence,
+    pub allow_tight_auto: bool,            // recommended false
+    pub require_publisher_hash_for_auto: bool,
+}
+pub struct LicensePolicy { pub allowed_license_ids: Vec<String>, pub allow_gated: bool,
+                           pub allow_unknown_license: bool }
+pub struct SelectionConstraints { pub max_download_bytes: Option<u64>, pub preferred_quantization: Option<String>,
+                                  pub min_context_tokens: Option<u32>, pub require_tool_calling: bool }
 
 pub struct RecommendationRequest {
     pub target: TargetDeviceRef,
@@ -390,11 +548,11 @@ pub struct RecommendationRequest {
     pub task: TaskProfile,
     pub license_policy: LicensePolicy,
     pub constraints: SelectionConstraints,
+    pub policy: SelectionPolicy,
 }
-
 pub struct Recommendation {
-    pub candidate: CandidateRef,           // { source, repo_id, revision, artifact_path, sha256? }
-    pub rating: RatingTier,                // BestMatch | GoodMatch | Acceptable | NotRecommended
+    pub candidate: CandidateRef,
+    pub rating: RatingTier,                // relative to profile/role + target hardware
     pub score: Option<f32>,                // internal; UI shows tier + reasons
     pub confidence: Confidence,
     pub fit: FitClass,
@@ -403,11 +561,8 @@ pub struct Recommendation {
     pub warnings: Vec<String>,
     pub breakdown: ScoreBreakdown,
 }
-
-#[async_trait] pub trait ModelDiscovery {
-    async fn search(&self, q: ModelSearchQuery) -> Result<ModelSearchPage, VeyraError>;
-    async fn inspect(&self, repo_id: &str, revision: Option<&str>) -> Result<ModelRepoInfo, VeyraError>;
-}
+pub struct RecommendationSet { pub target: TargetDeviceRef, pub task: TaskProfile,
+                               pub policy_version: String, pub items: Vec<Recommendation> }
 
 pub trait ResourceEstimator: Send + Sync {
     fn estimator_version(&self) -> &str;
@@ -421,38 +576,71 @@ pub trait RecommendationEngine: Send + Sync {
                  estimates: &[ResourceEstimate]) -> Result<RecommendationSet, VeyraError>;
 }
 
+pub struct EstimateInputsSnapshot {        // persisted with session/plan; used by is_stale
+    pub hardware_profile_id: ProfileSnapshotId,
+    pub hardware_fingerprint: String,
+    pub runtime_descriptor: RuntimeDescriptor,
+    pub candidate: CandidateRef,
+    pub estimator_version: String,
+    pub policy_version: String,
+}
+
 pub struct SelectionSession {
     pub id: SelectionSessionId,
     pub target: TargetDeviceRef,
     pub profile_id: Option<ProfileId>,
     pub role: ModelRole,
-    pub mode: SelectionMode,               // HardwareRecommended | ManualSearch
-    pub state: SelectionState,             // Draft | CandidatesReady | CandidateChosen | Confirmed | Downloading | Verifying | Installed | Cancelled | Failed
+    pub mode: SelectionMode,               // HardwareRecommended | ManualSearch | LocalImport
+    pub state: SelectionState,             // Draft | CandidatesReady | CandidateChosen | PreflightPassed | Confirmed | Downloading | Verifying | Installed | Cancelled | Failed
+    pub candidates: Vec<Recommendation>,
     pub chosen: Option<CandidateRef>,
     pub estimate: Option<ResourceEstimate>,
+    pub estimate_inputs: Option<EstimateInputsSnapshot>,
+    pub preflight: Option<InstallPreflight>,
+    pub created_at: Timestamp,
+    pub updated_at: Timestamp,
+    pub expires_at: Timestamp,
 }
 
-pub struct InstallPlan {
+#[async_trait] pub trait SelectionService: Send + Sync {
+    async fn create_session(&self, req: CreateSelectionSession) -> Result<SelectionSession, VeyraError>;
+    async fn candidates(&self, id: &SelectionSessionId) -> Result<Vec<Recommendation>, VeyraError>;
+    async fn choose(&self, id: &SelectionSessionId, candidate: CandidateRef) -> Result<SelectionSession, VeyraError>;
+    async fn preflight(&self, id: &SelectionSessionId) -> Result<InstallPreflight, VeyraError>;
+    async fn confirm(&self, id: &SelectionSessionId, actor: Actor, license_acceptance: Option<LicenseAcceptance>)
+        -> Result<InstallPlan, VeyraError>; // only if preflight.ok and estimate not stale
+    async fn session(&self, id: &SelectionSessionId) -> Result<SelectionSession, VeyraError>;
+    fn is_stale(&self, snapshot: &EstimateInputsSnapshot, current: &EstimateInputsSnapshot) -> bool;
+}
+
+pub struct PlannedArtifact { pub path: String, pub size_bytes: u64,
+                             pub expected_sha256: Option<String>, pub hash_source: Option<HashSource> }
+
+pub struct InstallPlan {                   // persisted on confirmation; pre-verification
+    pub id: ConfirmationId,
     pub selection_session_id: SelectionSessionId,
     pub target: TargetDeviceRef,
-    pub model_identity: ModelIdentity,     // pre-registration draft with verified revision/hash
-    pub artifacts: Vec<PlannedArtifact>,   // path, size, expected sha256
+    pub candidate: CandidateRef,           // revision/size/expected hash snapshot
+    pub artifacts: Vec<PlannedArtifact>,   // includes split shards/tokenizer/config/projector; excludes repo scripts
     pub destination_rel_path: String,
     pub default_display_name: String,
-    pub license_acceptance: Option<LicenseAcceptance>,
+    pub license_acceptance: Option<LicenseAcceptance>, // pending acceptance; finalized with identity after verification
     pub estimate_snapshot: ResourceEstimate,
-    pub confirmed_by_device: DeviceId,
+    pub estimate_inputs: EstimateInputsSnapshot,
+    pub confirmed_by: Actor,               // LocalAdmin or Device(device_id)
     pub confirmed_at: Timestamp,
 }
 
 pub struct InstallPreflight {
     pub ok: bool,
-    pub blockers: Vec<PreflightIssue>,     // disk, runtime, format, license, hash missing...
-    pub warnings: Vec<PreflightIssue>,     // tight memory, unmeasured performance...
+    pub blockers: Vec<PreflightIssue>,     // disk, runtime, format, license, local-admin path, hash policy...
+    pub warnings: Vec<PreflightIssue>,     // tight memory, unmeasured performance, locally computed hash...
 }
 
 #[async_trait] pub trait DownloadManager {
-    async fn start(&self, plan: InstallPlan) -> Result<DownloadJob, VeyraError>;
+    // Server loads the persisted, confirmed InstallPlan by confirmation/session id; callers
+    // cannot supply or mutate a plan directly. `start` rejects unconfirmed/stale plans.
+    async fn start(&self, confirmation: &ConfirmationId) -> Result<DownloadJob, VeyraError>;
     async fn pause(&self, job: &DownloadJobId) -> Result<(), VeyraError>;
     async fn cancel(&self, job: &DownloadJobId, delete_partial: bool) -> Result<(), VeyraError>;
     async fn resume(&self, job: &DownloadJobId) -> Result<DownloadJob, VeyraError>;
@@ -461,13 +649,26 @@ pub struct InstallPreflight {
 
 pub trait VerificationService: Send + Sync {
     fn verify(&self, staged: &StagedArtifact, expected: &PlannedArtifact)
-        -> Result<VerifiedArtifact, VeyraError>;
+        -> Result<VerifiedArtifact, VeyraError>; // returns actual sha256 + hash_source; no registration on error
 }
 ```
 
 `ModelCardData` (the UI-facing card contract) is defined in §6.1. The downloader accepts
-only a confirmed `InstallPlan`; no API path may register an installation before
-`VerificationService` succeeds.
+only a persisted, confirmed `InstallPlan` referenced by `ConfirmationId`; no API path may
+register an installation before `VerificationService` succeeds. `ModelIdentity` is created
+by `ModelRegistry` in the same transaction as `Installation` and the finalized
+`license_acceptance` row after verification.
+
+**Canonical selection order:** choose candidate → recompute estimate → run `InstallPreflight`
+→ show confirmation (including blockers/warnings and license) → confirm only if preflight ok
+and estimate not stale → persist confirmed `InstallPlan` → download/import → verify →
+register identity + installation + license acceptance in one transaction.
+
+**Hash policy:** remote artifacts verify size + SHA-256 against publisher LFS OIDs when
+available. If no publisher hash exists, the preflight warning "publisher hash unavailable"
+requires explicit user acknowledgment; the artifact is downloaded from the pinned commit
+over TLS, hashed locally, and recorded with `hash_source = LocallyComputed` (never described
+as publisher-verified).
 
 ## 5. Host–client protocol v1
 
@@ -490,13 +691,13 @@ device authentication and authorization.
 | GET | `/v1/hardware` | Current hardware profile | `hardware.read` |
 | POST | `/v1/hardware/refresh` | Re-probe | `host.admin` |
 | GET | `/v1/models` | Installed models (identity + display name + compatibility) | `models.read` |
-| GET | `/v1/models/discover?query=&limit=&cursor=` | Search configured model source | `models.read` |
-| GET | `/v1/models/inspect?repo_id=&revision=` | Normalized repo metadata + recommendation hints | `models.read` |
-| POST | `/v1/models/import` | Register a local model file (path or upload reference) | `models.manage` |
+| GET | `/v1/models/discover?query=&role=&format=&license=&limit=&cursor=` | Search configured model source (discovery only; Phase 1 metadata subset; no ranking) | `models.read` |
+| GET | `/v1/models/inspect?repo_id=&revision=` | Normalized repo metadata (no recommendation hints; discovery only) | `models.read` |
+| POST | `/v1/models/import` | Start a local-import selection session (`mode=local_import`); does NOT register. Local path allowed only for local admin or configured import directory; remote clients upload to staging only. | `models.manage` (local path: local admin) |
 | PATCH | `/v1/models/{installation_id}` | Rename display name / defaults / enabled | `models.manage` |
 | DELETE | `/v1/models/{installation_id}?delete_files=false` | Remove installation | `models.manage` |
-| POST | `/v1/models/{installation_id}/benchmark` | Start benchmark run | `models.manage` |
-| GET | `/v1/models/recommendations?task=&limit=` | Ranked recommendations (Phase 2) | `models.read` |
+| POST | `/v1/models/{installation_id}/benchmark` | Start benchmark run (Phase 2) | `models.manage` |
+| GET | `/v1/events` | Host-level SSE stream (device/model/selection/download/verification/install events; resumable) | authenticated, event-filtered by scopes |
 | GET | `/v1/conversations` | List conversations | `chat` |
 | POST | `/v1/conversations` | Create conversation | `chat` |
 | GET | `/v1/conversations/{id}` | Conversation metadata | `chat` |
@@ -505,8 +706,8 @@ device authentication and authorization.
 | GET | `/v1/conversations/{id}/messages?after_seq=&limit=` | Paginated messages | `chat` |
 | POST | `/v1/conversations/{id}/turns` | Start a turn | `chat` |
 | GET | `/v1/turns/{turn_id}/events` | SSE event stream (resumable) | `chat` |
-| POST | `/v1/turns/{turn_id}/cancel` | Cancel a live turn | `chat` |
-| POST | `/v1/turns/{turn_id}/permission` | Approve/deny a permission request | `chat` |
+| POST | `/v1/turns/{turn_id}/cancel` | Cancel a live turn (originating device or local admin only) | `chat` + origin match |
+| POST | `/v1/turns/{turn_id}/permission` | Approve/deny a permission request (originating device or local admin only) | `chat` + origin match |
 | GET | `/v1/memory` | List memory items | `memory.read` |
 | POST | `/v1/memory` | Create memory item | `memory.write` |
 | PATCH | `/v1/memory/{id}` | Edit memory item | `memory.write` |
@@ -514,34 +715,49 @@ device authentication and authorization.
 | GET | `/v1/profiles` | List assistant profiles | `chat` |
 | POST/PATCH/DELETE | `/v1/profiles[/{id}]` | Manage assistant profiles | `profiles.manage` |
 | GET | `/v1/settings` | Non-secret settings | `settings.read` |
-| PATCH | `/v1/settings` | Update non-secret settings | `settings.write` |
+| PATCH | `/v1/settings` | Update non-secret/benign settings; security-sensitive settings (LAN/bind, retention, logging, network exposure) require `host.admin` or local admin | `settings.write` (benign) / `host.admin` (sensitive) |
+| POST | `/v1/secrets/hf-token` | Write-only Hugging Face token setup (stored in SecretStore; never returned/logged) | local admin only |
 | POST | `/v1/export` | Create export archive | `data.export` |
-| POST | `/v1/delete-all` | Delete all host data (confirmed) | `host.admin` |
+| POST | `/v1/delete-all` | Delete all host data (confirmed) | `host.admin` + local admin auth |
 | GET | `/v1/status` | Runtime/storage health summary | `host.admin` |
-| GET | `/v1/selection/candidates?role=&profile_id=&mode=` | Hardware-based recommendations for the host (or `target_device_id`) | `models.read` |
-| GET | `/v1/selection/search?query=&role=&format=&license=&limit=&cursor=` | Manual Hugging Face search/filter (discovery only) | `models.read` |
-| POST | `/v1/selection/sessions` | Create a selection session for profile/role/mode | `models.read` |
+| GET | `/v1/selection/candidates?role=&profile_id=&mode=&target_device_id=` | Hardware-based recommendations (Phase 2; host or target device) | `models.read` |
+| GET | `/v1/selection/search?query=&role=&format=&architecture=&quantization=&license=&size_max=&gated=&language=&author=&limit=&cursor=` | Manual Hugging Face search/filter (discovery only; server-side filters where supported, client-side post-filters with visible coverage) | `models.read` |
+| POST | `/v1/selection/sessions` | Create a selection session for profile/role/mode | `models.manage` |
 | GET | `/v1/selection/sessions/{id}` | Session state, chosen candidate, estimate | `models.read` |
-| POST | `/v1/selection/sessions/{id}/choose` | Choose a candidate; recomputes/validates estimate | `models.read` |
-| POST | `/v1/selection/sessions/{id}/confirm` | Explicit confirmation → `InstallPlan` + preflight | `models.manage` |
+| POST | `/v1/selection/sessions/{id}/choose` | Choose a candidate; recomputes/validates estimate | `models.manage` |
+| POST | `/v1/selection/sessions/{id}/preflight` | Run/recompute preflight for the chosen candidate | `models.manage` |
+| POST | `/v1/selection/sessions/{id}/confirm` | Explicit confirmation after successful preflight → persist `InstallPlan` (fails if preflight not ok or stale) | `models.manage` |
 | POST | `/v1/models/estimate` | Estimate a candidate (repo/revision/artifact) for a target | `models.read` |
-| POST | `/v1/models/import/preflight` | Preflight for a local model file | `models.manage` |
-| POST | `/v1/downloads` | Start download from a confirmed `InstallPlan` | `models.manage` |
-| GET | `/v1/downloads/{job_id}` | Download job state/progress | `models.manage` |
-| POST | `/v1/downloads/{job_id}/pause` | Pause download | `models.manage` |
-| POST | `/v1/downloads/{job_id}/cancel` | Cancel (optionally delete partial) | `models.manage` |
-| POST | `/v1/downloads/{job_id}/resume` | Resume download | `models.manage` |
-| GET | `/v1/models/{installation_id}/card` | Model-card data for an installation | `models.read` |
+| POST | `/v1/models/import/preflight` | Preflight for a local model file (same pipeline) | `models.manage` (local admin for local paths) |
+| POST | `/v1/downloads` | Start download from a persisted confirmed `InstallPlan` (Phase 2; body references confirmation/session id, not a caller-built plan) | `models.manage` |
+| GET | `/v1/downloads/{job_id}` | Download job state/progress (Phase 2) | `models.manage` |
+| POST | `/v1/downloads/{job_id}/pause` | Pause download (Phase 2) | `models.manage` |
+| POST | `/v1/downloads/{job_id}/cancel` | Cancel (optionally delete partial) (Phase 2) | `models.manage` |
+| POST | `/v1/downloads/{job_id}/resume` | Resume download (Phase 2) | `models.manage` |
+| GET | `/v1/models/{installation_id}/card` | Model-card data for an installation (rating may be `Unrated` for discovery-only candidates) | `models.read` |
 
-Notes: existing `/v1/profiles` endpoints carry the addendum fields (kind, role bindings,
-independent voice input/output settings). Selection/estimate endpoints take an optional
-`target_device_id` (defaults to the
-host; future distributed use). Download progress is also emitted on the session/turn event
-stream as `download_progress` events. `POST /v1/selection/sessions/{id}/confirm` requires
-`models.manage` because it authorizes a download; a read-only device cannot start downloads.
+Notes: `/v1/profiles` endpoints carry the addendum fields (kind, role bindings, independent
+voice input/output settings). Selection/estimate endpoints take an optional
+`target_device_id` (defaults to the host; future distributed use). Download/selection/install
+events are delivered on the host-level `GET /v1/events` SSE stream (and download job polling
+via `GET /v1/downloads/{job_id}`); they are not turn events. `POST /v1/selection/sessions/
+{id}/confirm` requires `models.manage` because it authorizes a download; a read-only device
+cannot create/advance selection sessions or start downloads.
 
-`local admin only` endpoints are reachable only from loopback by the OS user running the host
-(and require a local admin token or CLI session), not from paired LAN devices.
+**Local-admin authentication (D-21):** "local admin only" endpoints are NOT authenticated
+by loopback alone (TCP loopback does not identify the OS user). They require an explicit
+local-admin credential bound to the host OS user (e.g. secret in `SecretStore`/OS-user-only
+protected file, or OS peer-credential check via Unix socket/named pipe), verified on every
+request; the mechanism is finalized in D-21/M6. Paired LAN devices never receive local-admin
+authority.
+
+**Security-sensitive settings:** changing LAN exposure, bind address/interface, retention or
+logging policy requires `host.admin` or local-admin authentication, not a default paired
+`settings.write` grant.
+
+**HF token handling:** token setup is write-only (`POST /v1/secrets/hf-token` or local CLI),
+stored in `SecretStore`; sent only to `huggingface.co`; `Authorization` is stripped on
+cross-origin redirects (CDN/Xet); tokens are never placed in URLs or logs.
 
 ### 5.2 Request/response examples
 
@@ -579,28 +795,36 @@ HTTP/1.1 202 Accepted
 ```
 id: 42
 event: text_delta
-data: {"protocol_version":"1.0","event_id":"evt_...","seq":42,"host_id":"host_...","conversation_id":"0193...","turn_id":"0193...","ts":"2026-12-24T21:00:00.000Z","type":"text_delta","data":{"text":"Hello"}}
+data: {"protocol_version":"1.0","event_id":"evt_...","event_seq":42,"host_id":"host_...","conversation_id":"0193...","turn_id":"0193...","ts":"2026-12-24T21:00:00.000Z","type":"text_delta","data":{"text":"Hello"}}
 
 ```
 
-- `id` equals `seq`. On reconnect, send `Last-Event-ID: 42`; the host replays events with
-  `seq > 42` if the turn is still live, or emits a terminal `turn_state` event reconstructed
-  from storage.
-- Event `type` values: `turn_started`, `reasoning_delta`, `text_delta`, `tool_call`,
+- **Two sequence namespaces:** `event_seq` is per-turn (turn stream) or per-host stream
+  (host `/v1/events`); `conversation.seq` / `message.seq` is per-conversation persistence
+  sequence. SSE `id` equals `event_seq`; they are never compared or mixed.
+- **Replay model:** events are not persisted. The host keeps a bounded per-turn in-memory
+  replay buffer. On reconnect with `Last-Event-ID: 42`, it replays `event_seq > 42` if the
+  turn is still live and buffered; otherwise it emits a terminal `turn_state` event
+  reconstructed from persisted messages/turn row (and the client fetches
+  `/v1/conversations/{id}/messages?after_seq=` for missed persisted messages).
+- Turn event `type` values: `turn_started`, `reasoning_delta`, `text_delta`, `tool_call`,
   `permission_requested`, `permission_decided`, `tool_started`, `tool_finished`, `usage`,
-  `turn_completed`, `turn_cancelled`, `turn_failed`, `turn_state`; plus model-selection
-  events: `download_progress`, `download_state`, `verification_state`, `install_state`
-  (additive within v1).
+  `turn_completed`, `turn_cancelled`, `turn_failed`, `turn_state`.
+- Host-level event stream `GET /v1/events` (authenticated, scope-filtered, resumable with
+  `Last-Event-ID`) carries `device_paired`, `device_revoked`, `model_installed`,
+  `model_removed`, `hardware_profile_changed`, `selection_state`, `download_progress`,
+  `download_state`, `verification_state`, `install_state`. Download progress is not emitted
+  on turn streams.
 - Heartbeat comments (`: keepalive`) every 15 s when idle.
 - Streams terminate after a terminal event; the client must not assume the HTTP connection
   staying open means the turn is alive.
 
-Permission decision:
+Permission decision (must come from the originating device or local admin):
 
 ```http
 POST /v1/turns/{turn_id}/permission
 {
-  "request_id": "perm_...",
+  "request_id": "req_...",
   "decision": { "type": "allow_once" }
 }
 ```
@@ -631,7 +855,8 @@ Model-selection/installation additions (additive within v1): `no_compatible_cand
 `gated_repo_requires_token`, `revision_not_found`, `metadata_invalid`, `insufficient_disk`,
 `insufficient_memory`, `network_unavailable`, `download_cancelled`,
 `download_failed_retryable`, `resume_not_supported`, `integrity_mismatch`,
-`runtime_load_failed`, `voice_model_missing`, `selection_stale`, `storage_path_invalid`.
+`runtime_load_failed`, `voice_model_missing`, `selection_stale`, `storage_path_invalid`,
+`local_admin_required`, `origin_device_mismatch`, `hash_source_unavailable`.
 Exact meanings and recovery actions are in
 [MODEL_SELECTION_AND_ONBOARDING.md](MODEL_SELECTION_AND_ONBOARDING.md) §10.
 
@@ -680,20 +905,26 @@ Exact meanings and recovery actions are in
 ```rust
 pub struct HardwareProfile {
     pub profile_version: u32,              // 1
+    pub profile_snapshot_id: ProfileSnapshotId, // persisted snapshot id used by TargetDeviceRef
+    pub fingerprint: String,               // stable fields only (CPU/GPU models, VRAM/RAM class, arch);
+                                           // excludes volatile available RAM/timestamps; used for calibration
     pub captured_at: Timestamp,
     pub os: OsInfo,                        // family, version, kernel, arch, virtualization hint
     pub cpu: CpuInfo,                      // arch, vendor, model, physical_cores, logical_cores, features
     pub memory: MemoryInfo,                // total_bytes, available_bytes, swap_bytes
     pub gpus: Vec<GpuInfo>,                // id, name, vendor, kind (Discrete|Integrated|Unified|Unknown),
-                                           // dedicated_memory_bytes, shared_memory_bytes, driver_version, backends
+                                           // dedicated_memory_bytes, shared_memory_bytes,
+                                           // recommended_max_working_set_bytes (Metal), driver_version, backends
     pub npus: Vec<NpuInfo>,                // vendor, name, runtime_support (Unknown|None|Supported)
-    pub disks: Vec<DiskInfo>,              // mount/volume id, total_bytes, available_bytes, kind
+    pub disks: Vec<DiskInfo>,              // mount/volume id, total_bytes, available_bytes, kind,
+                                           // filesystem, removable
     pub acceleration: Vec<BackendStatus>,  // backend, available, reason, runtime_id, source
     pub sources: Vec<FieldProvenance>,     // field path, probe, confidence
 }
 ```
 
-All fields carry provenance/confidence; unavailable values are `None`, never guessed.
+All fields carry provenance/confidence; unavailable values are `None`, never guessed. The
+fingerprint algorithm is versioned with the profile contract; calibration records key on it.
 
 ### 6.1 Model card contract (addendum, proposed)
 
@@ -703,26 +934,30 @@ and the accessible list view. Fields (all optional values carry `source` + `conf
 ```rust
 pub struct ModelCardData {
     pub candidate: CandidateRef,             // source, repo_id, revision, artifact_path
+    pub profile_id: Option<ProfileId>,       // rating is relative to profile/role
+    pub target: TargetDeviceRef,             // rating/estimates relative to target hardware
     pub model_name: String,
     pub display_name_after_install: String,  // default; user-editable, not identity
     pub repository: RepositoryInfo,          // repo_id, revision_sha, publisher, commit_date,
                                              // base_model, signed_commit?, provenance
     pub intended_purpose: PurposeInfo,       // role, task fit, declared vs inferred
-    pub rating: RatingInfo,                  // tier + reasons + confidence + breakdown
-    pub capabilities: CapabilitySummary,     // streaming, tools, reasoning, vision, languages,
-                                             // context_window, voice/speaker support, quantizations
-    pub download: SizeValue,                 // exact when artifact sizes known
-    pub installed_storage: SizeRange,        // includes staging + fs reserve
-    pub estimated_ram: MemoryRange,          // min..recommended + confidence + basis
+    pub rating: RatingInfo,                  // tier (may be Unrated for discovery-only) + reasons + confidence + breakdown
+    pub capabilities: CapabilitySummary,     // streaming, tools (evidence tier), reasoning, vision,
+                                             // languages, context_window, voice/speaker support, quantizations
+    pub download: SizeValue,                 // exact when artifact sizes known; None/Unknown otherwise
+    pub installed_storage: SizeRange,        // installed footprint only (excludes transient staging + reserve)
+    pub staging_peak: SizeValue,
+    pub free_space_required: SizeValue,
+    pub estimated_ram: MemoryRange,          // min..recommended + source + confidence + basis
     pub estimated_vram: MemoryRange,         // min..recommended; unified_memory flag
     pub unified_memory: bool,
     pub context_window: ContextInfo,         // max + context used for estimate
     pub runtime_compatibility: RuntimeCompatibility, // adapters, backends, required version
     pub quantization: QuantizationInfo,      // format + type + bytes/param if known
-    pub license: LicenseInfo,                // id, name, url, gated, acceptance required
-    pub provenance: ProvenanceInfo,          // hash present, verified, source, warnings
+    pub license: LicenseInfo,                // id, name, url, gated (NotGated|Auto|Manual), acceptance required
+    pub provenance: ProvenanceInfo,          // hash present, hash_source, verified, source, warnings
     pub fit: FitClass,
-    pub performance: PerformanceEstimate,    // ranges + EstimateSource
+    pub performance: PerformanceEstimate,    // ranges or explicit Unknown + EstimateSource
     pub assumptions: Vec<EstimateAssumption>,
     pub warnings: Vec<ModelCardWarning>,
     pub estimator_version: String,
@@ -739,12 +974,16 @@ accessible list alternative are specified in
 
 ## 7. Model source contract (summary)
 
-`ModelRepoInfo` includes: `repo_id`, `revision_sha`, `last_modified`, `gated`, `private`,
-`license` (`id`, `name`, `link`), `tags`, `pipeline_tag`, `library_name`, `base_models`,
-`languages`, `downloads`/`likes` (discovery signals only), `artifacts` (path, size,
-`sha256` from LFS OID when present, format guess, quantization, architecture, context length
-from GGUF/safetensors metadata), `chat_template_present: bool`, `readme_excerpt` (bounded).
-Full normalization and security rules: [MODEL_INTELLIGENCE_RESEARCH.md](MODEL_INTELLIGENCE_RESEARCH.md).
+`ModelRepoInfo` includes: `repo_id`, `revision_sha`, `last_modified`, `gated` (`NotGated |
+Auto | Manual`), `private`, `license` (`id`, `name`, `link`), `tags`, `pipeline_tag`,
+`library_name`, `base_models`, `languages`, `downloads`/`likes` (discovery signals only),
+`artifacts` (path, size, `sha256` from LFS OID when present, format guess, quantization,
+architecture, context length from bounded `raw/config.json` and/or GGUF header Range read
+when available; otherwise heuristic/lower confidence), `chat_template_present: bool`,
+`readme_excerpt` (bounded), `metadata_sources` (which fields came from which endpoint).
+Search/tree pagination limits and rate-limit/backoff behavior are documented; results are
+discovery-only and never ranked. Full normalization and security rules:
+[MODEL_INTELLIGENCE_RESEARCH.md](MODEL_INTELLIGENCE_RESEARCH.md).
 
 ## 8. Contract test obligations
 
@@ -761,3 +1000,8 @@ Full normalization and security rules: [MODEL_INTELLIGENCE_RESEARCH.md](MODEL_IN
 | Recommendation/selection | Hard filters never bypassed; manual mode same validation; no download without confirmed `InstallPlan`; target device passed explicitly | Required (Phase 2; interfaces in Phase 1) |
 | Download/verification | Resume after interruption, hash/size mismatch rejection, no registration before verification, format allowlist (pickle rejected) | Required (Phase 2; verification in Phase 1 import) |
 | Profiles/voice | General/Coding profiles; voice input/output independent and default off; missing voice model blocks only that capability | Required (schema Phase 1; behavior Phase 2) |
+| Host events | `/v1/events` fixtures; event_seq vs conversation seq separation; Last-Event-ID resume and scope filtering | Required (Phase 1 for host/model/install events; download events Phase 2) |
+| Local admin auth | Loopback alone denied; local-admin credential required; non-admin loopback refusal; security-sensitive settings require host.admin/local admin | Required (Phase 1 M6) |
+| Permission origin binding | Only originating device or local admin may decide/cancel; cross-device denial `origin_device_mismatch`; timeout→deny | Required (Phase 1) |
+| Hash policy | Publisher LFS OID verified vs locally computed hash recorded with provenance warning/ack; mismatch rejection | Required (Phase 1 import; download Phase 2) |
+| Idempotency | Duplicate turn POST with same key returns same turn; 409 on conflicting payload; survives restart | Required (Phase 1) |

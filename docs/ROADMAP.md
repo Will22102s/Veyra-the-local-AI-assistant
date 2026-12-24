@@ -13,7 +13,7 @@ its entry conditions are met and ends only when its exit criteria are verified.
 |---|---|---|---|
 | 0 | Foundation, Research & Architectural Blueprint | Implementation-ready docs, research, ADRs, readiness gate | **Complete (2026-12-24)** |
 | 1 | Headless Assistant Core, Host & CLI | Workspace, domain, storage, hardware profile, inference adapters, engine, permissions, host service, pairing, CLI client | Not started |
-| 2 | Desktop Client, Recommendation & Memory | Tauri desktop shell, HF model intelligence, explainable recommendations, benchmarks, memory v1, verified downloader | Not started |
+| 2 | Desktop Client, Model Selection/Onboarding, Recommendation & Memory | Tauri desktop shell, HF model intelligence, explainable recommendations, benchmarks, memory v1, verified downloader | Not started |
 | 3 | Mobile Clients & Cross-Device Polish | Android + iOS/iPadOS clients, offline cache, packaging/signing, accessibility | Not started |
 | 4 | Quick Invoke | Shortcuts, platform assistant integrations, Quick Panel, optional wake word | Not started |
 | 5 | Veyra Companions | Optional characters, animations, states, productivity actions | Not started |
@@ -31,8 +31,8 @@ Delivered:
   (profiles, independent optional voice STT/LLM/TTS, selection modes, model cards, resource
   estimation, installation/verification), hardware profiling, cross-platform, security,
   licensing — all dated 2026-12-24 with sources.
-- Governance: threat model, risk register, assumptions, open decisions (D-01…D-20), ADR
-  index and 17 ADRs (9 accepted, 8 proposed).
+- Governance: threat model, risk register, assumptions, open decisions (D-01…D-24), ADR
+  index and 19 ADR files (11 accepted, 8 proposed).
 - Project instructions: `AGENTS.md`, engineering conventions, Obsidian vault, Graphify config.
 - Readiness assessment and Phase 1 backlog.
 
@@ -41,21 +41,27 @@ Delivered:
 
 ## Phase 1 — Headless Assistant Core, Host & CLI
 
-**Entry conditions (from readiness gate):**
+**Entry conditions (from the readiness gate):**
 
-- Owner approves or explicitly defers decisions D-01 (license), D-02 (platform priority),
-  D-03 (Phase 1 scope), D-05 (initial runtime strategy), D-06 (transport/pairing),
-  D-07 (encryption at rest), D-08 (desktop UI stack — not needed until Phase 2).
+- Owner approves D-01 (license), D-02 (platform priorities), D-03 (Phase 1 scope, explicitly
+  including the addendum Phase 1 contract subset accepted in ADR-0018).
 - Technical spikes S-1 (llama.cpp sidecar on loopback), S-2 (pairing + TLS transport), and
-  S-3 (SQLCipher vs app-level AEAD cross-platform build) complete with recorded evidence.
-- Rust toolchain confirmed on CI runners for Windows/Linux/macOS.
+  S-3 (SQLCipher vs app-level AEAD cross-platform build) are **scheduled and time-boxed**,
+  and must complete before their dependent milestones: S-1 before M4; S-2 before M6 pairing;
+  S-3 before the M1-04 schema v1 freeze and M7 encryption work.
+- D-05/D-06/D-07 are accepted at their milestone gates (M4/M6/M7); D-08 (desktop UI stack)
+  is a Phase 2 decision, not a Phase 1 entry condition. D-09 is needed before M5 minimal
+  memory; D-15 before M1-06/M6-02 key storage; D-16…D-20 are Phase 2 gates.
+- Rust toolchain confirmed on CI runners for Windows/Linux/macOS (pinned runner images).
 
 **Scope:** see [PRODUCT_SCOPE.md](PRODUCT_SCOPE.md) §2.1 and [PHASE_1_BACKLOG.md](PHASE_1_BACKLOG.md).
 Phase 1 also includes the model-role/profile schema (General/Coding; voice slots default
-off), resource estimator v0 with provenance/confidence, `SelectionService`/`InstallPlan`,
-separated model-intelligence interfaces, and import preflight/verification/license recording
-per [MODEL_SELECTION_AND_ONBOARDING.md](MODEL_SELECTION_AND_ONBOARDING.md) §14. It does not
-include the downloader, recommendation engine, model-card UI or voice pipeline.
+off), resource estimator v0 with provenance/confidence (performance may be `Unknown` until
+benchmarks exist), `SelectionService`/`InstallPlan`/preflight, separated model-intelligence
+interfaces, local-import verification/license recording, and basic HF metadata lookup per
+[PHASE_0_CLOSURE_REVIEW.md](reviews/PHASE_0_CLOSURE_REVIEW.md) and
+[MODEL_SELECTION_AND_ONBOARDING.md](MODEL_SELECTION_AND_ONBOARDING.md) §14. It does not
+include the downloader, recommendation engine v1, model-card UI or voice pipeline.
 
 **Exit criteria:**
 
@@ -73,10 +79,13 @@ include the downloader, recommendation engine, model-card UI or voice pipeline.
    encryption design.
 8. CLI client supports pair, chat, devices, models (list/inspect/estimate/import/rename/
    remove), profiles, hardware, status, export and delete.
-9. Resource estimator v0 produces download/disk/RAM/VRAM/performance ranges with provenance
-   and confidence for GGUF LLMs, and preflight/confirmation/verification/license recording
-   work for local import; discovery/hardware/estimation/recommendation/selection/download/
-   verification/management/runtime interfaces are separated and contract-tested.
+9. Resource estimator v0 produces download/disk/RAM/VRAM ranges and performance ranges or
+   explicit `Unknown` with provenance and confidence for GGUF LLMs, and preflight/
+   confirmation/verification/license recording work for local import through the
+   selection-session/`InstallPlan` flow; discovery/hardware/estimation/recommendation/
+   selection/download/verification/management/runtime interfaces are separated and
+   contract-tested (the no-plan-no-download invariant is tested with fakes; real downloader
+   is Phase 2).
 10. CI is green on all three desktop OSes with fmt, clippy, tests, dependency and license checks.
 11. Security review of the Phase 1 trust boundaries is recorded; threat model updated.
 
@@ -95,27 +104,32 @@ accessible list view); explainable per-task/profile recommendations with relativ
 resource estimation calibrated by the local benchmark harness; verified resumable downloader
 with preflight, explicit confirmation, cancel/recovery, license acceptance and storage
 management; memory v1 (local embeddings/keyword, provenance, edit/delete); optional STT/TTS
-model selection and independent voice settings (voice pipeline/adapters per D-16); Quick
-Panel shell if scheduled.
+model selection and independent voice settings (voice pipeline/adapters per D-16). Quick
+Panel and Quick Invoke remain Phase 4.
 
-**Exit:** desktop client on all three OSes; onboarding/selection flow works with both
-selection modes and never bypasses validation or confirmation; cards expose all required
+**Exit:** desktop client builds and runs on all three OSes (developer builds; signing,
+notarization and distribution packaging are Phase 3); onboarding/selection flow works with
+both selection modes and never bypasses validation or confirmation; cards expose all required
 fields with ranges/confidence/measured-vs-estimated labels; downloader verifies pinned
 revisions and hashes and recovers from interruption; recommendations validated against real
-benchmark runs; memory user-visible/editable/deletable; voice input/output independently
-configurable with clear blocked states when models are missing; accessibility baseline
-(WCAG 2.2 AA) on selection surfaces; security review updated.
+benchmark runs when available and labelled estimates otherwise; memory user-visible/
+editable/deletable; voice input/output independently configurable with clear blocked states
+when models are missing; accessibility baseline (WCAG 2.2 AA) on selection surfaces;
+security review updated.
 
 ## Phase 3 — Mobile Clients & Cross-Device Polish
 
 **Entry:** Phase 2 exit; mobile design review of OS restrictions and store policies; signing
-identities available.
+identities available; mobile platform boundary (native services vs `veyra-platform`,
+`veyra-ffi`, native discovery adapters) resolved.
 
 **Scope:** Android client (Kotlin shell + Rust via UniFFI), iOS/iPadOS client (Swift shell +
 Rust via UniFFI), App Intents/Shortcuts/Action Button entry points, swipeable model cards
 with accessible list-view alternative and onboarding/selection/download progress, optional
-voice input/output where platform permissions allow (no background wake word), offline
-reading cache, reconnect/resume polish, packaging/signing/notarization, WCAG 2.2 AA pass.
+voice input/output where platform permissions allow (no background wake word; audio transport
+per D-19), offline reading cache, reconnect/resume polish, packaging/signing/notarization,
+WCAG 2.2 AA pass. Mobile notifications are local/foreground only in the initial product (no
+FCM/APNs/cloud push).
 
 **Exit:** both mobile clients pair, chat, stream, resume and manage devices; onboarding/
 selection works with accessible alternatives; voice input/output independently usable where
@@ -128,9 +142,11 @@ real devices; store-compliance review recorded.
 
 **Scope:** desktop global shortcuts (with Wayland portal research), Android assistant
 integration where supported, Apple App Intents/Shortcuts/Action Button, optional wake-word
-detection (local only, explicit opt-in, clear indicator) reusing the optional voice input
-(STT) capability and its independent profile setting, custom activation phrases, compact
-Quick Panel, per-method settings and disable switches.
+detection **only on desktop/eligible hosts** (local only, explicit opt-in, visible
+indicator, microphone permission) reusing the optional voice input (STT) capability and its
+independent profile setting, custom activation phrases, compact Quick Panel, per-method
+settings and disable switches. Mobile activation is limited to OS assistant/App Intents/
+foreground push-to-talk; no background wake word on iOS or background-restricted Android.
 
 **Exit:** every invocation method is optional, feature-detected, permission-gated and tested
 on real hardware where available; no wake-word claim on unsupported platforms; battery and

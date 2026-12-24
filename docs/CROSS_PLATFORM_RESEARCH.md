@@ -153,8 +153,9 @@ assumed to work universally.
 
 ## 3. Platform capability model
 
-Capabilities are detected at runtime and exposed to clients (see
-[INTERFACE_CONTRACTS.md](INTERFACE_CONTRACTS.md) §2.6 and §5.1). Examples:
+Capabilities are detected at runtime and exposed to clients through the typed
+`PlatformCapability`/`PlatformCapabilityStatus` contract in
+[INTERFACE_CONTRACTS.md](INTERFACE_CONTRACTS.md) §2.6 and `GET /v1/info` (§5.1). Examples:
 
 | Capability | Detection | Fallback when absent |
 |---|---|---|
@@ -250,7 +251,69 @@ Proposed (ADR-0014, owner approval needed):
 - Packaging targets per Linux distro and whether Flatpak is supported (sandbox implications).
 - Android local-network permission behavior by target API level (verify at Phase 3 design).
 
-## 8. Sources (accessed 2026-12-24)
+## 8. Phase 0 closure review corrections (2026-12-24)
+
+These clarifications resolve findings from the independent review and take precedence over
+earlier summary wording in this document:
+
+1. **Platform capability contract:** `PlatformCapability`/`PlatformCapabilityStatus`
+   (`Supported | Unsupported(reason) | Unknown`) is defined in INTERFACE_CONTRACTS §2.6;
+   clients report/feature-detect capabilities and keep fallbacks. Platform capabilities are
+   distinct from `RuntimeCapabilities`.
+2. **Mobile platform boundary (D-24):** Keychain/Keystore, NSD/Bonjour and permission
+   prompts are provided by native Swift/Kotlin `PlatformServices` passed into `veyra-client`
+   over UniFFI (or `cfg(target_os)` modules) — one owner, not both. `crates/veyra-ffi`
+   depends only on `veyra-client` + protocol/core DTOs. Desktop `mdns-sd` is not used on
+   mobile; native NSD/Bonjour (`NWBrowser`) adapters sit behind a `Discovery` port, with
+   manual host address always available. Raw multicast on iOS may require the restricted
+   multicast entitlement; verify in a Phase 3 real-device spike.
+3. **Tauri vs `veyra-platform`:** `veyra-platform` traits are canonical for OS behavior;
+   the Tauri shell delegates to them or documents exactly which WebView-facing features use
+   Tauri plugins (one capability detector). ADR-0012 Phase 2 spike records the mapping.
+4. **Secure key storage wording:** Ed25519 device/host keys are stored as software-protected
+   keys in OS secure storage (Keychain/Keystore/Credential Manager/Secret Service); hardware
+   Secure Enclave/StrongBox non-exportable Ed25519 keys are not assumed. Hardware-backed
+   P-256 keys would require an ADR.
+5. **Mobile notifications:** local/foreground only in the initial product; no FCM/APNs/cloud
+   push. Backgrounded/terminated apps may not receive permission prompts or completion
+   notifications; permission prompts default to deny on timeout.
+6. **Packaging phases:** Phase 2 desktop client is developer builds on Windows/Linux/macOS;
+   signing, notarization and distribution packaging (MSI/MSIX, DMG/pkg, deb/rpm/AppImage)
+   are Phase 3 deliverables. macOS Info.plist purpose strings/entitlements, Windows AUMID
+   and Linux WebKitGTK/AppIndicator prerequisites are part of the Phase 2 spike/Phase 3
+   packaging checklist.
+7. **Permission/manifest matrix:** each platform needs documented purpose strings/
+   entitlements (macOS Local Network/Bonjour, Microphone, Accessibility/Input Monitoring;
+   Android RECORD_AUDIO, notifications, camera for QR, local-network rules by API level;
+   iOS NSLocalNetworkUsageDescription/NSBonjourServices, NSCameraUsageDescription,
+   NSMicrophoneUsageDescription, PrivacyInfo.xcprivacy). QR scanning requires camera
+   permission; manual code entry remains available.
+8. **Voice audio transport:** the client→host audio upload and host→client TTS chunk stream
+   are not defined in protocol v1; D-19 must choose an authenticated duplex transport
+   (WebSocket/HTTP2/chunked POST), codec/sample rate/chunking, backpressure and cancellation
+   before voice work. Raw audio is discarded by default (FR-VOICE-05).
+9. **Desktop microphone capture:** capture layer (native Rust audio vs WebView getUserMedia)
+   and per-OS permission plumbing are Phase 2 spike items; verify WebKitGTK/WKWebView/WebView2
+   capture before committing.
+10. **CI/evidence:** Phase 1 exit requires recorded real runs on Windows 11 x64 and macOS 14+
+    Apple Silicon (host, hardware profile, backend probe, llama.cpp sidecar smoke), not
+    Linux-only + fixtures. Pin explicit CI runner images matching the baseline; MSRV ≥ 1.95
+    (sysinfo 0.40.5); `unsafe_code = "deny"` with audited module `allow` (not `forbid`).
+11. **Quick Invoke feasibility:** wake word only on desktop/eligible hosts (opt-in, visible
+    indicator, microphone permission); macOS App Intents on a Tauri app need a Swift
+    extension/shared-keychain design or are limited to shortcut/tray; Android assistant role
+    is optional/user-selected/OEM-variable; verify background microphone, Play policy and
+    iOS extension execution/network limits on real devices.
+12. **Companions feasibility:** client-local actions (clipboard, selected text, overlays,
+    cross-device transfers) need a future client-action capability/permission contract;
+    platform limits apply (iOS no overlays; Android overlay special permission; Wayland
+    compositor-dependent; macOS Accessibility/Input Monitoring TCC; AT-SPI limits). Do not
+    assume "no engine changes" for client-local productivity actions.
+13. **Mobile cache/toolchain:** decide file cache vs SQLite on mobile; document NDK/Xcode/
+    UniFFI/XCFramework prerequisites and store-compliance checklist (privacy manifest, Data
+    Safety, FGS/assistant-role policy) before Phase 3.
+
+## 9. Sources (accessed 2026-12-24)
 
 - Android foreground service types: https://developer.android.com/develop/background-work/services/fgs/service-types
 - Android background execution limits: https://developer.android.com/about/versions/oreo/background

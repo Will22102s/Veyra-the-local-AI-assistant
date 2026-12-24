@@ -84,22 +84,34 @@ client) or a device that was paired and later lost/stolen.
 - **Device identity:** each paired client generates an Ed25519 key pair locally; private key
   never leaves the device's secure storage. Host stores the public key.
 - **Pairing:**
-  - Host opens a short-lived (≈5 min), single-use pairing window, visible to the local admin.
+  - Host opens a short-lived (≈5 min), single-use pairing window; the endpoint requires
+    **local-admin authentication (D-21)**, not loopback alone, and displays the window/QR
+    locally. QR is single-use and short-lived; shoulder-surf/screenshot exposure is a modeled
+    threat (T-60).
   - QR path: QR contains host addresses, host ID, SPKI fingerprint and a random 256-bit
     pairing secret (high entropy). Client proves possession of the secret over the pinned
     TLS channel; no PAKE needed because the secret is not guessable.
   - Manual-code path: short numeric code (e.g. 6 digits) + SPAKE2 PAKE (e.g. `spake2` crate)
-    so an eavesdropper cannot mount an offline dictionary attack; online attempts are
+    so an eavesdropper cannot mount an offline dictionary attack; the **SPKI/certificate
+    fingerprint is bound into the SPAKE2 transcript** (or the client verifies a fingerprint
+    out-of-band) so the code flow is not MITM-able before pinning; online attempts are
     rate-limited (≤5) and the window closes on exhaustion.
-  - Both paths exchange long-term device public keys and issue a device credential bound to
-    the host identity and device key. The pairing session is consumed atomically.
-- **Sessions:** short-lived bearer tokens bound to the device key, obtained by signing a host
-  challenge; authorization middleware checks token, device revocation and scopes on every
-  request. Revocation invalidates sessions immediately.
+  - Both paths exchange long-term device public keys, define granted scopes at pairing, and
+    issue a device credential bound to the host identity and device key. The pairing session
+    is consumed atomically.
+- **Sessions:** short-lived tokens obtained by signing a **single-use** host challenge
+  (nonce + issued-at window, clock-skew tolerance); token TTL and idle timeout are explicit,
+  server-authoritative and tested; authorization middleware checks token, device revocation
+  and scopes on every request. Tokens are bound to the device identity at issuance (bearer
+  token semantics are not overstated; S-2 may choose mTLS/DPoP for per-request binding).
+  Scope changes and revocation take effect immediately; device revocation also revokes its
+  permission grants.
 - **Scopes:** `chat`, `models.read`, `models.manage`, `hardware.read`, `devices.read`,
   `devices.manage`, `memory.read`, `memory.write`, `profiles.manage`, `settings.read`,
   `settings.write`, `data.export`, `host.admin`. Default paired-client scopes exclude
-  `host.admin`, `devices.manage` and `data.export` unless granted at pairing.
+  `host.admin`, `devices.manage` and `data.export` unless granted at pairing. Security-
+  sensitive settings (LAN/bind, retention, logging) require `host.admin`/local admin, not a
+  default `settings.write` grant.
 - **mDNS:** advertise only service name, host ID, protocol major version, pairing flag and
   coarse capabilities; no user name, model names or device list.
 - **Rate limiting and lockout:** pairing claims, session exchanges and permission prompts are
@@ -109,10 +121,18 @@ client) or a device that was paired and later lost/stolen.
 
 ### 3.3 Open items
 
-- Final TLS/SPAKE2 transcript and certificate format (spike S-2, ADR-0010).
-- Whether to use mTLS with per-device certs vs bearer token bound to Ed25519 key (token is
-  simpler; mTLS gives per-connection device auth). Decide in S-2.
-- QR display security on shared screens (window expiry, no reuse).
+- Final TLS/SPAKE2 transcript and certificate format (spike S-2, ADR-0010), including
+  SPKI-in-transcript binding, nonce/TTL/clock-skew values, token vs mTLS/DPoP, and
+  certificate rotation/repair.
+- **Local-admin authentication (D-21):** pairing start, delete-all, host.admin, local-path
+  import and security-sensitive settings require an explicit OS-user-bound credential
+  (SecretStore/Unix peer credential/named-pipe ACL); loopback alone is not authentication.
+  Local-process loopback abuse is modeled (T-59) with negative tests.
+- **Host/device key lifecycle (D-22):** host key loss/reinstall changes `HostId`/SPKI and
+  unpairs all devices; rotation, recovery/escrow, OS keychain wipe and certificate repair
+  flows must be documented/tested (T-61).
+- QR display security on shared screens (window expiry, single use, local-admin-gated, no
+  reuse; T-60).
 
 ## 4. Model supply chain security
 
@@ -135,20 +155,28 @@ client) or a device that was paired and later lost/stolen.
 1. **Format allowlist:** GGUF, safetensors (and ONNX later); **reject pickle/PyTorch `.bin`/
    `.pt`/`.pkl` by default** with a clear explanation.
 2. **Pin revisions and verify hashes:** always resolve a 40-char commit SHA; verify artifact
-   SHA-256 (from the Hub LFS OID when available) and exact size before registration; record
-   both in `ModelIdentity`.
+   SHA-256 (from publisher LFS OIDs when available) and exact size before registration;
+   record the full artifact manifest + `hash_source` (`publisher_lfs` vs `locally_computed`)
+   in `ModelIdentity`. If no publisher hash exists, compute locally, require explicit user
+   acknowledgment of the provenance limitation and never describe it as publisher-verified.
 3. **Bounded parsing:** metadata limits, strict offset/size validation, no unsafe code in
    Veyra's metadata parsers, fuzzing; actual tensor parsing happens inside the sidecar
    process (crash isolation).
-4. **Runtime hardening:** sidecar on loopback with per-launch token; disable built-in tools,
-   MCP proxy, web UI, CORS; no external bind; run as the same unprivileged user (no admin).
+4. **Runtime hardening:** sidecar on loopback with per-launch token passed via
+   environment/stdin/fd (never argv, which is world-readable on Linux); disable built-in
+   tools, MCP proxy, web UI, CORS; no external bind; run as the same unprivileged user (no
+   admin); loopback+token is not a boundary against same-user processes.
 5. **Chat template policy:** prefer vetted templates per model family; treat embedded
    templates as untrusted; do not let templates trigger tool execution on the server; if a
    template is required, render it in a controlled way and never execute arbitrary code.
 6. **Sanitized model cards:** Markdown → safe text/HTML subset; strip scripts, iframes, event
    handlers, remote images optional; bounded size.
 7. **License and gating:** display license; require acceptance for gated/non-permissive;
-   tokens in SecretStore, sent only to `huggingface.co`.
+   Hugging Face token stored via write-only setup (`POST /v1/secrets/hf-token` or local CLI)
+   in SecretStore; sent only to `huggingface.co`; `Authorization` stripped on cross-origin
+   redirects (CDN/Xet); never in URLs/logs; validate repo_id/revision/artifact_path against
+   injection. Local-path import is restricted to local admin or a configured import
+   directory (remote clients upload to staging only).
 8. **Runtime binary provenance:** if Veyra bundles or downloads `llama-server`, verify hashes
    and signatures; update channel must be authenticated. (Open decision D-04.)
 9. **No automatic execution:** installing a model never runs it; benchmarking/loading is a
@@ -170,6 +198,12 @@ client) or a device that was paired and later lost/stolen.
 - Every call writes an audit entry (tool, action, scope, decision, outcome, redacted summary).
 - Permission requests are shown on the originating client with a plain description of what
   will happen, the scope, and whether it can be undone. Timeouts default to deny.
+- `PermissionRequest` carries `request_id` and `origin_device_id`; permission decisions and
+  turn cancellation are accepted only from the originating device (or local admin), returning
+  `origin_device_mismatch` otherwise. `tool_policy` may pre-authorize only low-risk,
+  reversible tools; high-risk/irreversible actions always require explicit per-call approval.
+- `tool_audit_log` is append-only (enforced by triggers/restricted connection role); device
+  revocation revokes its grants; scope/revocation checks are live per request.
 
 ### 5.2 File access
 
@@ -255,13 +289,13 @@ Unsafe claims (avoid):
 
 | Area | Tests / review |
 |---|---|
-| Pairing/auth | Wrong secret/code, expired window, replay, attempt lockout, revoked device, scope denial |
-| Transport | TLS pinning, no plaintext fallback, certificate rotation/repair flow |
-| Permissions | Deny by default, allow-once vs scope, expiry, revoke, timeout→deny, prompt spoofing resistance |
-| Tools | Schema fuzzing, path traversal/symlink escape, argument injection, size limits, audit completeness |
-| Model ingestion | Hash mismatch, oversized files, pickle rejection, malformed GGUF, malicious Markdown/template |
-| Sidecar | Loopback-only bind, token required, built-in tools/UI disabled, orphan process cleanup |
-| Storage | SQL injection (parameterized), migration safety, encryption at rest (after D-07), export excludes secrets |
+| Pairing/auth | Wrong secret/code, expired window, replay, attempt lockout, revoked device, scope denial, SPKI transcript binding, local-admin auth (loopback-only denied), cross-device permission/cancel denial (`origin_device_mismatch`), token TTL/clock skew |
+| Transport | TLS pinning, no plaintext fallback, certificate rotation/repair flow, host key loss/re-pair |
+| Permissions | Deny by default, allow-once vs scope, expiry, revoke, timeout→deny, prompt spoofing resistance, high-risk tool_policy refusal |
+| Tools | Schema fuzzing, path traversal/symlink escape, argument injection, size limits, audit completeness/append-only |
+| Model ingestion | Hash mismatch, publisher-vs-local hash provenance, oversized files, pickle rejection, malformed GGUF, malicious Markdown/template, multi-file manifest, HF redirect Authorization strip, import path containment |
+| Sidecar | Loopback-only bind, token required (not in argv), built-in tools/UI disabled, orphan process cleanup |
+| Storage | SQL injection (parameterized), migration safety, encryption at rest (after D-07), backup/export plaintext check, export excludes secrets, idempotency |
 | Logging | Redaction tests with canary secrets |
 | Supply chain | `cargo deny` licenses/advisories, pinned CI actions, dependency review, runtime binary hashes |
 | Network | SSRF/DNS rebinding checks for URL tools, rate limits, body limits |
@@ -274,9 +308,11 @@ host/pairing/tools; Phase 2 downloader/recommendations/memory; Phase 3 mobile pe
 - D-06: final pairing/transport cryptography (spike S-2).
 - D-07: encryption at rest (SQLCipher vs AEAD vs hybrid; spike S-3).
 - D-04: runtime binary distribution and verification.
+- D-21: local-admin authentication mechanism.
+- D-22: host key recovery/rotation/certificate repair.
 - Whether Phase 1 ships any file-write or shell tool at all (recommendation: no; read-only
   scoped file tool at most, and only after permission tests exist).
-- Secure storage fallback UX on headless Linux.
+- Secure storage fallback UX on headless Linux (D-15).
 
 ## 11. Sources (accessed 2026-12-24)
 

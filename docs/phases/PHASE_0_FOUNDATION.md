@@ -45,14 +45,15 @@ Governance:
 - `docs/THREAT_MODEL.md`
 - `docs/RISK_REGISTER.md`
 - `docs/ASSUMPTIONS.md`
-- `docs/OPEN_DECISIONS.md` (D-01…D-20)
+- `docs/OPEN_DECISIONS.md` (D-01…D-24)
 - `docs/ADR_INDEX.md`
-- `docs/adr/ADR-0001` … `ADR-0017` (9 accepted, 8 proposed)
+- `docs/adr/ADR-0001` … `ADR-0018` + `ADR-0005-amendment-1` (19 files: 11 accepted, 8 proposed)
 
 Planning and instructions:
 
 - `docs/PHASE_0_READINESS.md`
 - `docs/PHASE_1_BACKLOG.md`
+- `docs/reviews/PHASE_0_CLOSURE_REVIEW.md` (independent closure review, five subagent reviews)
 - `docs/ENGINEERING_CONVENTIONS.md`
 - `docs/agent-context.md`
 - `docs/Home.md`
@@ -72,7 +73,7 @@ Planning and instructions:
 4. **Models:** immutable model identity vs installation/display name vs assistant profile;
    HF API facts verified live; allowlisted formats (no pickle); pinned revisions + SHA-256;
    explainable per-task recommendations validated by benchmarks.
-5. **Security:** threat model with trust boundaries TB1–TB7 and 50 threats; deny-by-default
+5. **Security:** threat model with trust boundaries TB1–TB7 and 51 threats; deny-by-default
    tools; sidecar hardening; model supply-chain controls; honest privacy wording.
 6. **Licensing:** recommend Apache-2.0 core (proposed) with free-core commitment; models
    separately licensed; dependency allowlist and CI enforcement planned.
@@ -104,15 +105,18 @@ Phase 0 has no build or test suite. The following documentation checks were run 
 
 ### Verification results
 
-- Required files: **31/31 present** (30 original + `docs/MODEL_SELECTION_AND_ONBOARDING.md`),
-  0 missing (see deliverables list).
-- ADR index references: **17/17 ADR files present**; ADR status headers match `ADR_INDEX.md`.
+- Required files: **32/32 present** (30 original + `docs/MODEL_SELECTION_AND_ONBOARDING.md` + `docs/reviews/PHASE_0_CLOSURE_REVIEW.md`), 0 missing (see deliverables list).
+- ADR index references: **19/19 ADR files present**; ADR status headers match `ADR_INDEX.md`.
 - Internal relative links in `docs/**/*.md`: **0 broken** (script check, 2026-12-24).
 - Obsidian wikilinks (vault-root aware): **0 broken** (script check, 2026-12-24).
 - Application code: **none** (`Cargo.toml`, `crates/`, `apps/` absent).
 - Research dates/sources: **present in all research/addendum documents**.
-- Graphify: `graphify update . --no-cluster` succeeded on 2026-12-24 (after the addendum);
-  follow-up query resolved the expected notes. Output lives in gitignored `graphify-out/`.
+- Graphify: `graphify update . --no-cluster` succeeded on 2026-12-24 after the closure
+  review — 630 nodes / 922 edges from 35 Markdown files; follow-up query resolved expected
+  notes. Output lives in gitignored `graphify-out/`. Graphify MCP repository
+  `Will22102s/Veyra-the-local-AI-assistant` (repository ID
+  `02d91c47-635a-456a-8b63-a5f2cdc963dd`) is connected/queryable; durable project notes were
+  saved with `remember` (pending review/consolidation).
 - External environment: no changes outside `Project_Veyra` (and scratch research files in
   `/tmp/opencode/research`).
 
@@ -131,8 +135,10 @@ Phase 0 has no build or test suite. The following documentation checks were run 
 - Some OS behavior details (permission prompts, background rules, local-network changes)
   must be re-verified per target OS version and on real devices.
 - Licensing research is not legal advice.
-- The six Proposed ADRs and D-01…D-15 remain unresolved by design; Phase 1 is conditioned on
-  the listed approvals and spikes.
+- The 8 Proposed ADRs (ADR-0009…0014, 0016, 0017) and open decisions D-01…D-24 remain
+  unresolved by design; Phase 1 is conditioned on the listed approvals and spikes. The
+  independent Phase 0 closure review (2026-12-24) and its applied corrections are recorded in
+  `docs/reviews/PHASE_0_CLOSURE_REVIEW.md`.
 
 ## Next phase
 

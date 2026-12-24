@@ -3,7 +3,8 @@
 - **Status:** Proposed — requires owner approval (D-16, D-19) and Phase 2 validation
 - **Date:** 2026-12-24
 - **Deciders:** Project owner + Phase 0 architect
-- **Related:** [MODEL_SELECTION_AND_ONBOARDING.md](../MODEL_SELECTION_AND_ONBOARDING.md), [PRODUCT_REQUIREMENTS.md](../PRODUCT_REQUIREMENTS.md), [INTERFACE_CONTRACTS.md](../INTERFACE_CONTRACTS.md), [ADR-0015](ADR-0015-model-intelligence-responsibility-separation.md), [LICENSING_RESEARCH.md](../LICENSING_RESEARCH.md)
+- **Related:** [MODEL_SELECTION_AND_ONBOARDING.md](../MODEL_SELECTION_AND_ONBOARDING.md), [PRODUCT_REQUIREMENTS.md](../PRODUCT_REQUIREMENTS.md), [INTERFACE_CONTRACTS.md](../INTERFACE_CONTRACTS.md), [ADR-0015](ADR-0015-model-intelligence-responsibility-separation.md), [ADR-0018](ADR-0018-phase1-model-selection-contract-subset.md), [LICENSING_RESEARCH.md](../LICENSING_RESEARCH.md)
+- **Note:** The Phase 1 contract subset (roles, profile voice settings default off, blocked-voice behavior) is accepted separately in ADR-0018; this ADR remains Proposed for engine selection, packaging, audio retention details and phase.
 
 ## Context
 

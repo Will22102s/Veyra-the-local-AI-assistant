@@ -14,18 +14,21 @@
 | Architecture | Complete (blueprint; proposed interfaces) | ARCHITECTURE, SYSTEM_COMPONENTS, RUST_WORKSPACE_DESIGN, INTERFACE_CONTRACTS, DATA_FLOW, STORAGE_DESIGN |
 | Research | Complete, dated 2026-12-24, sources cited | Six research documents in `docs/` + voice/selection notes in MODEL_SELECTION_AND_ONBOARDING |
 | Model selection & onboarding addendum | Complete (design; Proposed) | MODEL_SELECTION_AND_ONBOARDING; updated requirements/scope/roadmap/contracts/storage; ADR-0015…0017 |
-| Governance | Complete | THREAT_MODEL, RISK_REGISTER, ASSUMPTIONS, OPEN_DECISIONS, ADR_INDEX, 17 ADRs (9 accepted, 8 proposed) |
+| Governance | Complete | THREAT_MODEL, RISK_REGISTER, ASSUMPTIONS, OPEN_DECISIONS (D-01…D-24), ADR_INDEX, 19 ADR files (11 accepted, 8 proposed) |
+| Phase 0 closure review | Complete (2026-12-24) | `docs/reviews/PHASE_0_CLOSURE_REVIEW.md` — five independent subagent reviews integrated; corrections applied; verdict READY WITH CONDITIONS |
 | Agent/project instructions | Complete | AGENTS.md, ENGINEERING_CONVENTIONS.md, agent-context.md, opencode.json, .obsidian config, .graphifyignore |
 | Readiness/planning | Complete | PHASE_0_READINESS.md, PHASE_1_BACKLOG.md, phases/PHASE_0_FOUNDATION.md |
 | Implementation verification | Not applicable | No build/test suite exists yet |
 
 ## 2. Decisions in force
 
-- **Accepted (9):** ADR-0001 modular monolith workspace; ADR-0002 runtime-agnostic inference
-  port; ADR-0003 centralized host–client architecture; ADR-0004 local-first/no cloud core;
-  ADR-0005 model identity/display name/profile separation; ADR-0006 SQLite system of record;
-  ADR-0007 deny-by-default permissions; ADR-0008 documentation/knowledge governance;
-  ADR-0015 separated model-intelligence responsibilities and target-scoped selection.
+- **Accepted (11 files):** ADR-0001 modular monolith workspace; ADR-0002 runtime-agnostic
+  inference port; ADR-0003 centralized host–client architecture; ADR-0004 local-first/no cloud
+  core; ADR-0005 model identity/display name/profile separation + Amendment 1 (role +
+  artifact manifest in identity); ADR-0006 SQLite system of record; ADR-0007 deny-by-default
+  permissions; ADR-0008 documentation/knowledge governance; ADR-0015 separated
+  model-intelligence responsibilities and target-scoped selection; ADR-0018 Phase 1
+  model-selection/voice-profile contract subset.
 - **Proposed (8, not in force):** ADR-0009 llama.cpp sidecar (S-1/D-05); ADR-0010 transport,
   discovery, pairing (S-2/D-06); ADR-0011 encryption at rest (S-3/D-07); ADR-0012 Tauri v2
   desktop UI (D-08); ADR-0013 Apache-2.0 (D-01); ADR-0014 platform priorities (D-02);
@@ -59,13 +62,14 @@ Full list: [OPEN_DECISIONS.md](../OPEN_DECISIONS.md).
 
 | Check | Result |
 |---|---|
-| Required document set exists | Passed — 31/31 required files present (incl. addendum) |
-| ADR files referenced by `ADR_INDEX.md` exist | Passed — 17/17 present; status headers match the index |
+| Required document set exists | Passed — 32/32 required files present (incl. addendum + closure review) |
+| ADR files referenced by `ADR_INDEX.md` exist | Passed — 19/19 present; status headers match the index |
 | Internal Markdown links resolve | Passed — 0 broken relative links; 0 broken wikilinks (vault-root aware) |
 | No application code / dependencies created | Confirmed — no Cargo files, `crates/` or `apps/`; no packages installed |
 | Global OpenCode config and Python Desktop Release Auditor untouched | Confirmed — Phase 0 wrote only inside `Project_Veyra` and `/tmp/opencode/research` |
 | Research sources and dates recorded | Confirmed in the research documents and MODEL_SELECTION_AND_ONBOARDING (2026-12-24) |
-| Graphify refresh | Passed — graph refreshed after the addendum; follow-up query resolved expected notes; output in gitignored `graphify-out/` |
+| Graphify refresh | Passed — 630 nodes / 922 edges from 35 Markdown files after closure review; follow-up query resolved expected notes; output in gitignored `graphify-out/`. Graphify MCP repo connected; durable notes saved with `remember` (pending review/consolidation) |
+| Closure review | Complete — five independent read-only subagent reviews executed (A1–A5), reports reconciled, corrections applied; verdict READY WITH CONDITIONS; see `docs/reviews/PHASE_0_CLOSURE_REVIEW.md` |
 
 No Rust build, test, lint or security scan was run because no code exists. The Rust
 toolchain was observed as available (`~/.cargo/bin/rustc` 1.100.1) but not exercised.
@@ -81,11 +85,15 @@ toolchain was observed as available (`~/.cargo/bin/rustc` 1.100.1) but not exerc
 
 ## 6. Next steps
 
-1. Owner reviews [PHASE_0_READINESS.md](../PHASE_0_READINESS.md) and decides D-01, D-02, D-03.
-2. If approved, start Phase 1 at M0/M1 and schedule spikes S-1/S-2/S-3
-   ([PHASE_1_BACKLOG.md](../PHASE_1_BACKLOG.md)); Phase 1 includes model roles, General/Coding
-   profile schema, estimator v0, selection interfaces and local-import preflight/verification.
-3. Resolve D-05, D-06, D-07 as spikes complete; update ADRs and this status page.
-4. Phase 2 remains gated on Phase 1 exit criteria, D-08/D-10 and addendum decisions
-   D-16…D-20 (voice engines, auto-selection policy, calibration thresholds, voice packaging,
-   candidate catalog).
+1. Owner reviews [PHASE_0_READINESS.md](../PHASE_0_READINESS.md) and
+   [reviews/PHASE_0_CLOSURE_REVIEW.md](../reviews/PHASE_0_CLOSURE_REVIEW.md); decides D-01,
+   D-02, D-03 (incl. ADR-0018 subset) and D-23 (execution waves).
+2. If approved, start Phase 1 at M0/M1 and schedule spikes S-3 (before M1-04 schema freeze),
+   S-1 and S-2 ([PHASE_1_BACKLOG.md](../PHASE_1_BACKLOG.md)); Phase 1 includes M2 runtime
+   abstraction/mock/contract suite, model roles, General/Coding profile schema, estimator v0
+   (performance may be `Unknown`), selection interfaces, local-import selection/preflight/
+   verification/license recording, host `/v1/events`, idempotency and local-admin auth (D-21).
+3. Resolve D-05, D-06, D-07, D-15, D-21, D-22 as spikes complete; update ADRs and this status page.
+4. Phase 2 remains gated on Phase 1 exit criteria, D-08/D-10/D-12 and addendum decisions
+   D-16…D-20/D-24 (voice engines, auto-selection policy, calibration thresholds, voice
+   packaging/audio retention, candidate catalog, mobile platform boundary).

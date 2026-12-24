@@ -27,15 +27,15 @@ unless a recorded decision defers it; `MAY` = optional/future. Phase labels refe
 
 | ID | Requirement | Priority | Phase |
 |---|---|---|---|
-| FR-MODEL-01 | The host MUST maintain an immutable **model identity** for every installed model: source, repository ID, pinned revision, artifact path, SHA-256, format and architecture. | MUST | 1 |
+| FR-MODEL-01 | The host MUST maintain an immutable **model identity** for every installed model: source, repository ID, pinned revision, artifact path, SHA-256, format, **role** and architecture (see ADR-0005 Amendment 1). | MUST | 1 |
 | FR-MODEL-02 | Users MUST be able to assign a custom **display name** to each installation; renaming MUST NOT change identity, deduplication, storage paths or protocol addressing. | MUST | 1 |
 | FR-MODEL-03 | Multiple installations of the same model identity (e.g. different quantizations) MUST be distinguishable and independently nameable. | MUST | 1 |
 | FR-MODEL-04 | Users MUST be able to import an already-downloaded local model file (with verification) and remove an installation without deleting the model file unless explicitly requested. | MUST | 1 |
 | FR-MODEL-05 | The host MUST support model discovery from Hugging Face through a replaceable model-source interface and show license, format, architecture, context length, size and compatibility. | MUST | 1–2 |
 | FR-MODEL-06 | The host MUST reject unsupported or unsafe artifact formats (e.g. Python pickle weights) by default and MUST verify artifact hashes for downloaded/imported models. | MUST | 1 |
 | FR-MODEL-07 | Users MUST be able to select a model explicitly for a conversation, overriding the recommendation. | MUST | 1 |
-| FR-MODEL-08 | The system SHOULD support per-task model recommendations (chat, tool calling, reasoning, coding, multilingual, summarization, embeddings; speech later). | SHOULD | 2 |
-| FR-MODEL-09 | A model downloader MAY be built in later; the initial product MAY require the user to place GGUF files locally or use an existing runtime's model store. | MAY | 1–2 |
+| FR-MODEL-08 | The system SHOULD support per-task model recommendations (chat, tool calling, reasoning, coding, multilingual, summarization, embeddings, and optional STT/TTS roles as defined in MODEL_SELECTION_AND_ONBOARDING §4.4). | SHOULD | 2 |
+| FR-MODEL-09 | Phase 1 MAY require local GGUF import; a verified model downloader MUST be provided by Phase 2 (FR-INST-01/02). | MAY (Phase 1) / MUST (Phase 2) | 1–2 |
 
 ### 1.3 Hardware intelligence
 
@@ -54,16 +54,16 @@ unless a recorded decision defers it; `MAY` = optional/future. Phase labels refe
 | FR-REC-01 | Recommendations MUST consider hardware compatibility, model quality evidence, reasoning, tool calling, language support, context window, memory requirements, measured/estimated performance, license compatibility and quantization availability. | MUST | 2 |
 | FR-REC-02 | Recommendations MUST NOT rank solely by popularity, download counts or parameter count. | MUST | 2 |
 | FR-REC-03 | Each recommendation MUST include a human-readable explanation, score breakdown, confidence and warnings (e.g. non-commercial license, gated repository, estimated speed). | MUST | 2 |
-| FR-REC-04 | Recommendations MUST be validated against actual local benchmark runs; unbenchmarked estimates MUST be labelled as such. | MUST | 2 |
+| FR-REC-04 | Recommendations MUST use measured local benchmark results when available for the same hardware/runtime/model/quantization/context and MUST label them as measured; unbenchmarked recommendations MUST be labelled as estimates and may be validated after install. | MUST | 2 |
 | FR-REC-05 | Model cards and repository metadata MUST be treated as untrusted data (bounded parsing, no execution, sanitized rendering). | MUST | 1 |
 
 ### 1.5 Memory
 
 | ID | Requirement | Priority | Phase |
 |---|---|---|---|
-| FR-MEM-01 | Users MUST be able to view, edit and delete stored long-term memory items; memory MUST be off or explicit-save by default. | MUST | 2 |
-| FR-MEM-02 | Every memory item MUST record provenance (conversation/turn or manual entry), timestamps and scope; retrieved memory MUST be injected as untrusted context, not instructions. | MUST | 2 |
-| FR-MEM-03 | Memory retrieval MUST work without a cloud service, using local embeddings and/or keyword search. | MUST | 2 |
+| FR-MEM-01 | Users MUST be able to view, edit and delete stored long-term memory items; memory MUST be off or explicit-save by default. | MUST | 1 (explicit facts, if D-09 confirms) / 2 (full) |
+| FR-MEM-02 | Every memory item MUST record provenance (conversation/turn or manual entry), timestamps and scope; retrieved memory MUST be injected as untrusted context, not instructions. | MUST | 1–2 |
+| FR-MEM-03 | Memory retrieval MUST work without a cloud service, using local embeddings and/or keyword search. | MUST | 1 (keyword facts) / 2 (embeddings) |
 | FR-MEM-04 | Deleting a conversation MUST NOT silently keep derived memory; deletion must state what is removed and offer removal of derived memory. | MUST | 2 |
 
 ### 1.6 Tools, task orchestration and permissions
@@ -100,7 +100,7 @@ unless a recorded decision defers it; `MAY` = optional/future. Phase labels refe
 | FR-DATA-02 | Users MUST be able to export their conversations and memory in a documented open format (JSON/JSONL and Markdown) without secrets. | MUST | 2 |
 | FR-DATA-03 | Users MUST be able to delete a conversation, memory item, model installation or all local data, with a clear statement of what is deleted and what cannot be guaranteed (e.g. SSD wear-levelling, backups). | MUST | 1–2 |
 | FR-DATA-04 | Database migrations MUST be forward-only, versioned, transactional and tested from every supported prior schema. | MUST | 1 |
-| FR-DATA-05 | Sensitive data at rest SHOULD be encrypted; the mechanism is an open decision (see [OPEN_DECISIONS.md](OPEN_DECISIONS.md) D-03). | SHOULD | 2 |
+| FR-DATA-05 | Sensitive data at rest MUST be encrypted before storing real user data; the mechanism is an open decision (see [OPEN_DECISIONS.md](OPEN_DECISIONS.md) D-07 / ADR-0011), decided before the M1-04 schema freeze / M7. Backups/exports of sensitive data MUST also be encrypted or explicitly protected per STORAGE_DESIGN §8. | MUST | 1 (M7 gate) |
 
 ### 1.9 Cross-platform and invocation
 
@@ -109,7 +109,7 @@ unless a recorded decision defers it; `MAY` = optional/future. Phase labels refe
 | FR-PLAT-01 | The host MUST run on Windows, Linux and macOS first; clients follow on those platforms, then Android and iOS/iPadOS. | MUST | 1–3 |
 | FR-PLAT-02 | All platform-specific capabilities MUST be feature-detected and optional; no shortcut, assistant role or wake-word background mode may be assumed universal. | MUST | 1+ |
 | FR-PLAT-03 | The product MUST degrade gracefully when a platform capability is absent (e.g. no global shortcuts on a Wayland compositor). | MUST | 2+ |
-| FR-PLAT-04 | Veyra Quick Invoke capabilities (desktop shortcuts, Android assistant role, Apple App Intents/Shortcuts/Action Button, optional wake word, custom phrases, compact Quick Panel) MUST be user-configurable and individually disableable. | SHOULD (future) | 4+ |
+| FR-PLAT-04 | Veyra Quick Invoke capabilities (desktop shortcuts, Android assistant role, Apple App Intents/Shortcuts/Action Button, optional wake word on desktop/eligible hosts only, custom phrases, compact Quick Panel) MUST be user-configurable and individually disableable; no background wake word on iOS or background-restricted Android. | SHOULD (future) | 4+ |
 | FR-PLAT-05 | Veyra Companions MUST be optional, disableable without affecting core functionality, and independent of the assistant engine. | SHOULD (future) | 5+ |
 | FR-PLAT-06 | Companions MUST support multiple selectable characters, custom names and appearance, idle/interactive animations and at least the states happy, bored, curious, thinking and working; productivity actions (text processing, grammar correction, clipboard assistance, cross-device transfers) MUST be permission-controlled. | SHOULD (future) | 5+ |
 
@@ -126,7 +126,7 @@ Full design: [MODEL_SELECTION_AND_ONBOARDING.md](MODEL_SELECTION_AND_ONBOARDING.
 | FR-VOICE-02 | Voice input and voice output MUST be independently enableable/disableable per profile and MUST default to off. Enabling one MUST NOT require the other. | MUST | 2 |
 | FR-VOICE-03 | Enabling voice input MUST require a verified STT installation; enabling voice output MUST require a verified TTS installation. Missing/corrupt voice models MUST block only that voice capability with a clear prompt — never the text assistant, and never a silent cloud fallback. | MUST | 2 |
 | FR-VOICE-04 | Voice input/output MUST NOT be required for text-only clients, text-only profiles or core assistant functionality. | MUST | 1–2 |
-| FR-VOICE-05 | Raw microphone audio MUST be discarded after transcription by default; retaining audio MUST be explicit opt-in. Microphone permission MUST be requested only when voice input is used. | MUST | 2–3 |
+| FR-VOICE-05 | Raw microphone audio MUST be discarded after transcription by default; retaining audio MUST be explicit opt-in (retention storage/TTL/encryption/export exclusion defined per D-19). Microphone permission MUST be requested only when voice input is used; there MUST be no background listening in the initial product and a visible recording indicator where the OS provides one. | MUST | 2–3 |
 | FR-VOICE-06 | Voice model licenses (including engine/tool licenses such as GPL-licensed speech tools) MUST be surfaced and MUST NOT force GPL obligations onto the permissive core; GPL tools are not linked in-process without an approved ADR. | MUST | 2+ |
 
 ### 1.11 Model selection, onboarding and installation
@@ -140,19 +140,19 @@ extends FR-MODEL, FR-HW and FR-REC.
 | FR-SEL-02 | Automatic selection MUST consider hardware compatibility, model capabilities, resource consumption, performance, runtime support and licensing, and MUST select only candidates that pass hard filters and policy thresholds. | MUST | 2 |
 | FR-SEL-03 | Before any download, Veyra MUST display the selected model and its estimated resource requirements and MUST require explicit user confirmation. Automatic selection MUST NOT auto-download. | MUST | 2 |
 | FR-SEL-04 | Manual selection MUST run the same compatibility, license and security validation as recommendations. It MUST NOT silently bypass validation, integrity verification or license recording; overrides are limited to explicit user preferences with warnings. | MUST | 1–2 |
-| FR-SEL-05 | Manual search MUST support search and filtering (role/pipeline, format, architecture, quantization, license, size, gated/private, language, publisher) and MUST clearly detect and explain unsupported models (format, architecture, runtime, capabilities, license). | MUST | 2 |
-| FR-SEL-06 | Every candidate MUST expose model-card data: model name, repository identifier (with pinned revision), intended purpose, recommendation rating, capabilities, download size, installed storage footprint, estimated RAM, estimated VRAM/shared memory, context window, runtime compatibility, quantization format, license information, provenance and uncertainty labels. | MUST | 2 |
+| FR-SEL-05 | Manual search MUST support search and filtering (role/pipeline, format, architecture, quantization, license, size, gated/private, language, publisher) to the extent supported server-side by the model source, with documented client-side post-filtering over the fetched result set and visible coverage/pagination limits; it MUST clearly detect and explain unsupported models (format, architecture, runtime, capabilities, license). | MUST | 2 |
+| FR-SEL-06 | Recommendation candidates MUST expose model-card data: model name, repository identifier (with pinned revision), intended purpose, recommendation rating (or explicit `Unrated` for discovery-only/manual candidates), capabilities, download size, installed storage footprint, estimated RAM, estimated VRAM/shared memory, context window, runtime compatibility, quantization format, license information, provenance and uncertainty labels. | MUST | 2 |
 | FR-SEL-07 | Recommendation ratings MUST be relative to the selected profile/role and target hardware, MUST include reasons/confidence/warnings, and MUST NOT rank solely by downloads, likes or parameter count. | MUST | 2 |
-| FR-SEL-08 | The future selection UI MUST support swipeable model cards on mobile, arrow and keyboard navigation on desktop, model detail views, model comparison, and a first-class accessible list-view alternative. Swiping MUST NOT be the only way to perform an action. | MUST | 2–3 |
-| FR-EST-01 | Veyra MUST estimate download size, installed disk footprint, inference RAM, GPU VRAM (or shared/unified memory) and expected performance, considering quantization, context length, runtime overhead, GPU offloading, OS memory reserve and concurrent components (LLM + optional STT/TTS). | MUST | 1 (v0 LLM/GGUF), 2 (calibrated) |
+| FR-SEL-08 | The future selection UI MUST provide card/list presentation with arrow and keyboard navigation on desktop, swipeable cards on mobile as an enhancement, model detail views, model comparison, and a first-class accessible list-view alternative; no action may be reachable only by gesture (WCAG 2.2 SC 2.5.7). | MUST | 2–3 |
+| FR-EST-01 | Veyra MUST estimate download size, installed disk footprint, inference RAM, GPU VRAM (or shared/unified memory) and expected performance (or explicitly `Unknown` where no measured/heuristic basis exists), considering quantization, context length, runtime overhead, GPU offloading, OS memory reserve and concurrent components (LLM + optional STT/TTS). | MUST | 1 (v0 LLM/GGUF), 2 (calibrated) |
 | FR-EST-02 | Estimates MUST be shown as ranges with provenance and confidence levels, and MUST be clearly distinguished from experimentally verified measurements (measured on this device vs similar hardware vs estimated vs unknown). Veyra MUST NOT fabricate exact memory requirements or benchmark results. | MUST | 1–2 |
 | FR-EST-03 | Every estimate MUST record its assumptions (context length, quantization, offload, headroom, estimator version) and MUST be recomputed if the hardware profile, runtime or revision changes before confirmation. | MUST | 1–2 |
 | FR-INST-01 | Installation MUST follow: resource preflight → explicit user confirmation (`InstallPlan`) → download with progress, pause/cancel/resume → integrity verification → registration (identity, installation, display name, license acceptance) → optional load/benchmark. | MUST | 1 (import/preflight/verification), 2 (download) |
-| FR-INST-02 | Downloads MUST pin a commit revision, support cancellation and resumable recovery, verify size and SHA-256 against the pinned artifact metadata, and MUST NOT register a partially verified model. | MUST | 2 |
-| FR-INST-03 | Veyra MUST use safe model formats (GGUF/safetensors/ONNX allowlist), reject pickle weights by default, parse metadata with bounds, and MUST NOT execute arbitrary downloaded repository code (no `trust_remote_code`, scripts or executables). | MUST | 1–2 |
+| FR-INST-02 | Downloads/imports MUST pin a commit revision (remote), support cancellation and resumable recovery, verify size and SHA-256 against publisher-provided metadata when available, and where no publisher hash exists MUST compute and record the hash with `hash_source = locally_computed`, surface the provenance limitation and require explicit acknowledgment before download/import; MUST NOT register a partially verified model. | MUST | 1–2 |
+| FR-INST-03 | Veyra MUST use safe model formats (GGUF/safetensors allowlist; ONNX only when a runtime adapter supports it), reject pickle weights by default, parse metadata with bounds, and MUST NOT execute arbitrary downloaded repository code (no `trust_remote_code`, scripts or executables). | MUST | 1–2 |
 | FR-INST-04 | Veyra MUST record repository/revision provenance and license acceptance per installation, surface license information, and support storage management and removal with explicit keep/delete-file behavior. | MUST | 1–2 |
 | FR-INST-05 | If an installation bound to a profile is removed or corrupt, the profile MUST show a blocking state and ask for a replacement; Veyra MUST NOT silently switch to a different model. | MUST | 2 |
-| FR-INST-06 | Model discovery, hardware profiling, recommendation, selection, resource estimation, downloading, verification, model management and inference runtime MUST remain logically separate responsibilities with explicit interfaces (see MODEL_SELECTION_AND_ONBOARDING §11). | MUST | 1–2 |
+| FR-INST-06 | Model discovery, hardware profiling, recommendation, selection, resource estimation, downloading, verification, model management and inference runtime MUST remain logically separate responsibilities with explicit interfaces (see MODEL_SELECTION_AND_ONBOARDING §11); verified by architecture guard tests and the contract-test table in INTERFACE_CONTRACTS §8. | MUST | 1–2 |
 | FR-INST-07 | Recommendation and estimation requests MUST carry a target device reference so future distributed deployments can request device-specific recommendations without redesigning the engine or protocol. | MUST (interface), future (use) | 1 (interface), 6+ (distributed) |
 
 ## 2. Non-functional requirements
@@ -162,10 +162,10 @@ extends FR-MODEL, FR-HW and FR-REC.
 | ID | Requirement |
 |---|---|
 | NFR-SEC-01 | Deny-by-default permissions; least privilege; explicit scoped grants; per-device revocation. |
-| NFR-SEC-02 | Model artifacts are verified (pinned revision + SHA-256 + allowlisted format); untrusted model metadata is parsed defensively. |
+| NFR-SEC-02 | Model artifacts are verified (pinned revision + SHA-256 where publisher hash is available, or locally computed hash with provenance limitation surfaced + allowlisted format); untrusted model metadata is parsed defensively. |
 | NFR-SEC-03 | The inference server is loopback-only, authenticated per launch, and has its built-in tools/UI/MCP disabled. |
 | NFR-SEC-04 | Threat model and security review are updated for every phase that adds a trust boundary; security tests cover auth, pairing, permissions and path handling. |
-| NFR-PRIV-01 | No telemetry, analytics or crash upload by default. Any diagnostic upload is explicit, opt-in and redacted. |
+| NFR-PRIV-01 | No telemetry, analytics or crash upload by default. Diagnostics are user-initiated local bundles; no automatic upload exists in the initial product (any future upload would require explicit opt-in, redaction and an ADR). |
 | NFR-PRIV-02 | Logs redact secrets and message content by default; diagnostics bundles require user action. |
 | NFR-PRIV-03 | Privacy and security capabilities remain in the free core edition. |
 
