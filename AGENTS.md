@@ -215,7 +215,7 @@ cargo clippy --workspace --all-targets --locked -- -D warnings
 cargo test --workspace --locked
 cargo test --workspace --locked --no-default-features
 RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --locked
-cargo deny check   # cargo-deny 0.22.x; install: cargo install cargo-deny --locked --version 0.22.3
+cargo deny check   # cargo-deny 0.22.2 (matches pinned CI action; M0 also verified 0.22.3); install: cargo install cargo-deny --locked --version 0.22.2
 ```
 
 - `rust-toolchain.toml` pins MSRV `1.95.0`; `RUSTUP_TOOLCHAIN=stable cargo ...` (1.100.1 at

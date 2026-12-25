@@ -1,4 +1,4 @@
-# cargo-deny configuration (verified with cargo-deny 0.22.3).
+# cargo-deny configuration (pinned CI action runs cargo-deny 0.22.2; M0 also verified 0.22.3).
 # Policy: docs/RUST_WORKSPACE_DESIGN.md §10; license research: docs/LICENSING_RESEARCH.md §4.
 # Default checks never enable --all-features; SQLCipher/OpenSSL stays opt-in after D-07.
 
@@ -33,7 +33,25 @@ allow = [
     "CC0-1.0",
 ]
 confidence-threshold = 0.93
-exceptions = []
+# D-07 conditional SQLCipher policy (owner approval 2026-12-25):
+# libsqlite3-sys 0.41.0 pins build-dependency sqlcipher-src = "=421.0.0" when the
+# optional bundled-sqlcipher feature is activated. sqlcipher-src declares
+# `MIT AND BSD-3-Clause AND blessing AND WTFPL`. MIT and BSD-3-Clause are already
+# allowlisted; SQLite's `blessing` and LibTomCrypt's `WTFPL` are accepted ONLY for
+# this exact crate version, not globally. Attribution/notice obligations are
+# recorded in THIRD_PARTY_NOTICES.md and licenses/. The exception is intentionally
+# present before activation; cargo-deny may emit an unused-license-exception warning
+# while SQLCipher is not linked. Re-audit before changing the version.
+# Activation note (S-3): sqlcipher-src 422.0.0 may enter a lockfile via optional wasm
+# paths and is outside this =421.0.0 exception; confirm the resolved lockfile and the
+# default-feature workspace CI graph contain only 421.0.0+sqlcipher-4.21.0-... before
+# relying on this policy.
+# cargo-deny 0.22.x exception schema note: version constraints are part of the
+# package spec in `crate` (`name@version` = exact version); a separate `version`
+# key is rejected by 0.22.2/0.22.3 deserialization.
+exceptions = [
+    { crate = "sqlcipher-src@421.0.0", allow = ["blessing", "WTFPL"] },
+]
 
 [licenses.private]
 ignore = false
