@@ -1,0 +1,8 @@
+{
+  "error": {
+    "code": "permission_denied",
+    "message": "The user denied read access to the requested folder.",
+    "retryable": false,
+    "details": { "request_id": "req_00000000-0000-7000-8000-000000000001" }
+  }
+}

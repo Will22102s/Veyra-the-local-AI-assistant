@@ -1,7 +1,7 @@
 # Veyra — Interface Contracts
 
-- **Status:** Phase 0 baseline; **Proposed** (validated by Phase 1 contract tests and spikes)
-- **Date:** 2026-12-24
+- **Status:** Phase 0 baseline; **Proposed** — M1/M2 core, protocol and platform contracts implemented and tested where gates allow; storage schema remains provisional/unfrozen, and spikes S-1/S-2/S-3 have not accepted or changed any owner decision
+- **Date:** 2026-12-25 (Wave 1A reconciliation)
 - **Related:** [ARCHITECTURE.md](ARCHITECTURE.md), [RUST_WORKSPACE_DESIGN.md](RUST_WORKSPACE_DESIGN.md), [DATA_FLOW.md](DATA_FLOW.md), [STORAGE_DESIGN.md](STORAGE_DESIGN.md)
 
 This document is the canonical contract reference for Phase 1. Signatures are indicative
@@ -26,12 +26,13 @@ meaning. Wire formats are versioned (`protocol_version = "1.0"`).
 | `SelectionSessionId` | `sel_` + UUIDv7 | Selection/onboarding session |
 | `DownloadJobId` | `dl_` + UUIDv7 | Download job (Phase 2) |
 | `RequestId` | `req_` + UUIDv7 | Idempotency/correlation ID for requests |
+| `ConfirmationId` | `conf_` + UUIDv7 | Identifier of a persisted, confirmed `InstallPlan`; the only plan reference accepted by `DownloadManager::start` |
 | `AttachmentId` | `att_` + UUIDv7 | Reserved for future attachments (not in schema v1) |
 | `ModelHandleId` | `mh_` + UUIDv7 | Ephemeral runtime load handle |
 | `EventId` | `evt_` + UUIDv7 | Per emitted event |
 | `TargetDeviceId` | tagged: `Host(HostId)` or `Device(DeviceId)` | Host today; paired device in future distributed mode |
 | `Actor` | `LocalAdmin` or `Device(DeviceId)` | Confirmation/acceptance/audit actor; local CLI/admin is not a paired device |
-| Timestamps | RFC 3339 UTC, millisecond precision | e.g. `2026-12-24T21:00:00.000Z` |
+| Timestamps | RFC 3339 UTC, millisecond precision | e.g. `2026-12-24T21:00:00.000Z`; `Timestamp` clamps construction to years 1–9999 so formatting always emits RFC 3339 |
 | Hashes | lowercase hex | SHA-256 = 64 chars |
 | Revisions | 40-char git commit SHA | Never a branch or tag for downloads |
 
@@ -90,7 +91,7 @@ pub struct Installation {
     pub display_name: String,             // user-editable, 1..=80 grapheme clusters
     pub enabled: bool,
     pub default_for: Vec<TaskProfile>,    // e.g. [Chat, ToolCalling]
-    pub local_path: PathBuf,              // host-local, never sent on the wire
+    pub local_path: PathBuf,              // relative to model store root; never sent on the wire
     pub verification: VerificationState,  // Verified { sha256, verified_at } | Missing | Corrupt
     pub installed_at: Timestamp,
     pub updated_at: Timestamp,
@@ -100,9 +101,14 @@ pub struct Installation {
 Rules:
 
 - `display_name` is presentation only. Lookups, deduplication, protocol addressing and
-  logs use `InstallationId` / `ModelIdentityId`.
+  logs use `InstallationId` / `ModelIdentityId`. Names are validated as 1..=80 grapheme
+  clusters and must not contain control characters.
 - Renaming updates only `display_name` and `updated_at`.
 - Two installations may share a display name; clients disambiguate with short identity/quant.
+- `local_path` is a non-empty path relative to the model store root with no `..`, root or
+  prefix component; it is host-local and never serialized on the wire.
+- `VerificationState::Verified.sha256` is a lowercase 64-character SHA-256 and must be
+  recorded with the verification timestamp (`verified_at`); schema storage must not drop it.
 - Removing an installation never removes a model file still referenced by another
   installation unless the user explicitly deletes the file.
 
@@ -274,8 +280,14 @@ graceful fallback for every `Unsupported`/`Unknown` capability (see CROSS_PLATFO
 `InferenceRuntime` is the **engine-facing port** from `veyra-core`. It is implemented by
 `RuntimeManager` in `veyra-inference`; concrete adapters implement the internal
 `RuntimeBackend` trait in `veyra-inference` (never seen by the engine). The engine calls
-`ensure_loaded`/`generate`/`unload` only through this port; the manager enforces memory
-reservations, the per-model single-writer queue, and health/restart policy.
+`ensure_loaded`/`generate`/`unload` only through this port.
+
+**M2-01 implementation status:** `RuntimeManager` is a minimal pass-through over one
+configured `RuntimeBackend` plus the deterministic mock backend and shared adapter contract
+suite. The target manager behavior — memory reservations, per-model single-writer queue,
+health checks and lazy restart with backoff — is M4-04 and remains gated on S-1 + D-05; it is
+not part of M2-01 and must not be assumed present. No production `llama.cpp` or
+OpenAI-compatible adapter exists in M1/M2.
 
 ```rust
 #[async_trait]
@@ -424,6 +436,8 @@ pub trait Tool: Send + Sync {
 }
 // Single discovery port: `ModelSource` (no separate `ModelDiscovery` trait).
 
+// Trait and supporting types live in veyra-core::ports; PlatformError lives in
+// veyra-core::error. Implementations live in veyra-platform.
 pub trait SecretStore: Send + Sync {
     fn get(&self, key: &SecretKey) -> Result<Option<SecretBytes>, PlatformError>;
     fn set(&self, key: &SecretKey, value: &SecretBytes) -> Result<(), PlatformError>;
@@ -431,18 +445,32 @@ pub trait SecretStore: Send + Sync {
     fn capability(&self) -> SecretStoreCapability; // OsKeychain | FileFallback | None
 }
 
+pub trait ResourceEstimator { /* see §4.1 */ }
+pub trait RecommendationEngine { /* see §4.1 */ }
 #[async_trait] pub trait SelectionService { /* see §4.1 */ }
+#[async_trait] pub trait DownloadManager { /* see §4.1 */ }
+pub trait VerificationService { /* see §4.1 */ }
 #[async_trait] pub trait ModelRegistry { /* identity/installation/profile bindings/license/storage accounting */ }
 #[async_trait] pub trait BenchmarkService { /* Phase 2; run suite -> BenchmarkRecord -> CalibrationStore */ }
 ```
 
-Platform service traits in `veyra-platform` (Phase 1): `Paths`, `OsInfo`, `SecureRandom`,
-`SingleInstance`, `PowerHints`, `LocalNetworkInfo`, `SecretStore`; each returns
-`Result<_, PlatformError>` and reports capability (`Supported`/`Unsupported(reason)`).
-`Clock` and `IdGenerator` are small core traits injected for deterministic tests.
+**Ownership resolution:** core defines the `SecretStore` port, `SecretKey` (1..=128 ASCII
+chars from `[a-z0-9_.-]`), `SecretBytes` (redacted `Debug`/`Display`, zeroized on drop),
+`SecretStoreCapability`, and `PlatformError` so platform implementations can depend on core
+without a cycle. `veyra-platform` implements the trait (`OsKeychain` only for real
+implementations; `FileFallback`/D-15 fallback is not implemented until D-15 is decided).
+Other platform service traits/implementations in `veyra-platform` (Phase 1) are `Paths`,
+`OsInfo` (platform trait; distinct from the core `OsInfo` data struct), `SecureRandom`,
+`SingleInstance`, `PowerHints` and `LocalNetworkInfo`; unsupported operations report
+`PlatformError::Unsupported`/`Unavailable`.
 
-`HardwareProfile`, `ToolDescriptor`, `ToolOutput`, `ModelSearchQuery`, `ModelRepoInfo`,
-`ResolvedArtifact` shapes are defined in §6 and in the respective research docs.
+`HardwareProfile`, `OsInfo`, `PlatformCapability`, `ToolDescriptor`, `ToolOutput`,
+`ModelSearchQuery`, `ModelRepoInfo` and `ResolvedArtifact` are defined in `veyra-core`
+(`selection.rs`, `capabilities.rs`, `permissions.rs`); `veyra-hardware` probes and model
+sources are not part of M1/Wave 1A. `Clock` and `IdGenerator` are small core traits injected
+for deterministic tests; fakes live in `veyra-core::testing` behind the non-default
+`test-util` feature. Selection/verification/download/registration ports are traits plus pure
+state types/fakes in M1-08 only; real selection pipelines remain Wave 1B M3-09.
 
 ### 4.1 Model selection, estimation and installation ports (ADR-0018 Phase 1 contract subset)
 
@@ -685,6 +713,8 @@ device authentication and authorization.
 | POST | `/v1/pairing/start` | Open pairing window; returns QR payload/code | local admin only |
 | POST | `/v1/pairing/claim` | Client claim (QR secret or SPAKE2 message) | pairing window |
 | POST | `/v1/pairing/confirm` | Complete key exchange, issue device credential | pairing window |
+| POST | `/v1/auth/challenge` | Begin device-key re-authentication challenge (session bootstrap; S-2 gap, final shape pending D-06) | device key proof (unauthenticated bootstrap) |
+| POST | `/v1/auth/token` | Exchange signed challenge for short-lived bearer session token (S-2 gap, final shape pending D-06) | device key proof |
 | GET | `/v1/devices` | List paired devices | `devices.read` |
 | PATCH | `/v1/devices/{device_id}` | Rename / change scopes | `devices.manage` |
 | DELETE | `/v1/devices/{device_id}` | Revoke device and sessions | `devices.manage` |
@@ -749,7 +779,11 @@ by loopback alone (TCP loopback does not identify the OS user). They require an 
 local-admin credential bound to the host OS user (e.g. secret in `SecretStore`/OS-user-only
 protected file, or OS peer-credential check via Unix socket/named pipe), verified on every
 request; the mechanism is finalized in D-21/M6. Paired LAN devices never receive local-admin
-authority.
+authority. Spike S-2 ([S-2_DEVICE_PAIRING_TLS_SPIKE.md](reviews/S-2_DEVICE_PAIRING_TLS_SPIKE.md))
+proposes a loopback-only local-admin token kept in `SecretStore` with constant-time compare
+and a future Unix-socket/named-pipe peer-credential option; this is a recommendation only,
+not an accepted decision. The `POST /v1/auth/*` session bootstrap endpoints above are
+tracked from S-2 and must be finalized under D-06/M6 before pairing/session code is written.
 
 **Security-sensitive settings:** changing LAN exposure, bind address/interface, retention or
 logging policy requires `host.admin` or local-admin authentication, not a default paired
@@ -818,6 +852,12 @@ data: {"protocol_version":"1.0","event_id":"evt_...","event_seq":42,"host_id":"h
 - Heartbeat comments (`: keepalive`) every 15 s when idle.
 - Streams terminate after a terminal event; the client must not assume the HTTP connection
   staying open means the turn is alive.
+- Unknown fields are ignored. An unknown future event `type` deserializes to
+  `ServerEvent::Unknown` so clients can ignore it; it is not re-emitted as its original typed
+  payload and must not be treated as a known turn/host event. Envelope serialization places
+  `type` and `data` after `ts` (JSON object member order is not semantically significant).
+- `EventEnvelope::validate()` enforces that turn events carry `conversation_id` and
+  `turn_id`, while host-level events carry neither.
 
 Permission decision (must come from the originating device or local admin):
 
@@ -842,53 +882,155 @@ POST /v1/turns/{turn_id}/permission
 }
 ```
 
-Stable codes (non-exhaustive, additive): `validation_failed`, `unauthenticated`,
-`permission_denied`, `not_found`, `conflict`, `model_not_found`, `model_incompatible`,
-`runtime_unavailable`, `resource_exhausted`, `turn_cancelled`, `timeout`, `storage_error`,
-`unsupported`, `rate_limited`, `internal_error`. HTTP status: 400/422 validation, 401
-unauthenticated, 403 permission, 404 not found, 409 conflict/idempotency, 429 rate limit,
-503 runtime unavailable, 500 internal.
+**Source of truth:** `veyra_protocol::ErrorCode` defines all **43** stable `snake_case` wire
+codes and their HTTP status/retryability (`veyra-protocol/src/error.rs`). Core
+`VeyraError` keeps the 16-category taxonomy from `ARCHITECTURE.md` §8; its generic mapping
+uses only matching codes, and additive codes are constructed explicitly at the protocol
+boundary as `ErrorCode`/`ApiError` (never by copying raw `VeyraError` payload text). Core
+`WireError` is the persisted/SSE shape `{code, message, retryable, details?}`; protocol
+`ApiError` is the HTTP wire shape.
 
-Model-selection/installation additions (additive within v1): `no_compatible_candidates`,
-`recommendation_unavailable`, `unsupported_format`, `unsupported_architecture`,
-`runtime_incompatible`, `license_not_accepted`, `license_policy_blocked`,
-`gated_repo_requires_token`, `revision_not_found`, `metadata_invalid`, `insufficient_disk`,
-`insufficient_memory`, `network_unavailable`, `download_cancelled`,
-`download_failed_retryable`, `resume_not_supported`, `integrity_mismatch`,
-`runtime_load_failed`, `voice_model_missing`, `selection_stale`, `storage_path_invalid`,
-`local_admin_required`, `origin_device_mismatch`, `hash_source_unavailable`.
-Exact meanings and recovery actions are in
+Stable codes (all 43):
+
+- Base: `validation_failed`, `unauthenticated`, `permission_denied`, `not_found`,
+  `conflict`, `model_not_found`, `model_incompatible`, `runtime_unavailable`,
+  `resource_exhausted`, `turn_cancelled`, `timeout`, `storage_error`, `transport_error`,
+  `protocol_error`, `unsupported`, `rate_limited`, `internal_error`.
+- Model selection, download and installation (additive within v1):
+  `no_compatible_candidates`, `recommendation_unavailable`, `unsupported_format`,
+  `unsupported_architecture`, `runtime_incompatible`, `license_not_accepted`,
+  `license_policy_blocked`, `gated_repo_requires_token`, `revision_not_found`,
+  `metadata_invalid`, `insufficient_disk`, `insufficient_memory`, `network_unavailable`,
+  `download_cancelled`, `download_failed_retryable`, `resume_not_supported`,
+  `integrity_mismatch`, `runtime_load_failed`, `voice_model_missing`, `selection_stale`,
+  `storage_path_invalid`, `local_admin_required`, `origin_device_mismatch`,
+  `hash_source_unavailable`.
+- Pairing (additive, S-2 gap; pending D-06): `pairing_failed`, `pairing_unavailable`.
+
+HTTP status mapping (`ErrorCode::http_status`): 422 for validation and most
+selection/format/license/preflight/integrity/path/stale/hash-source/no-candidate errors plus
+`protocol_error`/`model_incompatible`; 401 `unauthenticated`; 403 `permission_denied`,
+`local_admin_required`, `origin_device_mismatch`, `pairing_failed`, `pairing_unavailable`;
+404 `not_found`, `model_not_found`; 409 `conflict`, `turn_cancelled`, `download_cancelled`,
+`insufficient_disk`, `voice_model_missing`, `resume_not_supported`,
+`download_failed_retryable`; 429 `rate_limited`, `resource_exhausted`; 501 `unsupported`;
+503 `runtime_unavailable`, `insufficient_memory`, `runtime_load_failed`, `timeout`,
+`network_unavailable`, `transport_error`; 500 `storage_error`, `internal_error`.
+`retryable` is true only for `runtime_unavailable`, `resource_exhausted`, `timeout`,
+`transport_error`, `rate_limited`, `network_unavailable`, `download_failed_retryable` and
+`runtime_load_failed`. Exact additive meanings and recovery actions are in
 [MODEL_SELECTION_AND_ONBOARDING.md](MODEL_SELECTION_AND_ONBOARDING.md) §10.
 
 ### 5.5 Pairing messages (shape)
 
+These are the v1 shapes implemented in `veyra-protocol/src/pairing.rs` (format/length
+validation only; no pairing cryptography exists yet). Pairing window lifecycle, TLS suite,
+SPAKE2 group and canonical transcript are proposed by spike S-2
+([S-2_DEVICE_PAIRING_TLS_SPIKE.md](reviews/S-2_DEVICE_PAIRING_TLS_SPIKE.md)) and remain
+subject to D-06 / ADR-0010 before M6 pairing code is written.
+
 ```json
-// POST /v1/pairing/start (local admin) →
+// POST /v1/pairing/start request (local admin only)
+{ "v": 1, "ttl_seconds": 300, "allowed_scopes": ["chat", "models.read"] }
+
+// POST /v1/pairing/start response
 {
-  "pairing_id": "pair_...",
+  "pairing_id": "pair_<32 lowercase hex>",
   "expires_at": "2026-12-24T21:05:00.000Z",
   "qr_payload": {
     "v": 1,
-    "host_id": "host_...",
+    "host_id": "host_<32 hex>",
     "host_name": "Living Room PC",
-    "addresses": ["192.168.1.20:7443", "[fe80::1]:7443"],
-    "spki_sha256": "…",
-    "pairing_secret": "base64url-256-bit",
-    "pairing_id": "pair_..."
+    "addresses": ["192.168.1.20:7443"],
+    "spki_sha256": "<64 lowercase hex>",
+    "pairing_secret": "<43-char unpadded base64url: 32 bytes>",
+    "pairing_id": "pair_<32 lowercase hex>"
   },
   "short_code": "482913"
 }
 ```
 
-- QR flow: client proves knowledge of `pairing_secret` inside a TLS channel pinned to
-  `spki_sha256`; the secret is single-use and expires with the window.
-- Code flow: client and host run SPAKE2 over the same pinned TLS channel using
-  `short_code`; a wrong code fails without revealing an oracle for offline guessing beyond
-  the PAKE's online-attempt rate limit (host enforces ≤ 5 attempts per window, then closes it).
-- `confirm` exchanges long-term Ed25519 device public keys and returns the device credential
-  (device ID + signed certificate/token); private keys never leave the device secure storage.
-- Exact wire crypto (TLS suite, SPAKE2 group, transcript) is finalized in spike S-2 and
-  recorded in ADR-0010 before Phase 1 pairing code is written.
+- `PairingStartRequest.v` defaults to 1; `ttl_seconds` and `allowed_scopes` are optional.
+  `PairingStartResponse.short_code` is exactly six decimal digits; `pairing_secret` is 32
+  random bytes encoded as unpadded base64url (43 chars). The QR payload's `pairing_id` must
+  match the response `pairing_id`.
+
+```json
+// POST /v1/pairing/claim request (mode "qr" requires pairing_id + client_proof;
+// mode "code" requires spake2_msg and forbids client_proof)
+{
+  "v": 1,
+  "mode": "qr",
+  "pairing_id": "pair_<32 hex>",
+  "client_nonce": "<43-char base64url: 32 bytes>",
+  "device_public_key": "<43-char base64url: 32-byte Ed25519 public key>",
+  "device_name": "My Laptop",
+  "requested_scopes": ["chat"],
+  "client_proof": "<43-char base64url: 32 bytes>"
+}
+
+// POST /v1/pairing/claim response
+{
+  "v": 1,
+  "pairing_id": "pair_<32 hex>",
+  "host_id": "host_<32 hex>",
+  "host_name": "Living Room PC",
+  "host_public_key": "<43-char base64url: 32-byte Ed25519 public key>",
+  "spki_sha256": "<64 lowercase hex>",
+  "host_nonce": "<43-char base64url: 32 bytes>",
+  "granted_scopes": ["chat"],
+  "host_signature": "<86-char base64url: 64 bytes>",
+  "host_confirm": "<43-char base64url: 32 bytes>",
+  "spake2_msg": "<optional 44-char base64url: 'B' + 32-byte element>"
+}
+```
+
+- Code mode sends `spake2_msg` (`44` unpadded base64url chars; S-2 proposes `'A'` + 32-byte
+  element from the client, `'B'` + 32-byte element from the host) and omits `client_proof`;
+  QR mode sends `client_proof` and omits `spake2_msg`. `pairing_id` is required for QR mode
+  and optional for code mode. `device_name` is 1..=64 non-control characters; scopes are
+  validated lowercase identifiers without duplicates.
+
+```json
+// POST /v1/pairing/confirm request
+{
+  "v": 1,
+  "pairing_id": "pair_<32 hex>",
+  "client_confirm": "<43-char base64url: 32 bytes>",
+  "device_signature": "<86-char base64url: 64 bytes>"
+}
+
+// POST /v1/pairing/confirm response
+{
+  "v": 1,
+  "host_id": "host_<32 hex>",
+  "device_id": "dev_<32 hex>",
+  "device_name": "My Laptop",
+  "granted_scopes": ["chat"],
+  "paired_at": "2026-12-24T21:01:00.000Z",
+  "protocol_version": "1.0",
+  "credential": {
+    "v": 1,
+    "host_id": "host_<32 hex>",
+    "device_id": "dev_<32 hex>",
+    "device_public_key": "<43-char base64url: 32 bytes>",
+    "granted_scopes": ["chat"],
+    "paired_at": "2026-12-24T21:01:00.000Z",
+    "signature": "<86-char base64url: 64 bytes>"
+  }
+}
+```
+
+- The device credential is a **non-secret** signed record (device public key, device ID,
+  scopes, pairing timestamp and host signature); no bearer token or private key is embedded.
+  Short-lived session bearer tokens are obtained through the `/v1/auth/*` bootstrap endpoints
+  once finalized (S-2 gap, D-06).
+- S-2 proposes Ed25519 identity keys (`verify_strict`, reject weak keys), `dev_`/`host_`
+  IDs derived from a domain-separated truncated SHA-256 of the public key, SPKI SHA-256
+  pinning, bound `spki_sha256` in the SPAKE2 transcript, a 300 s window clamp (60–600 s) with
+  at most five attempts, single-use pairing state, and immediate revocation. All of these
+  remain proposals until D-06/ADR-0010; `pairing_failed` and `pairing_unavailable` are the
+  additive wire codes reserved for these flows.
 
 ### 5.6 Versioning rules
 
@@ -901,6 +1043,12 @@ Exact meanings and recovery actions are in
    still parse v1 responses after additive changes.
 
 ## 6. Hardware profile contract (v1)
+
+The contract types below are implemented in `veyra-core::selection` (`HardwareProfile`,
+`OsInfo`, `CpuInfo`, `MemoryInfo`, `GpuInfo`, `NpuInfo`, `DiskInfo`, `BackendStatus`,
+`FieldProvenance`, etc.) in M1. OS probes in `veyra-hardware` are Wave 1B/M3 and are not
+implemented in Wave 1A; fixtures and remaining `None` paths are tested with fabricated
+profiles only.
 
 ```rust
 pub struct HardwareProfile {

@@ -1,0 +1,4 @@
+id: 42
+event: text_delta
+data: {"protocol_version":"1.0","event_id":"evt_00000000-0000-7000-8000-000000000001","event_seq":42,"host_id":"host_0123456789abcdef0123456789abcdef","conversation_id":"00000000-0000-7000-8000-000000000010","turn_id":"00000000-0000-7000-8000-000000000020","ts":"2026-12-24T21:00:00.000Z","type":"text_delta","data":{"text":"Hello"}}
+

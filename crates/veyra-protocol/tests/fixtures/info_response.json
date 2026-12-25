@@ -1,0 +1,26 @@
+{
+  "protocol_version": "1.0",
+  "host_id": "host_0123456789abcdef0123456789abcdef",
+  "host_version": "0.1.0",
+  "protocol_versions": ["1.0"],
+  "capabilities": {
+    "streaming": true,
+    "tool_calling": { "kind": "native", "parallel": false },
+    "json_schema": true,
+    "reasoning": true,
+    "vision": false,
+    "audio_input": false,
+    "embeddings": false,
+    "sse_resume": true,
+    "host_events": true,
+    "max_body_bytes": 2097152
+  },
+  "platform_capabilities": {
+    "capabilities": [
+      {
+        "capability": "secure_storage",
+        "status": { "status": "unsupported", "reason": "no keychain" }
+      }
+    ]
+  }
+}

@@ -1,0 +1,23 @@
+{
+  "protocol_version": "1.0",
+  "event_id": "evt_00000000-0000-7000-8000-000000000002",
+  "event_seq": 43,
+  "host_id": "host_0123456789abcdef0123456789abcdef",
+  "conversation_id": "00000000-0000-7000-8000-000000000010",
+  "turn_id": "00000000-0000-7000-8000-000000000020",
+  "ts": "2026-12-24T21:00:01.000Z",
+  "type": "permission_requested",
+  "data": {
+    "request": {
+      "request_id": "req_00000000-0000-7000-8000-000000000001",
+      "origin_device_id": "dev_0123456789abcdef0123456789abcdef",
+      "conversation_id": "00000000-0000-7000-8000-000000000010",
+      "turn_id": "00000000-0000-7000-8000-000000000020",
+      "tool": "time.now",
+      "action": "read",
+      "scope": { "kind": "clipboard_read" },
+      "risk": "low",
+      "summary": "Read the clipboard"
+    }
+  }
+}

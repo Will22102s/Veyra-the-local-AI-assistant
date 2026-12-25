@@ -1,0 +1,12 @@
+{
+  "capabilities": [
+    {
+      "capability": "local_network_discovery",
+      "status": { "status": "supported" }
+    },
+    {
+      "capability": "secure_storage",
+      "status": { "status": "unknown" }
+    }
+  ]
+}

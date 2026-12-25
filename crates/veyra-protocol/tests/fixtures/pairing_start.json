@@ -1,0 +1,14 @@
+{
+  "pairing_id": "pair_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "expires_at": "2026-12-24T21:05:00.000Z",
+  "qr_payload": {
+    "v": 1,
+    "host_id": "host_0123456789abcdef0123456789abcdef",
+    "host_name": "Living Room PC",
+    "addresses": ["192.168.1.20:7443"],
+    "spki_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "pairing_secret": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+    "pairing_id": "pair_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  },
+  "short_code": "482913"
+}

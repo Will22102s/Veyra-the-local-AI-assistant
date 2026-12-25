@@ -1,7 +1,7 @@
 # Veyra — Storage and Memory Design
 
-- **Status:** Phase 0 baseline; SQLite core **Accepted** (ADR-0006); encryption mechanism **Proposed/Open** (ADR-0011, D-07)
-- **Date:** 2026-12-24
+- **Status:** Phase 0 baseline; SQLite core **Accepted** (ADR-0006); encryption mechanism **Proposed/Open** (ADR-0011, D-07); S-3 findings appended 2026-12-25; schema v1 remains **provisional/unfrozen**
+- **Date:** 2026-12-25 (Wave 1A S-3 evidence update; baseline 2026-12-24)
 - **Related:** [ARCHITECTURE.md](ARCHITECTURE.md), [INTERFACE_CONTRACTS.md](INTERFACE_CONTRACTS.md), [DATA_FLOW.md](DATA_FLOW.md), [SECURITY_RESEARCH.md](SECURITY_RESEARCH.md), [OPEN_DECISIONS.md](OPEN_DECISIONS.md)
 
 ## 1. Storage decision summary
@@ -40,7 +40,13 @@ and avoids adding a service dependency.
 7. **All timestamps UTC** stored as RFC 3339 text or integer milliseconds (choose one in
    Phase 1; integer milliseconds recommended for sorting, rendered as RFC 3339 on the wire).
 
-## 3. Schema (logical, v1)
+## 3. Schema (logical, v1 — provisional/unfrozen)
+
+**Status: provisional and unfrozen.** M1-04 implements this logical model as an unfrozen
+SQLite baseline behind the `StorageCipher` boundary. Schema v1 must not be frozen (and no
+real user data may be stored) until S-3 and D-07 are resolved; column names, constraints
+and indexes may still change before the freeze. Additive implementation details in
+`veyra-storage` do not override the gate.
 
 Notation: PK primary key, FK foreign key, UNI unique, IDX indexed.
 
@@ -335,6 +341,33 @@ after a configurable TTL and are cleaned on startup.
 
 ## 7. Encryption at rest (open decision D-07 / ADR-0011)
 
+**S-3 spike evidence (2026-12-25) — findings only, no decision:** see
+[reviews/S-3_ENCRYPTION_SPIKE.md](reviews/S-3_ENCRYPTION_SPIKE.md). On Linux x64:
+
+- Option A SQLCipher via `rusqlite 0.44.0` `bundled-sqlcipher` (SQLCipher 4.21.0 / SQLite
+  3.54.1) builds on Rust 1.95.0 and stable with system OpenSSL 3.5.5; WAL/FTS5 work,
+  plaintext canaries are absent, wrong/missing key and tampering fail closed, keyed
+  `VACUUM INTO`/backup work, `PRAGMA rekey` works, DB size grows ~6.4% and performance was
+  within noise at the tested scale. **`cargo-deny check licenses` fails** the current
+  allowlist because `sqlcipher-src` declares `MIT AND BSD-3-Clause AND blessing AND WTFPL`;
+  adopting it requires a reviewed license exception and SQLCipher/LibTomCrypt/SQLite
+  attribution. Windows/macOS/mobile builds were not verified.
+- Option B pure-Rust XChaCha20-Poly1305 field/row AEAD (28 packages) passes the current
+  license allowlist and measured ~1.1 GiB/s with Argon2id derivation costs measured at
+  33.4 ms (19 MiB/t2/p1), 166.4 ms (64 MiB/t3/p1) and 690.6 ms (256 MiB/t3/p1), but breaks
+  FTS5/indexed search and requires envelope columns plus accepting metadata leakage.
+- Option C dual-database is impractical because `libsqlite3-sys` allows one SQLite linkage
+  per binary. `age 0.13.0` (147 packages) took ~1.23 s for a 5 MiB file; a custom
+  XChaCha20-Poly1305 + Argon2id archive uses 28 packages.
+- S-3's conditional recommendation is Option A (SQLCipher) + file-level XChaCha20-Poly1305
+  for future retained audio/attachments + passphrase-encrypted backup archives, **subject
+  to D-07, license review and cross-platform verification**. D-15 remains open (candidate
+  options: passphrase-wrapped key blob vs explicit unencrypted mode with warning vs refuse;
+  no fallback is implemented). D-22 recovery semantics remain open.
+- **Schema v1 is not frozen.** M1-04 implements a provisional, unfrozen SQLite baseline
+  with the `StorageCipher` boundary; no SQLCipher dependency or `sqlcipher` feature is
+  added to the workspace before D-07.
+
 Requirement: sensitive user data at rest should be encrypted; keys must not live in the same
 database; the design must work on Windows, Linux, macOS and later mobile; headless Linux
 may lack a Secret Service.
@@ -392,7 +425,9 @@ Key management (common to all options):
 - **Backups/exports** are encrypted with a user-supplied passphrase (age/XChaCha20-Poly1305)
   from Phase 1 onward when they contain sensitive data (or require restrictive file
   permissions + explicit warning + non-default opt-in until passphrase encryption ships).
-  A plaintext database copy must never bypass at-rest encryption.
+  A plaintext database copy must never bypass at-rest encryption. The M1-05 backup archive
+  encryption is deliberately isolated from database at-rest encryption: it protects the
+  exported archive with a user-supplied passphrase and does not decide D-07.
 
 ## 8. Backup, export, import and deletion
 
@@ -416,10 +451,11 @@ Key management (common to all options):
 
 ### Export
 
-- Canonical export model (`ExportBundle`) in `veyra-protocol`/`veyra-models`-independent
-  schema: `export_version`, `exported_at`, `host_info`, `conversations` (with turns and
-  messages), `memory`, `profiles`, `installations` (identity + display name + defaults),
-  `settings` (non-secret), `benchmark_results`.
+- Canonical export model (`ExportBundle`) is defined in `veyra-core` so `veyra-storage`
+  depends only on `veyra-core` (the host/CLI maps it to protocol/JSON later):
+  `export_version`, `exported_at`, `host_info`, `conversations` (with turns and messages),
+  `memory`, `profiles`, `installations` (identity + display name + defaults), `settings`
+  (non-secret), `benchmark_results`.
 - JSON/JSONL primary; Markdown per conversation derived from the same data.
 - Excludes: device public/private keys, pairing sessions, HF tokens, data keys, logs, raw
   retained audio unless explicitly included (encrypted).

@@ -1,6 +1,6 @@
 # Veyra — System Components
 
-- **Status:** Phase 0 baseline (2026-12-24)
+- **Status:** Phase 0 baseline (2026-12-24); Wave 1A ownership/dependency reconciliation 2026-12-25 (M1/M2 partial; gates unchanged)
 - **Related:** [ARCHITECTURE.md](ARCHITECTURE.md), [RUST_WORKSPACE_DESIGN.md](RUST_WORKSPACE_DESIGN.md), [INTERFACE_CONTRACTS.md](INTERFACE_CONTRACTS.md), [DATA_FLOW.md](DATA_FLOW.md)
 
 This document catalogs every component, its responsibility, its boundary, and whether it is
@@ -32,17 +32,26 @@ implemented.
 
 ## 2. `veyra-core` — domain and ports
 
-**Owns:** `HostId`, `DeviceId`, `ConversationId`, `TurnId`, `MessageId`, `ModelIdentityId`
-(UUIDv7 where generated; content hash for identity), `ModelIdentity`, `Installation`,
-`AssistantProfile`, `Conversation`, `Turn`, `Message`, `ToolCall`, `PermissionGrant`,
-`HardwareProfile` (types shared with hardware), `Capability`, `TaskProfile`,
-`InferenceRequest`, `InferenceEvent`, `TurnEvent`, `VeyraError`, and port traits.
+**Owns:** typed identifiers (`HostId`, `DeviceId`, `ConversationId`, `TurnId`, `MessageId`,
+`ModelIdentityId`, `ConfirmationId`, etc.; UUIDv7 where generated, content hash for model
+identity), `ModelIdentity`, `Installation`, `AssistantProfile`, `Conversation`, `Turn`,
+`Message`, `ToolCall`, `PermissionGrant`, `HardwareProfile`/`OsInfo`/`CpuInfo`/`GpuInfo`
+(types shared with hardware), `PlatformCapability`/`PlatformCapabilityStatus`, `TaskProfile`,
+`InferenceRequest`, `InferenceEvent`, `VeyraError`, `PlatformError`, `WireError`,
+`SecretStore`/`SecretKey`/`SecretBytes`/`SecretStoreCapability`, model-selection types
+(`CandidateRef`, `TargetDeviceRef`, `InstallPlan`, `ResourceEstimate`, `SelectionSession`,
+etc.), and all port traits. `ExportBundle` (M1-05) is a core type so `veyra-storage` can
+produce exports without depending on `veyra-protocol`.
 
 **Does not own:** persistence, HTTP, file formats, runtime-specific options, protocol DTOs.
 
 **Boundary rules:** no `tokio` runtime creation, no network, no filesystem, no OS APIs.
-Dependencies limited to `serde`, `uuid`, `thiserror`, `async-trait`/native async traits,
-`time`/`chrono` (or `jiff`), `url` if needed.
+Direct dependencies are limited to lightweight domain crates (`serde`, `serde_json`, `uuid`
+parse-only, `thiserror`, `async-trait`, `futures-core`, `tokio-util` cancellation token,
+`sha2`, `hex`, `unicode-segmentation`, `time`). `tokio-util` transitively carries Tokio
+`sync` for `CancellationToken` but core never constructs a runtime; `tokio`, `rusqlite`,
+`axum`, `hyper`, `reqwest`, `wgpu`, `sysinfo` are forbidden direct dependencies (including
+dev-dependencies) and enforced by the architecture guard tests.
 
 **Why a crate:** every other crate depends on it; keeping it dependency-light keeps the
 domain stable and testable.
@@ -82,21 +91,28 @@ with zero infrastructure.
 
 ## 5. `veyra-inference` — runtime adapters and management
 
-**Responsibilities:**
+**Implemented in M2-01 (Wave 1A):** internal `RuntimeBackend` adapter trait; minimal
+`RuntimeManager` implementing `InferenceRuntime` as a pass-through over one configured
+backend; deterministic `MockBackend` with scripted event sequences; reusable adapter
+contract suite for rules 1–6 (`veyra-inference`, mock tests). No production HTTP/process
+adapter exists yet.
+
+**Target responsibilities after their gates:**
 
 - Define adapter implementations of `InferenceRuntime`:
-  - `mock` — deterministic scripted runtime for tests.
+  - `mock` — deterministic scripted runtime for tests (implemented M2-01).
   - `llamacpp` — supervises a `llama-server` child process (spawn, health check, per-launch
-    token, loopback binding, log capture, shutdown) and speaks its OpenAI-compatible API.
+    token, loopback binding, log capture, shutdown) and speaks its OpenAI-compatible API
+    (gated on S-1 + D-05; M4).
   - `openai_compat` — connects to an externally managed local server (Ollama, LM Studio,
     mistral.rs serve, vLLM, llama-server) configured by URL + optional token; loopback
-    hosts only by default.
+    hosts only by default (M4).
 - Normalize requests/events: text deltas, reasoning deltas, tool-call deltas/arguments,
   usage, finish reason, errors.
 - Capability probing per adapter and per model: streaming, tool calling, JSON schema,
   vision/audio (future), embeddings, context window, quantization formats, backends.
-- Runtime manager: model load/unload, memory reservation, single-worker queue, cancellation,
-  health and restart policy.
+- Full runtime manager: memory reservation, single-worker queue, lazy restart with backoff
+  (M4-04; explicitly not implemented in M2-01).
 - **Speech components (proposed, D-16):** separate optional STT/TTS runtime adapters
   (`SpeechRuntime` port or role-aware adapter capabilities) for whisper.cpp, sherpa-onnx,
   Candle Whisper, Kokoro/ONNX etc.; the engine receives text from STT and emits text to TTS
@@ -168,30 +184,50 @@ separation is enforced by module boundaries, port traits and tests rather than e
   pairing sessions.
 - Transactional append of turn/message with sequence numbers.
 - Backup (online backup/`VACUUM INTO`), export (JSON/JSONL/Markdown), import validation,
-  delete flows, encryption layer per D-07.
+  delete flows, and an isolated `StorageCipher` boundary. M1-05 implements the provisional
+  repository, export and passphrase-encrypted backup archive baseline; database at-rest
+  encryption remains undecided until D-07/S-3. Import is Phase 2+.
 
 **Boundary rules:** SQL and migrations stay here; no HTTP or engine logic. Returns domain
-types, not rows. Full schema in [STORAGE_DESIGN.md](STORAGE_DESIGN.md).
+types, not rows. `veyra-storage` depends only on `veyra-core`; `ExportBundle` and export
+records are core types, and the host/CLI assembles protocol output later. The schema is
+**provisional and unfrozen** until S-3 + D-07; no production data is stored yet. Full
+schema in [STORAGE_DESIGN.md](STORAGE_DESIGN.md).
 
 **Why a crate:** persistence is shared by host and tools (CLI admin/export) and needs its
 own migration test matrix.
 
 ## 9. `veyra-platform` — OS services
 
-**Responsibilities (Phase 1):** data/config/cache/log paths, OS user identity, `SecretStore`
-(keychain/credential manager; documented headless fallback), secure random, single-instance
-guard, power/network change hints, OS/version detection.
+**Implemented in M1-06 (Wave 1A, non-gated parts only):** path resolution, basic OS info,
+secure random wrapper over `getrandom`, platform-capability reporting, `SecretStore`
+implementations restricted to `UnavailableSecretStore` (honest `None` capability /
+`PlatformError::Unsupported`) and an in-memory fake keychain for tests. Existing logging
+initialization from M0 is preserved.
+
+**Blocked on D-15:** real OS keychain integration (`keychain` feature) and any headless
+fallback (passphrase-wrapped key or explicit unencrypted mode) are **not implemented**;
+M1-06 is partial/blocked, not complete.
+
+**Target responsibilities (Phase 1 after D-15):** data/config/cache/log paths, OS user
+identity, OS `SecretStore` implementation (keychain/credential manager; documented D-15
+fallback), secure random, single-instance guard, power/network change hints, OS/version
+detection.
 
 **Later:** autostart, tray/menu-bar, notifications, global shortcuts, local-network
 permission prompts, app lifecycle hooks — each behind capability traits with per-OS modules.
 
-**Boundary rules:** narrow traits; callers must handle `Unsupported`. No UI toolkit or Tauri
-dependency. `veyra-platform` traits are canonical for OS behavior; the Tauri desktop shell
-either delegates to them or documents exactly which WebView-facing features use Tauri
-plugins (one capability detector; ADR-0012 Phase 2 spike). Mobile Keychain/Keystore,
-NSD/Bonjour and permission prompts use native Swift/Kotlin `PlatformServices` passed across
-UniFFI (or `cfg(target_os)` modules) per D-24; mobile discovery uses native NSD/Bonjour
-adapters behind a `Discovery` port, not desktop `mdns-sd`.
+**Boundary rules:** narrow traits; callers must handle `Unsupported`. The `SecretStore`
+trait, `SecretKey`, `SecretBytes`, `SecretStoreCapability` and `PlatformError` are defined
+in `veyra-core`; `veyra-platform` provides implementations and concrete OS service traits
+(`Paths`, platform `OsInfo` distinct from the core `OsInfo` data struct, `SecureRandom`,
+etc.). No UI toolkit or Tauri dependency. `veyra-platform` traits are canonical for OS
+behavior; the Tauri desktop shell either delegates to them or documents exactly which
+WebView-facing features use Tauri plugins (one capability detector; ADR-0012 Phase 2
+spike). Mobile Keychain/Keystore, NSD/Bonjour and permission prompts use native
+Swift/Kotlin `PlatformServices` passed across UniFFI (or `cfg(target_os)` modules) per
+D-24; mobile discovery uses native NSD/Bonjour adapters behind a `Discovery` port, not
+desktop `mdns-sd`.
 
 **Why a crate:** host, CLI and desktop/mobile shells need the same OS abstractions, and
 platform code is where conditional compilation concentrates.

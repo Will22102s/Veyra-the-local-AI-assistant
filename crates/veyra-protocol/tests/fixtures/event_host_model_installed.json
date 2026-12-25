@@ -1,0 +1,13 @@
+{
+  "protocol_version": "1.0",
+  "event_id": "evt_00000000-0000-7000-8000-000000000003",
+  "event_seq": 3,
+  "host_id": "host_0123456789abcdef0123456789abcdef",
+  "ts": "2026-12-24T21:00:02.000Z",
+  "type": "model_installed",
+  "data": {
+    "installation_id": "inst_00000000-0000-7000-8000-000000000001",
+    "identity_id": "mid_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "display_name": "Qwen3 8B"
+  }
+}

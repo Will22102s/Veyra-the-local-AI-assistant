@@ -304,6 +304,43 @@ remains gated by S-3/D-07 (ADR-0011; ADR-0019).
   `tracing` 0.1.45 (MIT), `tracing-subscriber` 0.3.24 (MIT) and their transitive crates,
   all passing `cargo deny check`. No unused dependencies remain.
 
+**Wave 1A dependency additions (implemented with M1/M2; workspace-pinned in root `Cargo.toml`, resolved in `Cargo.lock`):**
+
+| Dependency | Version / features | Used by | Purpose and notes |
+|---|---|---|---|
+| `async-trait` | 0.1.92 | `veyra-core`, `veyra-inference` | Object-safe async ports (`InferenceRuntime`, stores, backend trait) |
+| `futures-core` | 0.3.34 | `veyra-core`, `veyra-inference` | `Stream` trait for normalized inference streams |
+| `futures` | 0.3.34 (dev) | `veyra-core` tests | Stream/executor helpers in fakes and contract tests |
+| `serde` / `serde_json` | 1.0.230 (`derive`) / 1.0.157 | `veyra-core`, `veyra-protocol`, `veyra-platform`, `veyra-inference`; dev `veyra-platform` | Domain/DTO serialization, golden fixtures, JSON tool arguments/selection payloads |
+| `sha2` | 0.11.3 | `veyra-core` | Canonical model-identity hashing, dedicated content hashes and transport-independent digests |
+| `hex` | 0.4.3 | `veyra-core` | Lowercase hex encoding for hashes/IDs |
+| `time` | 0.3.55 (`serde`, `formatting`, `parsing`, `macros`) | `veyra-core` | `Timestamp` RFC 3339 values restricted to years 1–9999 |
+| `uuid` | 1.30.0 (`serde`, **no `v7` feature**) | `veyra-core` | Parse/validate canonical UUIDv7 strings; generation goes through the injected `IdGenerator` port (`uuid`'s v7 generator is not used directly) |
+| `unicode-segmentation` | 1.14.0 | `veyra-core` | Grapheme-cluster validation of user-visible display names |
+| `tokio-util` | 0.7.20 (`default-features = false`) | `veyra-core`, `veyra-inference` | `CancellationToken` for inference/cancellation ports |
+| `getrandom` | 0.4.4 | `veyra-platform` | OS CSPRNG wrapper (`SecureRandom`); no weak fallback |
+| `tempfile` | 3.27.0 (dev) | `veyra-platform` tests (and storage tests) | Isolated temporary directories/databases |
+| `tokio` | 1.55.0 (`rt`, `macros`; dev) | `veyra-inference` tests | Async test runtime only; libraries do not spawn their own runtimes |
+| `rusqlite` | 0.44.0 (`default-features = false`, `bundled`) | `veyra-storage` | SQLite system of record (ADR-0006); no SQLCipher feature before S-3/D-07 |
+| `chacha20poly1305` | 0.11.0 | `veyra-storage` | XChaCha20-Poly1305 backup archive encryption (M1-05; isolated from D-07 database encryption) |
+| `argon2` | 0.6.0 | `veyra-storage` | Argon2id passphrase derivation for backup archives |
+| `zeroize` | 1.9.2 | `veyra-storage` | Zeroizing passphrase/key material in backup crypto |
+
+- **Dependency-boundary note (`tokio-util`):** `tokio-util 0.7.20` with
+  `default-features = false` still pulls `tokio 1.55.0` (sync/`CancellationToken` support)
+  transitively. `veyra-core` therefore **does** have `tokio` in its transitive dependency
+  graph while keeping no direct `tokio` dependency and performing no runtime spawning or
+  I/O; the architecture guard test forbids direct `tokio`/heavy dependencies in
+  `veyra-core/Cargo.toml`. This was recorded during the A4 boundary review. The alternative
+  (hand-rolled cancellation primitive) was rejected to avoid bespoke concurrency code.
+- **SQLCipher is deliberately absent:** no `sqlcipher` feature or `libsqlite3-sys` SQLCipher
+  linkage is enabled until D-07 is decided; S-3 measured `sqlcipher-src`'s
+  `blessing`/`WTFPL` licenses against `deny.toml` and recorded the required exception path.
+- **Not yet added (target milestones):** TLS/crypto/pairing crates (`rustls`, `aws-lc-rs`,
+  `ed25519-dalek`, `rcgen`, `spake2`, `axum`/`axum-server`), HTTP clients, hardware probes,
+  config (`figment`) and CLI (`clap`). S-2 records versions/features for M6, not as
+  dependencies yet.
+
 Dependency shortlist (latest stable versions and licenses verified from crates.io metadata
 on 2026-12-24; **shortlist, not yet dependencies** — pin when introduced):
 

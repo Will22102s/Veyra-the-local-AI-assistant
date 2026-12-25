@@ -11,9 +11,23 @@ publish.workspace = true
 workspace = true
 
 [features]
-# Deterministic test clock/ID fakes are available in unit tests automatically; other
-# crates must opt in explicitly with this non-default feature. Never enable in production.
+# Deterministic test clock/ID fakes and in-memory fakes are available in unit tests
+# automatically; other crates must opt in explicitly with this non-default feature.
+# Never enable in production.
 test-util = []
 
 [dependencies]
+async-trait = { workspace = true }
+futures-core = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+sha2 = { workspace = true }
 thiserror = { workspace = true }
+time = { workspace = true }
+tokio-util = { workspace = true }
+unicode-segmentation = { workspace = true }
+uuid = { workspace = true }
+hex = { workspace = true }
+
+[dev-dependencies]
+futures = { workspace = true }

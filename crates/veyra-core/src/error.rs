@@ -1,18 +1,16 @@
 //! High-level error taxonomy for Veyra operations.
 //!
-//! This is the M0 skeleton of the `VeyraError` taxonomy described in
-//! `docs/ARCHITECTURE.md` §8. The variants follow that taxonomy; payloads, structured
-//! details, protocol DTO mapping and any additional protocol-specific codes are
-//! completed in M1-01 and M1-03. Wire codes are stable identifiers from
-//! `docs/INTERFACE_CONTRACTS.md` §5.4.
+//! The `VeyraError` variants follow `docs/ARCHITECTURE.md` §8. Wire codes are stable
+//! identifiers from `docs/INTERFACE_CONTRACTS.md` §5.4; the protocol crate adds the
+//! additive model-selection/installation codes and maps HTTP status codes.
 //!
 //! Payload contract: the `String` payload is context for developers and tests only. It
 //! must contain identifiers, stable codes or static reasons — never prompts, message
 //! bodies, model content, secrets, tokens or user-data paths. Wire responses map to a
-//! fixed safe message plus structured `details` identifiers in M1-03
-//! (`docs/INTERFACE_CONTRACTS.md` §5.4); logging must respect the redaction rules in
-//! `docs/RUST_WORKSPACE_DESIGN.md` §7.
+//! fixed safe message plus structured `details` identifiers (`INTERFACE_CONTRACTS` §5.4);
+//! logging must respect the redaction rules in `docs/RUST_WORKSPACE_DESIGN.md` §7.
 
+use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
 /// Stable error categories shared by Veyra libraries and boundaries.
@@ -110,9 +108,79 @@ impl VeyraError {
     }
 }
 
+/// Structured wire error shape shared by protocol and persisted turn rows.
+///
+/// The `code` is a stable `snake_case` identifier (`INTERFACE_CONTRACTS` §5.4); `message`
+/// must be safe for display (no secrets, raw paths or model content). `details` carries
+/// identifier-only context (for example a `request_id`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WireError {
+    /// Stable `snake_case` error code.
+    pub code: String,
+    /// Human-readable, redacted message safe to return over the wire.
+    pub message: String,
+    /// Whether retrying the same operation could succeed.
+    pub retryable: bool,
+    /// Optional identifier-only structured details.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub details: Option<serde_json::Value>,
+}
+
+impl WireError {
+    /// Creates a wire error from explicit parts.
+    #[must_use]
+    pub fn new(
+        code: impl Into<String>,
+        message: impl Into<String>,
+        retryable: bool,
+        details: Option<serde_json::Value>,
+    ) -> Self {
+        Self {
+            code: code.into(),
+            message: message.into(),
+            retryable,
+            details,
+        }
+    }
+}
+
+/// Error taxonomy for platform/OS services in `veyra-platform`.
+///
+/// Kept in `veyra-core` so core ports such as `SecretStore` can return a platform error
+/// without a cyclic crate dependency (`veyra-platform` depends on `veyra-core`).
+#[derive(Debug, Clone, PartialEq, Eq, Error)]
+#[non_exhaustive]
+pub enum PlatformError {
+    /// The platform capability is not available or not supported.
+    #[error("platform capability unsupported: {0}")]
+    Unsupported(String),
+    /// The platform capability exists but is currently unavailable.
+    #[error("platform capability unavailable: {0}")]
+    Unavailable(String),
+    /// An operating-system I/O operation failed.
+    #[error("platform I/O error: {0}")]
+    Io(String),
+    /// Platform input or configuration was invalid.
+    #[error("platform input invalid: {0}")]
+    Invalid(String),
+}
+
+impl PlatformError {
+    /// Returns a stable `snake_case` code for this platform error.
+    #[must_use]
+    pub const fn code(&self) -> &'static str {
+        match self {
+            Self::Unsupported(_) => "unsupported",
+            Self::Unavailable(_) => "unavailable",
+            Self::Io(_) => "storage_error",
+            Self::Invalid(_) => "validation_failed",
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
-    use super::VeyraError;
+    use super::{PlatformError, VeyraError, WireError};
     use std::collections::BTreeSet;
 
     fn all_variants() -> Vec<VeyraError> {
@@ -174,5 +242,38 @@ mod tests {
         assert_eq!(error.to_string(), "validation failed: missing field");
         assert_eq!(error.code(), "validation_failed");
         assert!(!error.retryable());
+    }
+
+    #[test]
+    fn wire_error_serializes_stable_shape() {
+        let error = WireError::new(
+            "permission_denied",
+            "The user denied access.",
+            false,
+            Some(serde_json::json!({ "request_id": "req_..." })),
+        );
+        let value = serde_json::to_value(&error).expect("serialize");
+        assert_eq!(value["code"], "permission_denied");
+        assert_eq!(value["retryable"], false);
+        assert!(value["details"]["request_id"].is_string());
+        let roundtrip: WireError = serde_json::from_value(value).expect("deserialize");
+        assert_eq!(roundtrip, error);
+    }
+
+    #[test]
+    fn platform_error_codes_are_stable() {
+        assert_eq!(
+            PlatformError::Unsupported("x".to_owned()).code(),
+            "unsupported"
+        );
+        assert_eq!(
+            PlatformError::Unavailable("x".to_owned()).code(),
+            "unavailable"
+        );
+        assert_eq!(PlatformError::Io("x".to_owned()).code(), "storage_error");
+        assert_eq!(
+            PlatformError::Invalid("x".to_owned()).code(),
+            "validation_failed"
+        );
     }
 }

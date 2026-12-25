@@ -1,7 +1,7 @@
 # Veyra — System Architecture
 
-- **Status:** Phase 0 baseline; architecture decisions recorded in [ADR_INDEX.md](ADR_INDEX.md)
-- **Date:** 2026-12-24
+- **Status:** Phase 0 baseline; architecture decisions recorded in [ADR_INDEX.md](ADR_INDEX.md); Wave 1A partial implementation noted where relevant (M0 complete, M1/M2 in progress, no gated behavior implemented)
+- **Date:** 2026-12-25
 - **Related:** [SYSTEM_COMPONENTS.md](SYSTEM_COMPONENTS.md), [RUST_WORKSPACE_DESIGN.md](RUST_WORKSPACE_DESIGN.md), [INTERFACE_CONTRACTS.md](INTERFACE_CONTRACTS.md), [DATA_FLOW.md](DATA_FLOW.md), [STORAGE_DESIGN.md](STORAGE_DESIGN.md), [THREAT_MODEL.md](THREAT_MODEL.md)
 
 ## 1. Architectural summary
@@ -184,7 +184,7 @@ Ports live in `veyra-core::ports` (full signatures in [INTERFACE_CONTRACTS.md](I
 | `HardwareProbe` | Produce `HardwareProfile` facts/budgets + fingerprint/snapshot | OS probes in `veyra-hardware` |
 | `ModelSource` | Search/inspect/resolve model artifacts (discovery only) | Hugging Face client / local file source |
 | `ResourceEstimator`, `RecommendationEngine`, `SelectionService`, `DownloadManager`, `VerificationService`, `ModelRegistry` | Model selection/install responsibilities (ADR-0015/0018) | `veyra-models` + storage; pure estimator/recommender |
-| `SecretStore` | Device keys and data keys | `veyra-platform` (OS secure storage; D-15 fallback) |
+| `SecretStore` | Device keys and data keys | Trait/types in `veyra-core::ports`; implementations in `veyra-platform` (OS secure storage; D-15 fallback not implemented) |
 | `Clock`, `IdGenerator` | Deterministic time and IDs | System (UUIDv7) / fake in tests |
 
 ## 6. Asynchronous execution model
@@ -239,15 +239,28 @@ change.
   `PermissionDenied`, `Unauthenticated`, `RuntimeUnavailable`, `ModelIncompatible`,
   `ModelNotFound`, `ResourceExhausted`, `Cancelled`, `Timeout`, `Storage`, `Transport`,
   `Protocol`, `Unsupported`, `Internal`.
-- **Stable wire codes:** each error maps to a stable string code in `veyra-protocol`
-  (e.g. `permission_denied`, `model_incompatible`, `turn_cancelled`) plus a human message.
-  Wire errors never contain secrets, raw paths outside the data dir, or model content.
+- **Stable wire codes:** `veyra_protocol::ErrorCode` is the single source of truth for the 43
+  stable `snake_case` wire codes and HTTP status/retryability mapping (base codes plus
+  additive model-selection/installation and pairing codes; see
+  [INTERFACE_CONTRACTS.md](INTERFACE_CONTRACTS.md) §5.4). Core `VeyraError` keeps the
+  16-category taxonomy above plus `PlatformError` for OS services; the generic mapping
+  covers matching categories, and additive selection/installation codes are constructed
+  explicitly at the protocol boundary as `ErrorCode`/`ApiError`. Core `WireError`
+  (`{code, message, retryable, details?}`) is the persisted/SSE shape. Messages are redacted
+  fixed/default strings or safe context; wire errors never contain secrets, raw paths
+  outside the data dir, or model content.
 - **Failure isolation:** a runtime crash fails the current turn and marks the runtime
   unhealthy; the host stays up. A tool failure returns a structured tool error to the engine.
   A malformed model artifact is rejected before registration.
 - **Retries:** only idempotent operations retry (metadata GET, SSE reconnect, discovery);
   generation is never silently retried after partial output. Idempotency keys protect turn
   creation against duplicate POSTs.
+- **Wave 1A implementation note:** M1 provides the core domain/ports and typed errors,
+  protocol DTO/envelope/error/SSE code, provisional storage schema/repositories/export/
+  encrypted-backup baseline, and non-gated platform services; M2 provides the runtime port
+  adapter contract, minimal pass-through `RuntimeManager` and mock backend. Engine, HTTP
+  server, pairing, OS keychain, real inference adapters and migration registration remain
+  unimplemented or gated (M3–M7).
 
 ## 9. Configuration, paths and secrets
 
