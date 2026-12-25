@@ -1,6 +1,6 @@
 # Veyra — Phase 1 Implementation Backlog
 
-- **Status:** **M0 COMPLETE** (2026-12-24; external CI closure 2026-12-25); owner-approved scope and waves 2026-12-24 (D-03 with conditions, D-23; ADR-0019). M1 core/M2 + S-1/S-2/S-3 are authorized to begin (not started) according to their existing dependencies; Wave 1B/M3 and gated milestones M4–M7 require their listed gates. See [reviews/PHASE_1_M0_COMPLETION_REPORT.md](reviews/PHASE_1_M0_COMPLETION_REPORT.md) and [reviews/PHASE_1_M0_CLOSURE_UPDATE.md](reviews/PHASE_1_M0_CLOSURE_UPDATE.md).
+- **Status:** **M0 COMPLETE** (2026-12-24; external CI closure 2026-12-25); owner-approved scope and waves 2026-12-24 (D-03 with conditions, D-23; ADR-0019). **Phase 1 Wave 1A in progress (2026-12-25):** M1-01/02/03/07/08 implemented; M1-06 partial (D-15 gate); M1-04/M1-05 not started; **P1-M2-01 complete (WP-R1)**; S-1/S-3 spike reports complete (ADR-0009/0011 remain Proposed; D-05/D-07 open); S-2 findings partial (no executed test vectors/go-no-go). **M2 is not complete.** Wave 1B/M3 and gated milestones M4–M7 require their listed gates. See [reviews/PHASE_1_M0_COMPLETION_REPORT.md](reviews/PHASE_1_M0_COMPLETION_REPORT.md), [reviews/PHASE_1_M0_CLOSURE_UPDATE.md](reviews/PHASE_1_M0_CLOSURE_UPDATE.md), [reviews/PHASE_1_WAVE_1A_RECOVERY_REPORT.md](reviews/PHASE_1_WAVE_1A_RECOVERY_REPORT.md) and [reviews/PHASE_1_WP_R1_M2_RECOVERY_REPORT.md](reviews/PHASE_1_WP_R1_M2_RECOVERY_REPORT.md).
 - **Related:** [PHASE_0_READINESS.md](PHASE_0_READINESS.md), [PRODUCT_SCOPE.md](PRODUCT_SCOPE.md), [ARCHITECTURE.md](ARCHITECTURE.md), [RUST_WORKSPACE_DESIGN.md](RUST_WORKSPACE_DESIGN.md), [INTERFACE_CONTRACTS.md](INTERFACE_CONTRACTS.md), [OPEN_DECISIONS.md](OPEN_DECISIONS.md), [ADR-0018](adr/ADR-0018-phase1-model-selection-contract-subset.md), [ADR-0019](adr/ADR-0019-phase1-scope-and-execution-waves.md), [PHASE_0_FINALIZATION_REPORT.md](reviews/PHASE_0_FINALIZATION_REPORT.md)
 
 Tasks are ordered by dependency and priority. `P0` = blocks the phase; `P1` = required for
@@ -96,9 +96,19 @@ roles/profile/voice schema and selection interfaces established.
 
 ### M2 — Runtime abstraction, contract suite and spikes (parallel with M1/M3)
 
+**Status: PARTIAL (2026-12-25) — M2 is NOT complete.** P1-M2-01 implemented in WP-R1
+(`veyra-inference`: internal `RuntimeBackend`, pass-through `RuntimeManager` implementing
+`InferenceRuntime`, testing-only `MockBackend`, shared contract suite; contract suite passes
+on mock; 19 inference tests; workspace 135 tests pass; fmt/clippy/rustdoc clean). P1-S1 and
+P1-S3 spike reports are complete investigations (ADR-0009/0011 remain **Proposed**; D-05/D-07
+open); P1-S2 has research/design findings only (no executed test vectors, no go/no-go;
+ADR-0010/D-06/D-21/D-22 open). M4 adapters, runtime-manager queue/memory reservation/lazy
+restart (M4-04) and real-adapter contract runs remain outstanding and gated. See
+[reviews/PHASE_1_WP_R1_M2_RECOVERY_REPORT.md](reviews/PHASE_1_WP_R1_M2_RECOVERY_REPORT.md).
+
 | ID | Task | Deliverable / exit | Priority |
 |---|---|---|---|
-| P1-M2-01 | `veyra-inference`: normalized request/events, capability descriptor, mock runtime + shared adapter contract suite; `RuntimeBackend` internal trait and `RuntimeManager` implementing `InferenceRuntime` port | Contract suite passes on mock; engine can test without any real backend | P0 |
+| P1-M2-01 | `veyra-inference`: normalized request/events, capability descriptor, mock runtime + shared adapter contract suite; `RuntimeBackend` internal trait and `RuntimeManager` implementing `InferenceRuntime` port | Contract suite passes on mock; engine can test without any real backend — **implemented (WP-R1, 2026-12-25)** | P0 |
 | P1-S1 | llama.cpp sidecar feasibility (ADR-0009): spawn `llama-server` on loopback with per-launch token (env/stdin/fd, never argv), `--no-ui`, no tools/MCP/CORS; stream small GGUF; tool JSON, cancellation, shutdown, orphan cleanup; measure TTFT/decode/RSS/VRAM on Linux CPU + MX250 | Spike report with commands/versions/model hash/measurements; go/no-go for ADR-0009 | P0 |
 | P1-S2 | Pairing/transport cryptography (ADR-0010): TLS 1.3 pinned cert, Ed25519 keys, QR-secret proof, SPAKE2 code flow with SPKI in transcript, single-use challenge/TTL/clock skew, local-admin auth prototype, cert rotation/repair notes, negative tests | Test vectors, transcript spec, chosen crates/versions, go/no-go for ADR-0010 | P0 |
 | P1-S3 | Encryption at rest (ADR-0011): SQLCipher vs app-level XChaCha20-Poly1305 vs hybrid on Windows/Linux/macOS (and mobile cross-compile feasibility): build, bundle, performance, backup/restore, key fallback (D-15), file encryption scope; **complete before M1-04 schema v1 freeze** | Spike report with recommendation; ADR-0011 accepted | P0 |

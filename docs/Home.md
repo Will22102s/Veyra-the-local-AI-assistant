@@ -87,6 +87,7 @@ inference, user-controlled data, hardware-aware model recommendations and intero
 - [[reviews/PHASE_1_M0_COMPLETION_REPORT|Phase 1 M0 completion report]] — **M0 COMPLETE** (2026-12-24; external CI closure 2026-12-25); workspace, toolchain, quality gates, CI/SBOM, verification evidence
 - [[reviews/PHASE_1_M0_CLOSURE_UPDATE|Phase 1 M0 closure update]] — remote CI run #1 verified success; M0 verdict changed to COMPLETE; Windows 2025 vs Windows 11 and M7 native evidence distinctions preserved
 - [[reviews/PHASE_1_WAVE_1A_RECOVERY_REPORT|Phase 1 Wave 1A recovery report]] — interrupted OpenCode session recovered 2026-12-25: M1 partial (M1-04/M1-05 not started), M2 partial (M2-01 0 tests, fmt/clippy failing), S-1/S-3 complete, S-2 partial; documentation drift and next work package identified
+- [[reviews/PHASE_1_WP_R1_M2_RECOVERY_REPORT|Phase 1 WP-R1 M2 recovery report]] — **WP-R1 COMPLETE** (2026-12-25): P1-M2-01 inference foundation finished (fmt/clippy clean, 19 inference tests, contract suite passes on mock, RuntimeManager delegation verified, independent review no blockers); M2 still partial; WP-R2 storage next
 
 - [[phases/PHASE_0_FOUNDATION|Phase 0 — Foundation, Research & Architectural Blueprint]] — complete 2026-12-24
 

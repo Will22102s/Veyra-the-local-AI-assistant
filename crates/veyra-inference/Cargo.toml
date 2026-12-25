@@ -11,3 +11,11 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+veyra-core = { workspace = true }
+async-trait = { workspace = true }
+futures-core = { workspace = true }
+serde_json = { workspace = true }
+tokio-util = { workspace = true }
+
+[dev-dependencies]
+tokio = { workspace = true }
