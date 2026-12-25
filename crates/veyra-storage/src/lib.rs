@@ -1,5 +1,38 @@
-//! `SQLite` system of record, migrations, repositories, backup, export and deletion.
+//! `SQLite` system of record, migrations, repositories, export and encrypted archive
+//! baseline (`M1-04` / `M1-05`).
 //!
-//! M0 skeleton only. Schema v1, migrations and repository contracts are implemented in
-//! M1-04/M1-05. Schema v1 must not be frozen before spike S-3 and D-07 are resolved.
-//! Encryption at rest (`sqlcipher` or AEAD) is gated by ADR-0011/D-07.
+//! **Provisional plaintext store — not encrypted at rest.** Database at-rest encryption is
+//! **not** implemented; D-07 / ADR-0011 remain open and schema v1 is provisional and
+//! unfrozen. No real user data may be stored until D-07 is decided. No `SQLCipher` dependency
+//! or `sqlcipher` feature exists, and no `StorageCipher` implementation is provided (the
+//! boundary is planned/pending D-07 / M7-01).
+//!
+//! The passphrase-encrypted backup/export archive protects only archive files with a
+//! user-supplied passphrase and is deliberately isolated from database at-rest encryption.
+//! Restore, scheduled rotation and key recovery/escrow (D-22) are not implemented.
+//!
+//! Concurrency baseline: a single `std::sync::Mutex`-guarded `rusqlite::Connection` with
+//! synchronous SQL helpers; the lock is never held across an `.await`. The host (M6) owns
+//! any blocking worker or read pool.
+
+mod backup;
+mod conversations;
+mod error;
+mod export;
+mod json;
+mod memory_store;
+mod migrations;
+mod models;
+mod operations;
+mod row;
+mod selection_store;
+mod storage;
+
+pub use backup::{ArchiveManifest, ArchiveModelIdentity, verify_encrypted_backup};
+pub use export::{ExportOptions, decrypt_export_archive};
+pub use operations::{
+    AUDIT_EVENT_KINDS, AuditEventRecord, DeviceRecord, HostIdentityRecord, IdempotencyOutcome,
+    IdempotencyRecord, KeyStorage, TOOL_AUDIT_DECISIONS, TOOL_AUDIT_OUTCOMES, ToolAuditEntry,
+    ToolAuditRecord,
+};
+pub use storage::SqliteStorage;

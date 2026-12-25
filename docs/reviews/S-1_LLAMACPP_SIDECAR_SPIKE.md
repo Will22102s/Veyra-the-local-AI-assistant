@@ -5,7 +5,7 @@
 - **Milestone / task:** P1-S1 (M2); informs D-04 and D-05
 - **Prepared by:** Subagent A2 (`general`) evidence; integrated into the repository by the primary agent
 - **Child session:** `ses_d56f252c1ffecq7k1AP8JXjTwG` (read-only; no repository files modified during the spike)
-- **Related:** [ADR-0009](../adr/ADR-0009-initial-inference-runtime-llamacpp-sidecar.md), [INFERENCE_RUNTIME_RESEARCH.md](../INFERENCE_RUNTIME_RESEARCH.md), [INTERFACE_CONTRACTS.md](../INTERFACE_CONTRACTS.md), [OPEN_DECISIONS.md](../OPEN_DECISIONS.md), [PHASE_1_BACKLOG.md](../PHASE_1_BACKLOG.md), [PHASE_1_M2_COMPLETION_REPORT.md](PHASE_1_M2_COMPLETION_REPORT.md)
+- **Related:** [ADR-0009](../adr/ADR-0009-initial-inference-runtime-llamacpp-sidecar.md), [INFERENCE_RUNTIME_RESEARCH.md](../INFERENCE_RUNTIME_RESEARCH.md), [INTERFACE_CONTRACTS.md](../INTERFACE_CONTRACTS.md), [OPEN_DECISIONS.md](../OPEN_DECISIONS.md), [PHASE_1_BACKLOG.md](../PHASE_1_BACKLOG.md), [PHASE_1_WP_R1_M2_RECOVERY_REPORT.md](PHASE_1_WP_R1_M2_RECOVERY_REPORT.md)
 
 > Spike evidence only. ADR-0009 remains **Proposed**; D-05 remains **Open**. Production
 > llama.cpp adapter work (M4) is not authorized until S-1 + D-05 and must not start from

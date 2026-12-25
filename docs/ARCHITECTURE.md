@@ -177,15 +177,19 @@ Ports live in `veyra-core::ports` (full signatures in [INTERFACE_CONTRACTS.md](I
 | Port | Responsibility | Phase 1 implementations |
 |---|---|---|
 | `InferenceRuntime` | Engine-facing port: ensure_loaded/unload, capabilities, generate/cancel, count_tokens, optional embeddings | `RuntimeManager` in `veyra-inference` wrapping `llama.cpp`, OpenAI-compatible, mock backends |
-| `ConversationStore` | Conversations, turns, messages, sequence cursors, guarded turn transitions, idempotency | SQLite |
+| `ConversationStore` | Conversations, turns, messages, sequence cursors, guarded turn transitions | SQLite in `veyra-storage` (M1-04) |
 | `MemoryStore` | Long-term memory items and scored/scope retrieval | SQLite (keyword; embeddings in Phase 2) |
-| `PermissionGate` | Authorize tool/sensitive actions with request id + cancellation; record decisions | Host-mediated prompt (origin device) + SQLite grants |
+| `PermissionGate` | Authorize tool/sensitive actions with request id + cancellation; record decisions | Host-mediated prompt (origin device) in M5/M6; grant rows persisted by `veyra-storage` (M1-04) |
 | `ToolRegistry` / `ToolExecutor` | Explicit tool catalog and bounded execution | Built-in safe tools implemented in `veyra-host` (OS tools via `veyra-platform`) |
 | `HardwareProbe` | Produce `HardwareProfile` facts/budgets + fingerprint/snapshot | OS probes in `veyra-hardware` |
 | `ModelSource` | Search/inspect/resolve model artifacts (discovery only) | Hugging Face client / local file source |
-| `ResourceEstimator`, `RecommendationEngine`, `SelectionService`, `DownloadManager`, `VerificationService`, `ModelRegistry` | Model selection/install responsibilities (ADR-0015/0018) | `veyra-models` + storage; pure estimator/recommender |
+| `ResourceEstimator`, `RecommendationEngine`, `SelectionService`, `DownloadManager`, `VerificationService`, `ModelRegistry` | Model selection/install responsibilities (ADR-0015/0018) | `veyra-models` + storage (SQLite registration/installation/profile persistence in `veyra-storage` M1-04); pure estimator/recommender |
 | `SecretStore` | Device keys and data keys | Trait/types in `veyra-core::ports`; implementations in `veyra-platform` (OS secure storage; D-15 fallback not implemented) |
 | `Clock`, `IdGenerator` | Deterministic time and IDs | System (UUIDv7) / fake in tests |
+
+Idempotency records, settings, audit events, metadata/hardware-profile caches, selection
+sessions/install plans/estimate snapshots, host identity metadata and devices/grants are
+storage methods in `veyra-storage` (not separate canonical ports).
 
 ## 6. Asynchronous execution model
 
@@ -255,12 +259,16 @@ change.
 - **Retries:** only idempotent operations retry (metadata GET, SSE reconnect, discovery);
   generation is never silently retried after partial output. Idempotency keys protect turn
   creation against duplicate POSTs.
-- **Wave 1A implementation note:** M1 provides the core domain/ports and typed errors,
-  protocol DTO/envelope/error/SSE code, provisional storage schema/repositories/export/
-  encrypted-backup baseline, and non-gated platform services; M2 provides the runtime port
-  adapter contract, minimal pass-through `RuntimeManager` and mock backend. Engine, HTTP
-  server, pairing, OS keychain, real inference adapters and migration registration remain
-  unimplemented or gated (M3–M7).
+- **Wave 1A implementation note (2026-12-25):** M1 provides the core domain/ports and typed
+  errors, protocol DTO/envelope/error/SSE code, a **provisional, unfrozen, plaintext-at-rest**
+  SQLite baseline (`veyra-storage`, M1-04/M1-05: migrations, repositories, `ExportBundle` in
+  `veyra-core::export`, passphrase-encrypted backup/export archive isolated from database
+  at-rest encryption) and non-gated platform services (M1-06 partial; D-15 open). The
+  `StorageCipher` boundary and database encryption at rest are **not implemented** (planned/
+  pending D-07/M7-01); schema v1 is not frozen and no real user data may be stored yet.
+  M2 provides the runtime port adapter contract, minimal pass-through `RuntimeManager` and
+  mock backend. Engine, HTTP server, pairing, OS keychain, real inference adapters and
+  CLI/admin backup/export commands remain unimplemented or gated (M3–M7).
 
 ## 9. Configuration, paths and secrets
 

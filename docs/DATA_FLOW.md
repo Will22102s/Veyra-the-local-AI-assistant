@@ -374,16 +374,22 @@ sequenceDiagram
 
 ## 8. Export, backup and deletion
 
-- **Export:** host streams a JSON/JSONL archive of conversations, memory, profiles, settings
-  (non-secret), model installation metadata (identities + display names) and benchmark
-  results; excludes device private keys, tokens and pairing material. Markdown rendering per
-  conversation is derived from the same export model.
-- **Backup:** online SQLite backup or `VACUUM INTO` to a temporary file, wrapped in a
-  passphrase-encrypted archive (Phase 1; never plaintext by default) and written to a
-  user-selected location; restore validates schema version and migrations. Host identity
-  key loss/reinstall unpairs devices (D-22).
+- **Export:** host streams a JSON archive of conversations, memory (sensitive items excluded
+  by default), profiles, non-secret settings, model installations (identities + display
+  names/defaults without host-local paths), license acceptances and reserved benchmark
+  results (empty in schema v1); excludes device keys, tokens, pairing material, audit/
+  idempotency/cache tables and logs. Storage-layer `ExportBundle`/JSON/encrypted export is
+  implemented in WP-R2; JSONL/Markdown rendering and CLI wiring remain M6/Phase 2.
+- **Backup:** storage-layer passphrase-encrypted archive baseline (M1-05, WP-R2) wraps a
+  consistent `VACUUM INTO` snapshot + authenticated manifest; the archive is a full database
+  copy inside ciphertext (includes sensitive memory/ephemeral tables; excludes keys) and is
+  isolated from database at-rest encryption (D-07 open). CLI/admin command, restore
+  validation/migration (M7-02), scheduled rotation and key recovery (D-22) remain open; no
+  public plaintext backup API exists.
 - **Delete conversation:** removes conversation + messages + turns in one transaction;
-  optionally removes derived memory; audit log records the deletion event without content.
+  derived memory is kept with provenance references cleared (`ON DELETE SET NULL`, WP-R2);
+  an explicit derived-memory deletion option is not implemented; audit events survive the
+  deletion (audit triggers are application-integrity controls, not tamper-proof logging).
 - **Delete all data:** requires explicit confirmation; deletes database rows, model files
   only if requested, logs, caches and keys; warns that SSD wear-levelling, filesystem
   snapshots, backups and OS copies cannot be guaranteed erased.

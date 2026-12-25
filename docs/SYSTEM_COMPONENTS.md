@@ -17,7 +17,7 @@ implemented.
 | `veyra-inference` | library crate | 1 | `InferenceRuntime` implementations: mock, managed llama.cpp adapter, OpenAI-compatible HTTP adapter; runtime manager/queue. |
 | `veyra-hardware` | library crate | 1 | Cross-platform hardware probes, backend usability checks, hardware profile, memory/disk budgets (no fit estimator; `ResourceEstimator` in `veyra-models` owns estimates). |
 | `veyra-models` | library crate | 1–2 | Logically separate model-intelligence components: discovery (`ModelSource`), metadata normalization, **resource estimation**, **recommendation**, **selection/onboarding**, **downloading**, **verification**, **model management** (identity/installation/display name/profile bindings), benchmark harness/calibration. See MODEL_SELECTION_AND_ONBOARDING §11. |
-| `veyra-storage` | library crate | 1 | SQLite system of record, migrations, repositories, backups, export/delete. |
+| `veyra-storage` | library crate | 1 | SQLite system of record, migrations, repositories, export/delete, passphrase-encrypted archive baseline (provisional unfrozen schema; no at-rest encryption yet — D-07). |
 | `veyra-platform` | library crate | 1 | OS abstraction: paths, secret store, OS identity, power/network hints; later notifications, autostart, shortcuts (desktop); mobile native boundary per D-24. |
 | `veyra-host` | library crate | 1 | Host composition root: API server, pairing, authn/authz, sessions, device registry, mDNS advertisement, turn orchestration glue. |
 | `veyra-client` | library crate | 1 | Client SDK: discovery, pairing, secure transport, SSE stream handling, reconnect/resume, local cache, typed API. |
@@ -40,8 +40,9 @@ identity), `ModelIdentity`, `Installation`, `AssistantProfile`, `Conversation`, 
 `InferenceRequest`, `InferenceEvent`, `VeyraError`, `PlatformError`, `WireError`,
 `SecretStore`/`SecretKey`/`SecretBytes`/`SecretStoreCapability`, model-selection types
 (`CandidateRef`, `TargetDeviceRef`, `InstallPlan`, `ResourceEstimate`, `SelectionSession`,
-etc.), and all port traits. `ExportBundle` (M1-05) is a core type so `veyra-storage` can
-produce exports without depending on `veyra-protocol`.
+etc.), and all port traits. `ExportBundle` (M1-05, `veyra-core::export`, implemented in
+WP-R2) is a core type so `veyra-storage` can produce exports without depending on
+`veyra-protocol`.
 
 **Does not own:** persistence, HTTP, file formats, runtime-specific options, protocol DTOs.
 
@@ -176,17 +177,40 @@ separation is enforced by module boundaries, port traits and tests rather than e
 
 ## 8. `veyra-storage` — persistence
 
-**Responsibilities:**
+**Implemented (M1-04/M1-05, WP-R2 2026-12-25 — provisional, unfrozen, plaintext at rest):**
 
-- Open/migrate SQLite database (WAL, foreign keys, busy timeout).
-- Repositories for conversations, messages, turns, profiles, memory, installations/model
-  identities, devices/credentials, permission grants, audit log, settings, benchmark results,
-  pairing sessions.
-- Transactional append of turn/message with sequence numbers.
-- Backup (online backup/`VACUUM INTO`), export (JSON/JSONL/Markdown), import validation,
-  delete flows, and an isolated `StorageCipher` boundary. M1-05 implements the provisional
-  repository, export and passphrase-encrypted backup archive baseline; database at-rest
-  encryption remains undecided until D-07/S-3. Import is Phase 2+.
+- `SqliteStorage` opens a bundled `SQLite` database (WAL, foreign keys, busy timeout,
+  `synchronous=NORMAL`), validates/applies embedded forward-only migrations with SHA-256
+  checksums in `schema_migrations` (refuses newer databases, checksum mismatches and
+  unrecognized non-empty databases), and uses one `std::sync::Mutex`-guarded connection with
+  synchronous helpers (lock never held across `.await`).
+- Provisional schema v1 tables: `model_identity`, `installation`, `hardware_profile_cache`,
+  `host_identity`, `device`, `pairing_session`, `session`, `device_sync_state`,
+  `assistant_profile`, `conversation`, `turn`, `message`, `memory_item`, `permission_grant`,
+  `tool_audit_log` (append-only triggers), `setting`, `audit_event` (append-only triggers),
+  `license_acceptance`, `selection_session`, `installation_estimate_snapshot`,
+  `idempotency_key`, `metadata_cache`, `schema_migrations`.
+- Repositories: `ConversationStore`, `MemoryStore` (keyword baseline; no FTS5), `ModelRegistry`
+  (identity + installation + finalized license acceptance in one transaction), plus inherent
+  methods for installation rename/remove/list, profiles, license acceptances, selection
+  session/install plan/estimate snapshot persistence, hardware-profile and metadata caches,
+  settings (validated non-secret keys), audit events, idempotency records, host identity
+  metadata, device insert/revoke (session/grant revocation in one transaction) and
+  pairing-session purge.
+- `ExportBundle` (`veyra-core::export`): conversations with turns/messages, non-sensitive
+  memory by default, profiles, installations without `local_path`, non-secret settings,
+  license acceptances and reserved empty `benchmark_results`; `export_bundle_json`.
+- Passphrase-encrypted backup/export archive baseline (custom v1 `VYRARCH1`,
+  XChaCha20-Poly1305 + Argon2id 64 MiB/t3/p1, `VACUUM INTO` snapshot in a private temp dir,
+  header as AAD, manifest with payload SHA-256/size, 256 MiB single-shot cap, generic decrypt
+  error). Isolated from database at-rest encryption and from D-07/D-15/D-22.
+
+**Not implemented / planned:** database at-rest encryption (`StorageCipher`, SQLCipher
+feature) — pending D-07/M7-01; restore, scheduled rotation and key recovery (D-22); host
+blocking worker/read pool (M6); CLI/admin backup/export commands and Markdown/JSONL/import
+(Phase 2+); permission-gate policy, selection state machine, download manager and pairing
+logic (M5/M6/Wave 1B). No production data is stored; audit triggers are application-integrity
+controls, not tamper-proof logging.
 
 **Boundary rules:** SQL and migrations stay here; no HTTP or engine logic. Returns domain
 types, not rows. `veyra-storage` depends only on `veyra-core`; `ExportBundle` and export

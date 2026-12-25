@@ -1,7 +1,7 @@
 # Veyra — Storage and Memory Design
 
-- **Status:** Phase 0 baseline; SQLite core **Accepted** (ADR-0006); encryption mechanism **Proposed/Open** (ADR-0011, D-07); S-3 findings appended 2026-12-25; schema v1 remains **provisional/unfrozen**
-- **Date:** 2026-12-25 (Wave 1A S-3 evidence update; baseline 2026-12-24)
+- **Status:** Phase 0 baseline; SQLite core **Accepted** (ADR-0006); encryption mechanism **Proposed/Open** (ADR-0011, D-07); S-3 findings appended 2026-12-25; **M1-04/M1-05 provisional baseline implemented (WP-R2, 2026-12-25)** — plaintext at rest, no `StorageCipher` implementation, schema v1 remains **provisional/unfrozen**
+- **Date:** 2026-12-25 (WP-R2 storage baseline update; baseline 2026-12-24)
 - **Related:** [ARCHITECTURE.md](ARCHITECTURE.md), [INTERFACE_CONTRACTS.md](INTERFACE_CONTRACTS.md), [DATA_FLOW.md](DATA_FLOW.md), [SECURITY_RESEARCH.md](SECURITY_RESEARCH.md), [OPEN_DECISIONS.md](OPEN_DECISIONS.md)
 
 ## 1. Storage decision summary
@@ -14,7 +14,7 @@
 | Model files | Content-addressed files in the host model store, not in SQLite; DB stores identity + metadata | Accepted |
 | Secrets / keys | OS secure storage via `veyra-platform`; never in SQLite | Accepted |
 | Encryption at rest | **Open:** SQLCipher (full DB) vs application-level AEAD for sensitive fields; see §7 | Proposed (ADR-0011, D-07) |
-| Backups | Online backup / `VACUUM INTO` + validated restore; encrypted archive in Phase 2 | Accepted approach |
+| Backups | Online backup / `VACUUM INTO` + validated restore; passphrase-encrypted backup/export archive baseline in Phase 1 (M1-05, WP-R2, isolated from D-07); scheduled rotation/validated restore in Phase 2 | Accepted approach |
 | Export | Open JSON/JSONL + Markdown derived from the same model | Accepted |
 | Deletion | Explicit cascades + documented limits of secure erase | Accepted |
 | Memory | Separate user-visible long-term memory items with provenance; off/explicit-save default | Accepted approach; retrieval details Phase 2 |
@@ -42,9 +42,11 @@ and avoids adding a service dependency.
 
 ## 3. Schema (logical, v1 — provisional/unfrozen)
 
-**Status: provisional and unfrozen.** M1-04 implements this logical model as an unfrozen
-SQLite baseline behind the `StorageCipher` boundary. Schema v1 must not be frozen (and no
-real user data may be stored) until S-3 and D-07 are resolved; column names, constraints
+**Status: provisional and unfrozen.** M1-04 (WP-R2, 2026-12-25) implements this logical
+model as a provisional, unfrozen SQLite baseline. The database is **plaintext at rest**: no
+at-rest encryption, no SQLCipher dependency/feature and no `StorageCipher` implementation
+exist yet (the boundary is planned/pending D-07 / M7-01). Schema v1 must not be frozen (and
+no real user data may be stored) until S-3 and D-07 are resolved; column names, constraints
 and indexes may still change before the freeze. Additive implementation details in
 `veyra-storage` do not override the gate.
 
@@ -96,6 +98,7 @@ are deduplicated by `id`.
 | `default_for_json` | TEXT | JSON array of task profiles |
 | `local_rel_path` | TEXT | relative to model store root (never an arbitrary absolute path) |
 | `verification_state` | TEXT | `verified`, `missing`, `corrupt` |
+| `verified_sha256` | TEXT NULL | lowercase hex artifact hash for `verified` rows (WP-R2 additive column; required by INTERFACE_CONTRACTS §2.2) |
 | `verified_at` | INTEGER NULL | |
 | `installed_at` | INTEGER | |
 | `updated_at` | INTEGER | |
@@ -111,8 +114,8 @@ DeviceId), `profile_version`, `profile_json`, `captured_at`, `fingerprint`. Devi
 reference a device's hardware snapshot for future device-specific recommendations.
 
 **`device_hardware_profile`** (future distributed): `device_id`, `hardware_profile_id`,
-`captured_at`, `source`. Phase 1–2 stores the host snapshot only; schema accommodates future
-device snapshots.
+`captured_at`, `source`. Phase 1–2 stores the host snapshot only; **not in provisional
+schema v1** — add by migration when device hardware snapshots are required.
 
 **`idempotency_key`**: `device_id`, `endpoint`, `key`, `request_hash`, `response_json`,
 `turn_id`, `created_at`, `expires_at`; PK (`device_id`, `endpoint`, `key`). Scoped to device
@@ -152,8 +155,11 @@ reduces HF N+1/rate-limit pressure.
 | `finish_reason` | TEXT NULL | |
 | `error_code` | TEXT NULL | |
 | `error_message` | TEXT NULL | redacted |
+| `error_retryable` | INTEGER NULL | `WireError.retryable` (0/1; WP-R2 additive column) |
+| `error_details_json` | TEXT NULL | identifier-only `WireError.details` JSON (WP-R2 additive column) |
 | `prompt_tokens` | INTEGER NULL | |
 | `completion_tokens` | INTEGER NULL | |
+| `total_tokens` | INTEGER NULL | WP-R2 additive column for `Usage.total_tokens` |
 | `created_at`, `started_at`, `completed_at` | INTEGER | |
 
 UNI (`conversation_id`, `seq`), IDX (`status`).
@@ -197,7 +203,7 @@ Voice input and voice output are independent; both default disabled. Profile bin
 reference `installation.id`; removing/corrupting a bound installation leaves the profile in
 a visible blocking state (no silent model substitution).
 
-**`memory_item`** (Phase 2; minimal explicit facts in Phase 1)
+**`memory_item`** (provisional table included in schema v1 for `MemoryStore`/export baseline; product memory behavior remains gated by D-09 / M5-07)
 
 | Column | Type | Notes |
 |---|---|---|
@@ -271,7 +277,7 @@ only when the verified identity exists. Unique per (`identity_id`, `revision`, `
 `target_hardware_fingerprint`, `profile_id`, `role`, `mode` (`hardware_recommended`,
 `manual_search`, `local_import`), `state` (`draft`, `candidates_ready`, `candidate_chosen`,
 `preflight_passed`, `confirmed`, `downloading`, `verifying`, `installed`, `cancelled`,
-`failed`), `chosen_json` (candidate ref), `estimate_json` (snapshot), `estimate_inputs_json`
+`failed`), `candidates_json` (recommendation snapshot, WP-R2 additive column), `chosen_json` (candidate ref), `estimate_json` (snapshot), `estimate_inputs_json`
 (`EstimateInputsSnapshot` for stale checks), `preflight_json`, `install_plan_json`
 (persisted at confirmation; mandatory for local import and download), `created_at`,
 `updated_at`, `expires_at`. Sessions are resumable across reconnects and purged after expiry
@@ -308,9 +314,11 @@ after a configurable TTL and are cleaned on startup.
 - Conversation list: `conversation(updated_at DESC)` excluding deleted.
 - Message pagination: `message(conversation_id, seq)` UNI covers `after_seq` queries.
 - Turn recovery: `turn(status)` for `queued`/`running` at startup.
-- Memory retrieval: FTS5 virtual table `memory_fts(content)` synchronized by triggers
-  (Phase 1/2); embeddings scanned by cosine similarity for small sets, `sqlite-vec` or
-  brute-force in Rust if needed (decision deferred; no extra extension dependency in Phase 1).
+- Memory retrieval: the provisional Phase 1 baseline filters scope rows in Rust and uses
+  case-insensitive substring keyword matching (no FTS5 virtual table). FTS5 `memory_fts(content)`
+  triggers are deferred until D-07 is resolved (Option B would break FTS5 on encrypted content).
+  Embeddings (Phase 2) are scanned by cosine similarity for small sets; `sqlite-vec` or
+  brute-force in Rust if needed (no extra extension dependency in Phase 1).
 - Model install lookup: `installation(identity_id)`, `installation(default_for_json)` is not
   indexed (small table; filter in Rust).
 
@@ -318,7 +326,10 @@ after a configurable TTL and are cleaned on startup.
 
 - One writer task owns a `rusqlite::Connection`; commands arrive over a bounded channel and
   return results via oneshot. Read pool uses `r2d2_sqlite`/`deadpool-sqlite` or a small
-  dedicated read connection pool (decide in Phase 1).
+  dedicated read connection pool (decide in Phase 1). **Wave 1A baseline (WP-R2):**
+  `veyra-storage` currently uses a single `std::sync::Mutex`-guarded `Connection` with
+  synchronous SQL helpers (the guard is never held across `.await`); the host (M6) owns the
+  blocking worker / `spawn_blocking` wrapper and any read pool.
 - Assigning `seq` and inserting message/turn happen in one `BEGIN IMMEDIATE` transaction.
 - Turn state transitions are guarded (`WHERE status IN (...)`), so duplicate completion
   cannot overwrite a cancelled turn.
@@ -364,9 +375,10 @@ after a configurable TTL and are cleaned on startup.
   to D-07, license review and cross-platform verification**. D-15 remains open (candidate
   options: passphrase-wrapped key blob vs explicit unencrypted mode with warning vs refuse;
   no fallback is implemented). D-22 recovery semantics remain open.
-- **Schema v1 is not frozen.** M1-04 implements a provisional, unfrozen SQLite baseline
-  with the `StorageCipher` boundary; no SQLCipher dependency or `sqlcipher` feature is
-  added to the workspace before D-07.
+- **Schema v1 is not frozen.** M1-04 (WP-R2) implements a provisional, unfrozen SQLite
+  baseline with **plaintext data at rest**; no `StorageCipher` implementation exists and no
+  SQLCipher dependency or `sqlcipher` feature is added to the workspace before D-07. The
+  `StorageCipher` boundary remains planned/pending D-07 (M7-01).
 
 Requirement: sensitive user data at rest should be encrypted; keys must not live in the same
 database; the design must work on Windows, Linux, macOS and later mobile; headless Linux
@@ -398,15 +410,15 @@ may lack a Secret Service.
 Option C on all three desktop targets (and mobile cross-compile feasibility) for build
 complexity, performance and key recovery UX, then accept one via ADR-0011 **before the
 M1-04 schema v1 freeze** (owner-approved D-03 condition: schema v1 must not be frozen before
-S-3 and D-07 are resolved). Until then, Phase 1 development uses non-sensitive test data
-and isolates a `StorageCipher` abstraction:
+S-3 and D-07 are resolved). Until then, Phase 1 development uses non-sensitive test data only. **No `StorageCipher`
+implementation exists in WP-R2** (the boundary is planned/pending D-07 / M7-01; Option A is
+connection-level encryption, not a field-level encrypt/decrypt trait). The sketch below is
+illustrative only — `StorageError`/`DataKey` are not defined and this is not implemented:
 
 ```rust
+// Illustrative only; not implemented (Option A does not map to field encrypt/decrypt).
 pub trait StorageCipher: Send + Sync {
-    fn encrypt(&self, plaintext: &[u8], aad: &[u8]) -> Result<Vec<u8>, StorageError>;
-    fn decrypt(&self, ciphertext: &[u8], aad: &[u8]) -> Result<Vec<u8>, StorageError>;
     fn key_version(&self) -> u32;
-    fn rewrap(&self, new_key: &DataKey) -> Result<(), StorageError>;
 }
 ```
 
@@ -427,7 +439,11 @@ Key management (common to all options):
   permissions + explicit warning + non-default opt-in until passphrase encryption ships).
   A plaintext database copy must never bypass at-rest encryption. The M1-05 backup archive
   encryption is deliberately isolated from database at-rest encryption: it protects the
-  exported archive with a user-supplied passphrase and does not decide D-07.
+  exported archive with a user-supplied passphrase and does not decide D-07. **Implemented
+  baseline (WP-R2):** custom versioned archive v1 (`VYRARCH1`, XChaCha20-Poly1305 + Argon2id
+  64 MiB/t3/p1, 256 MiB single-shot payload cap) containing an authenticated manifest and a
+  `VACUUM INTO` snapshot; restore, scheduled rotation and key recovery (D-22) remain
+  M7-02/open.
 
 ## 8. Backup, export, import and deletion
 
@@ -435,13 +451,15 @@ Key management (common to all options):
 
 - Online backup via SQLite backup API or `VACUUM INTO` while the host runs (writer paused
   briefly or backup from a read snapshot).
-- Phase 1: local manual backup command (`veyra export --backup` / admin API) writing a
-  consistent database copy plus manifest (schema version, app version, created_at, checksum)
-  **inside a passphrase-encrypted archive** (age/XChaCha20-Poly1305); plaintext backups are
-  not produced by default. If the user explicitly opts into an unencrypted backup, require a
-  warning and restrictive file permissions.
-- Phase 2: scheduled local rotation (opt-in), restore command with validation and automatic
-  migration.
+- Phase 1 (M1-05 baseline implemented in WP-R2): storage-layer passphrase-encrypted archive
+  (custom v1: XChaCha20-Poly1305 + Argon2id) containing an authenticated manifest (schema
+  version, app version, created_at, payload SHA-256/size, model identities) and a consistent
+  `VACUUM INTO` snapshot; no public plaintext backup API. The CLI/admin command, explicit
+  unencrypted opt-in and Markdown/JSONL export commands remain M6/M7; a backup is a full
+  database copy (including sensitive memory and ephemeral tables) inside the ciphertext and
+  excludes private keys/data keys.
+- Phase 2/M7: scheduled local rotation (opt-in), restore command with validation and
+  automatic migration, and fresh-host key-recovery semantics (D-22).
 - Model files are **not** included in backups by default (large, re-downloadable or
   re-importable); manifest lists identities so restore can report missing models.
 - **Host identity key loss:** deleting host keys (or `delete-all`) or reinstalling the host
@@ -451,14 +469,21 @@ Key management (common to all options):
 
 ### Export
 
-- Canonical export model (`ExportBundle`) is defined in `veyra-core` so `veyra-storage`
-  depends only on `veyra-core` (the host/CLI maps it to protocol/JSON later):
-  `export_version`, `exported_at`, `host_info`, `conversations` (with turns and messages),
-  `memory`, `profiles`, `installations` (identity + display name + defaults), `settings`
-  (non-secret), `benchmark_results`.
-- JSON/JSONL primary; Markdown per conversation derived from the same data.
-- Excludes: device public/private keys, pairing sessions, HF tokens, data keys, logs, raw
-  retained audio unless explicitly included (encrypted).
+- Canonical export model (`ExportBundle`) is defined in `veyra-core::export` (WP-R2,
+  2026-12-25) so `veyra-storage` depends only on `veyra-core` (the host/CLI maps it to
+  protocol/JSON/Markdown later): `export_version` (1), `exported_at`, `host_info`
+  (optional; host_id/public key/fingerprint/key_storage — no private key or paths),
+  `conversations` (with turns and messages), `memory` (sensitive items excluded by default via
+  `ExportOptions { include_sensitive_memory: false }`), `profiles`, `installations`
+  (identity + installation id + display name + enabled/defaults + verification; **no
+  `local_path`**), `settings` (non-secret), `license_acceptances`, `benchmark_results`
+  (reserved placeholder; always empty in schema v1 because `benchmark_result` is Phase 2).
+- JSON is implemented via `export_bundle_json` and a passphrase-encrypted export archive via
+  `create_encrypted_export`/`decrypt_export_archive`; plaintext JSON file output, JSONL and
+  Markdown per conversation remain host/CLI work (callers own opt-in warnings and file
+  permissions).
+- Excludes: device public/private keys, pairing sessions/sessions, HF tokens, data keys, logs,
+  raw retained audio, audit logs, idempotency records, caches and host-local model paths.
 - Import (Phase 2+): validate schema, never overwrite existing IDs silently; report conflicts.
 
 ### Deletion
@@ -504,6 +529,14 @@ must say so.
 - Attachments: bounded total size warning; no silent eviction in the initial product.
 
 ## 11. Test obligations
+
+**Implemented baseline (WP-R2, 2026-12-25):** `crates/veyra-storage/tests/` covers migration
+harness (fresh/v0/reopen/checksum/newer/unknown/trigger tests), `ConversationStore` contract
+(sequence, guarded transitions, cascade, pagination, error/usage round-trip, file persistence),
+`MemoryStore` contract/provenance, `ModelRegistry`/installation/profile/license tests,
+selection-session/plan/estimate/hardware-cache round-trips, settings/audit/idempotency/caches/
+devices, export exclusions/round-trip, delete cascades and encrypted backup/export archive
+tests. Database at-rest encryption tests remain gated on D-07 (none exist yet).
 
 - Repository contract tests against a temporary SQLite file and `:memory:`.
 - Migration tests: fresh DB → latest; fixture DB for each prior schema → latest; checksum

@@ -1,8 +1,8 @@
 # Veyra — Current Status
 
 - **Last updated:** 2026-12-25
-- **Phase:** Phase 1 in progress — **M0 COMPLETE** (2026-12-24; external CI closure 2026-12-25); M1 core/M2/spikes authorized to begin (not started); Wave 1B/M3, gated milestones and Phase 1 completion not yet authorized
-- **Related:** [PHASE_0_READINESS.md](../PHASE_0_READINESS.md), [PHASE_1_BACKLOG.md](../PHASE_1_BACKLOG.md), [reviews/PHASE_0_FINALIZATION_REPORT.md](../reviews/PHASE_0_FINALIZATION_REPORT.md), [reviews/PHASE_1_M0_COMPLETION_REPORT.md](../reviews/PHASE_1_M0_COMPLETION_REPORT.md), [reviews/PHASE_1_M0_CLOSURE_UPDATE.md](../reviews/PHASE_1_M0_CLOSURE_UPDATE.md), [RUST_WORKSPACE_DESIGN.md](../RUST_WORKSPACE_DESIGN.md)
+- **Phase:** Phase 1 in progress — **M0 COMPLETE** (2026-12-24; external CI closure 2026-12-25); **Wave 1A in progress:** M1 core/protocol/selection interfaces complete, **M1-04/M1-05 provisional storage baseline COMPLETE (WP-R2)** with schema v1 **provisional/unfrozen** and plaintext at rest (D-07 open), M1-06 partial (D-15), **M2-01 complete (WP-R1)**, M2 partial, S-1/S-3 reports complete, S-2 partial. Wave 1B/M3, gated milestones M4–M7 and Phase 1 completion not authorized.
+- **Related:** [PHASE_0_READINESS.md](../PHASE_0_READINESS.md), [PHASE_1_BACKLOG.md](../PHASE_1_BACKLOG.md), [reviews/PHASE_0_FINALIZATION_REPORT.md](../reviews/PHASE_0_FINALIZATION_REPORT.md), [reviews/PHASE_1_M0_COMPLETION_REPORT.md](../reviews/PHASE_1_M0_COMPLETION_REPORT.md), [reviews/PHASE_1_M0_CLOSURE_UPDATE.md](../reviews/PHASE_1_M0_CLOSURE_UPDATE.md), [reviews/PHASE_1_WAVE_1A_RECOVERY_REPORT.md](../reviews/PHASE_1_WAVE_1A_RECOVERY_REPORT.md), [reviews/PHASE_1_WP_R1_M2_RECOVERY_REPORT.md](../reviews/PHASE_1_WP_R1_M2_RECOVERY_REPORT.md), [reviews/PHASE_1_WP_R2_STORAGE_REPORT.md](../reviews/PHASE_1_WP_R2_STORAGE_REPORT.md), [RUST_WORKSPACE_DESIGN.md](../RUST_WORKSPACE_DESIGN.md)
 
 ## 1. What exists today
 
@@ -10,13 +10,14 @@
 |---|---|---|
 | Phase 0 foundation | Complete / finalized 2026-12-24 | Requirements, research, architecture, governance, 20 ADR files (14 accepted, 6 proposed), owner approvals D-01/D-02/D-03/D-23 |
 | Cargo workspace | **Created (M0)** — 10 library crates + 2 skeleton binaries | `Cargo.toml`, `Cargo.lock`, `rust-toolchain.toml` (1.95.0), `deny.toml`, `clippy.toml`; ADR-0001 layout |
-| Application logic | **M0 scaffolding only** | `veyra-core`: `VeyraError` taxonomy skeleton + `FakeClock`/`FakeIdGenerator`; `veyra-platform`: `logging::init_logging` scaffold; all other crates/binaries are documented skeletons that fail closed with an honest not-implemented message |
+| Application logic | **Wave 1A implemented subset** | `veyra-core`: domain IDs/identity/installation/profile/conversation/memory/permission/capability/selection types, ports, `VeyraError`, `ExportBundle`, deterministic fakes; `veyra-protocol`: v1 DTOs/events/SSE/errors/pairing shapes; `veyra-platform`: non-gated paths/OS info/secure random/secret-store trait/logging; `veyra-inference`: `RuntimeManager`, contract suite, testing-only mock; `veyra-storage`: provisional unfrozen SQLite schema v1/migrations/repositories/export/passphrase archive (plaintext at rest). Engine, hardware, models, host, client, CLI and UI remain skeletons |
 | Architecture guard tests | Implemented (M0-04) | `crates/veyra-core/tests/architecture.rs` — engine→core only, client excludes host/storage/inference, models excludes hardware/inference, core no Veyra/heavy deps, no cycles, conditional `veyra-ffi` boundary, exact ADR-0001 member set, synthetic violation tests |
 | CI / supply chain | **Remote CI run #1 passed** (M0-03/07) | `.github/workflows/ci.yml` (quality matrix, cargo-deny, dependency review, optional SQLCipher), `.github/workflows/release.yml` (CycloneDX SBOM), `.github/dependabot.yml`; actions pinned by full SHA; checkouts `persist-credentials: false`. GitHub Actions `CI` run #1 (`51626324679`) on commit `8ffe06c` concluded `success` (attempt 4): six executed jobs succeeded, dependency-review and manual SQLCipher skipped by design |
 | Licensing files | Created (M0-05) | `LICENSE` (Apache-2.0), `NOTICE`, Cargo SPDX metadata (`Apache-2.0`), `deny.toml` allowlist |
 | M0 completion report | Complete (2026-12-24; CI closure 2026-12-25) | `docs/reviews/PHASE_1_M0_COMPLETION_REPORT.md` — verdict **M0 COMPLETE**; `docs/reviews/PHASE_1_M0_CLOSURE_UPDATE.md` records verified remote CI results |
 | Product/architecture/research docs | Complete (Phase 0 baseline; M0 updates applied) | PROJECT_BRIEF, PRODUCT_REQUIREMENTS, PRODUCT_SCOPE, NON_GOALS, ROADMAP, ARCHITECTURE, SYSTEM_COMPONENTS, RUST_WORKSPACE_DESIGN, INTERFACE_CONTRACTS, DATA_FLOW, STORAGE_DESIGN, research docs, THREAT_MODEL, RISK_REGISTER, ASSUMPTIONS, OPEN_DECISIONS |
-| M1–M7 implementation | **Not started** | No domain types/ports, protocol DTOs, storage schema, hardware probes, inference adapters, engine, host service, CLI commands or UI yet |
+| Wave 1A reports | Complete | [reviews/PHASE_1_WAVE_1A_RECOVERY_REPORT.md](../reviews/PHASE_1_WAVE_1A_RECOVERY_REPORT.md); [reviews/PHASE_1_WP_R1_M2_RECOVERY_REPORT.md](../reviews/PHASE_1_WP_R1_M2_RECOVERY_REPORT.md) (**WP-R1 COMPLETE**); [reviews/PHASE_1_WP_R2_STORAGE_REPORT.md](../reviews/PHASE_1_WP_R2_STORAGE_REPORT.md) (**WP-R2 COMPLETE** — M1-04/M1-05 complete; M1 not complete) |
+| Wave 1A / M1 / M2 implementation | **Partial — Wave 1A in progress** | M1-01/02/03/07/08 implemented; **M1-04/M1-05 complete (WP-R2)** — schema v1 provisional/unfrozen, plaintext at rest, no `StorageCipher`/SQLCipher; M1-06 partial (D-15); M2-01 complete (WP-R1), **M2 not complete**; S-1/S-3 complete, S-2 partial. No hardware probes, model-management pipeline, production runtime adapter, engine, host service, pairing, CLI commands or UI yet |
 
 ## 2. Decisions in force
 
@@ -87,6 +88,22 @@ the public GitHub API on 2026-12-25.
 | Dependency review / release SBOM workflow | **Skipped by design in push run #1** — dependency-review is PR-only; release SBOM requires a `v*` tag or manual dispatch (local SBOM command verified) |
 | Windows/macOS native runtime evidence | **Not available** — M7 requirement. `windows-2025` is a Windows Server 2025 proxy, not Windows 11 verification; `macos-15` arm64 CI is not M7 native macOS evidence |
 
+### Phase 1 Wave 1A (2026-12-25)
+
+Environment: Linux x86_64 (Ubuntu 26.04.1), Rust 1.95.0 (pinned MSRV); `cargo-deny` unavailable locally (`no such command: deny`).
+
+| Check | Result |
+|---|---|
+| WP-R1 (M2-01) | Complete (`aa8b489`): 135 workspace tests passed; fmt/clippy/rustdoc passed; independent code review no blockers; cargo-deny unavailable |
+| WP-R2 — `cargo fmt --all -- --check` | Passed |
+| WP-R2 — `cargo clippy --workspace --all-targets --locked -- -D warnings` | Passed (0 warnings) |
+| WP-R2 — `cargo test --workspace --locked` | Passed — 193 tests, 0 failed (core 52+14 architecture guard; protocol 14+7; platform 25+5; inference 6+6+7; storage 57: 19 unit + conversations 8, export/backup 6, memory 3, migrations 12, models/profiles 3, operations 5, selection 1) |
+| WP-R2 — `cargo test --workspace --locked --no-default-features` | Passed — 193 tests, 0 failed |
+| WP-R2 — `RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --locked` | Passed |
+| WP-R2 — `cargo deny check` | **Not run** — cargo-deny not installed (`no such command: deny`); run in CI/supply-chain job |
+| WP-R2 — independent reviews | Pre-implementation architecture + security reviews completed; post-implementation code review (no blocking issue; Medium/Low findings addressed) and security review (conditional PASS; Medium/Low findings addressed) completed; see [reviews/PHASE_1_WP_R2_STORAGE_REPORT.md](../reviews/PHASE_1_WP_R2_STORAGE_REPORT.md) §7–§8 |
+| WP-R2 — Windows/macOS evidence | Not available (Linux only); remains M7 |
+
 ### Phase 0 (historical, 2026-12-24)
 
 | Check | Result |
@@ -115,13 +132,18 @@ the public GitHub API on 2026-12-25.
 1. **M0 is complete** — remote CI run #1 passed on all executed jobs; no M0 condition remains.
    Preserve the distinction: `windows-2025` CI is a Windows Server 2025 proxy, not Windows 11
    verification, and `macos-15` CI is not M7 native evidence.
-2. **Start authorized Wave 1A work:** M1 core (domain/protocol/storage skeleton; **schema v1
-   not frozen before S-3 + D-07**), M2 runtime abstraction/mock/contract suite, and schedule
-   **S-3 first** (critical path for M1-04 schema freeze), plus S-1 and S-2. Authorization is
-   unchanged according to existing dependencies.
-3. Resolve D-05/D-06/D-07 after S-1/S-2/S-3; D-15 before M1-06/M6-02; D-21 before M6-02/M6-04;
+2. **Wave 1A is in progress; WP-R1 and WP-R2 are complete.** **M1 and M2 are not complete:**
+   M1-06 is blocked on D-15; M2 still has S-2 partial and gated M4 adapters. The `veyra-storage`
+   schema v1 is **provisional/unfrozen** and the live database is **plaintext at rest** — no
+   real user data may be stored until D-07/ADR-0011 is decided; no `StorageCipher`
+   implementation or SQLCipher dependency/feature exists.
+3. **Recommended next work package (not started; requires a separate authorized prompt): WP-R3
+   — complete S-2 spike evidence** (executed pairing/TLS/local-admin test vectors; research
+   only, must not implement M6 or decide D-06/D-21/D-22). Alternatively, resolve owner
+   decisions D-07/D-15. Do not start Wave 1B/M4–M7.
+4. Resolve D-05/D-06/D-07 after S-1/S-2/S-3; D-15 before M1-06/M6-02; D-21 before M6-02/M6-04;
    D-18 provisional constants before M3-08 (Wave 1B); D-09 before M5-07; D-22 at S-2/M6/M7.
-4. Wave 1B (M3) begins only after M2 and M1 schema freeze (S-3/D-07); M4 after S-1/D-05;
+5. Wave 1B (M3) begins only after M2 and M1 schema freeze (S-3/D-07); M4 after S-1/D-05;
    M6 after S-2/D-06/D-21; M7 after S-3/D-07 and security review; Phase 1 completion requires
    all gates, real Windows 11/macOS 14+ Apple Silicon evidence and exit criteria.
-5. Phase 2 remains gated on Phase 1 exit criteria, D-08/D-10/D-12 and decisions D-16…D-20/D-24.
+6. Phase 2 remains gated on Phase 1 exit criteria, D-08/D-10/D-12 and decisions D-16…D-20/D-24.

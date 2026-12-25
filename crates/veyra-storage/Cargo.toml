@@ -11,3 +11,19 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+veyra-core = { workspace = true }
+async-trait = { workspace = true }
+rusqlite = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+sha2 = { workspace = true }
+hex = { workspace = true }
+chacha20poly1305 = { workspace = true }
+argon2 = { workspace = true }
+zeroize = { workspace = true }
+getrandom = { workspace = true }
+tempfile = { workspace = true }
+
+[dev-dependencies]
+tokio = { workspace = true }
+veyra-core = { workspace = true, features = ["test-util"] }

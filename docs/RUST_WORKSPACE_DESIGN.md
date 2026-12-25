@@ -1,7 +1,7 @@
 # Veyra — Rust Workspace Design
 
-- **Status:** Phase 1 M0 implemented (2026-12-24); workspace layout **Accepted** (ADR-0001); crate contents are being implemented milestone by milestone (M0 skeleton only)
-- **Date:** 2026-12-24 (M0 update)
+- **Status:** Phase 1 Wave 1A in progress — M0 complete; WP-R1 (M2-01) and WP-R2 (M1-04/M1-05) implemented; workspace layout **Accepted** (ADR-0001); other crates remain M0 skeletons
+- **Date:** 2026-12-25 (WP-R2 storage baseline update)
 - **Related:** [ARCHITECTURE.md](ARCHITECTURE.md), [SYSTEM_COMPONENTS.md](SYSTEM_COMPONENTS.md), [INTERFACE_CONTRACTS.md](INTERFACE_CONTRACTS.md), [ENGINEERING_CONVENTIONS.md](ENGINEERING_CONVENTIONS.md), [reviews/PHASE_1_M0_COMPLETION_REPORT.md](reviews/PHASE_1_M0_COMPLETION_REPORT.md)
 
 ## 1. Goals
@@ -36,7 +36,7 @@ Project_Veyra/
 │   ├── veyra-inference/        # skeleton (M2/M4)
 │   ├── veyra-hardware/         # skeleton (M3, Wave 1B)
 │   ├── veyra-models/           # skeleton (M1/M3, Wave 1B)
-│   ├── veyra-storage/          # skeleton (M1-04/M1-05; schema v1 not frozen before S-3/D-07)
+│   ├── veyra-storage/          # provisional unfrozen SQLite schema v1, repos, export, encrypted archive (M1-04/M1-05, WP-R2); no at-rest encryption/StorageCipher (D-07)
 │   ├── veyra-platform/         # logging init scaffold (M0); OS services in M1-06/M3
 │   ├── veyra-host/             # skeleton (M6)
 │   └── veyra-client/           # skeleton (M6)
@@ -48,9 +48,12 @@ Project_Veyra/
 └── opencode.json
 ```
 
-M0 creates skeleton members only; domain types, ports, storage schema, protocol DTOs, runtime
-adapters, engine, host and CLI are implemented in their respective milestones (M1–M7) and
-must not be assumed to exist yet.
+M0 created skeleton members. Wave 1A implemented domain types/ports (`veyra-core`), v1
+protocol contracts (`veyra-protocol`), non-gated platform foundations (`veyra-platform`),
+M2-01 inference (`veyra-inference`) and the provisional storage baseline (`veyra-storage`);
+runtime adapters (M4), engine (M5), host/client/CLI (M6), hardware/models (M3, Wave 1B) and
+the storage encryption boundary (D-07/M7) remain skeletons or gated and must not be assumed
+to exist yet.
 
 Phase 2 adds `apps/veyra-desktop/` (Tauri v2). Phase 3 adds `apps/veyra-mobile/` shells and a
 `crates/veyra-ffi/` UniFFI binding crate when mobile work starts. Phase 4/5 add optional
@@ -234,7 +237,10 @@ remains gated by S-3/D-07 (ADR-0011; ADR-0019).
   request paths.
 - SQLite operations run through a dedicated connection/blocking worker (e.g. `tokio-rusqlite`
   or a single writer task with a bounded command channel). No `Mutex<Connection>` held across
-  `.await`.
+  `.await`. **Wave 1A baseline (WP-R2):** `veyra-storage` currently uses one
+  `std::sync::Mutex`-guarded connection with synchronous SQL helpers (guard never held across
+  `.await`); the host (M6) owns the blocking worker / `spawn_blocking` wrapper and any read
+  pool.
 - CPU-bound or blocking work: `spawn_blocking` with documented limits.
 - No detached tasks without an owner/join handle; background tasks are supervised and
   cancelled on shutdown.
@@ -304,27 +310,29 @@ remains gated by S-3/D-07 (ADR-0011; ADR-0019).
   `tracing` 0.1.45 (MIT), `tracing-subscriber` 0.3.24 (MIT) and their transitive crates,
   all passing `cargo deny check`. No unused dependencies remain.
 
-**Wave 1A dependency additions (implemented with M1/M2; workspace-pinned in root `Cargo.toml`, resolved in `Cargo.lock`):**
+**Wave 1A dependency additions (implemented with M1/M2 and WP-R2 storage; workspace-pinned in root `Cargo.toml`, resolved in `Cargo.lock`):**
 
 | Dependency | Version / features | Used by | Purpose and notes |
 |---|---|---|---|
-| `async-trait` | 0.1.92 | `veyra-core`, `veyra-inference` | Object-safe async ports (`InferenceRuntime`, stores, backend trait) |
+| `async-trait` | 0.1.92 | `veyra-core`, `veyra-inference`, `veyra-storage` | Object-safe async ports (`InferenceRuntime`, stores, backend trait) |
 | `futures-core` | 0.3.34 | `veyra-core`, `veyra-inference` | `Stream` trait for normalized inference streams |
 | `futures` | 0.3.34 (dev) | `veyra-core` tests | Stream/executor helpers in fakes and contract tests |
-| `serde` / `serde_json` | 1.0.230 (`derive`) / 1.0.157 | `veyra-core`, `veyra-protocol`, `veyra-platform`, `veyra-inference`; dev `veyra-platform` | Domain/DTO serialization, golden fixtures, JSON tool arguments/selection payloads |
-| `sha2` | 0.11.3 | `veyra-core` | Canonical model-identity hashing, dedicated content hashes and transport-independent digests |
-| `hex` | 0.4.3 | `veyra-core` | Lowercase hex encoding for hashes/IDs |
+| `serde` / `serde_json` | 1.0.230 (`derive`) / 1.0.157 | `veyra-core`, `veyra-protocol`, `veyra-platform`, `veyra-inference`, `veyra-storage`; dev `veyra-platform` | Domain/DTO serialization, golden fixtures, JSON tool arguments/selection payloads, storage JSON columns |
+| `sha2` | 0.11.3 | `veyra-core`, `veyra-storage` | Canonical model-identity hashing, dedicated content hashes, migration/archive checksums |
+| `hex` | 0.4.3 | `veyra-core`, `veyra-storage` | Lowercase hex encoding for hashes/IDs |
 | `time` | 0.3.55 (`serde`, `formatting`, `parsing`, `macros`) | `veyra-core` | `Timestamp` RFC 3339 values restricted to years 1–9999 |
 | `uuid` | 1.30.0 (`serde`, **no `v7` feature**) | `veyra-core` | Parse/validate canonical UUIDv7 strings; generation goes through the injected `IdGenerator` port (`uuid`'s v7 generator is not used directly) |
 | `unicode-segmentation` | 1.14.0 | `veyra-core` | Grapheme-cluster validation of user-visible display names |
 | `tokio-util` | 0.7.20 (`default-features = false`) | `veyra-core`, `veyra-inference` | `CancellationToken` for inference/cancellation ports |
-| `getrandom` | 0.4.4 | `veyra-platform` | OS CSPRNG wrapper (`SecureRandom`); no weak fallback |
-| `tempfile` | 3.27.0 (dev) | `veyra-platform` tests (and storage tests) | Isolated temporary directories/databases |
-| `tokio` | 1.55.0 (`rt`, `macros`; dev) | `veyra-inference` tests | Async test runtime only; libraries do not spawn their own runtimes |
+| `getrandom` | 0.4.4 | `veyra-platform`, `veyra-storage` | OS CSPRNG wrapper (`SecureRandom`), backup archive salt/nonce; no weak fallback |
+| `tempfile` | 3.27.0 (runtime in `veyra-storage` backup staging; dev elsewhere) | `veyra-storage` (private snapshot staging dir), `veyra-platform`/`veyra-storage` tests | Isolated temporary directories/databases |
+| `tokio` | 1.55.0 (`rt`, `macros`; dev) | `veyra-inference`, `veyra-storage` tests | Async test runtime only; libraries do not spawn their own runtimes |
 | `rusqlite` | 0.44.0 (`default-features = false`, `bundled`) | `veyra-storage` | SQLite system of record (ADR-0006); no SQLCipher feature before S-3/D-07 |
-| `chacha20poly1305` | 0.11.0 | `veyra-storage` | XChaCha20-Poly1305 backup archive encryption (M1-05; isolated from D-07 database encryption) |
-| `argon2` | 0.6.0 | `veyra-storage` | Argon2id passphrase derivation for backup archives |
+| `chacha20poly1305` | 0.11.0 (`zeroize`) | `veyra-storage` | XChaCha20-Poly1305 backup/export archive encryption (M1-05, WP-R2; isolated from D-07 database encryption) |
+| `argon2` | 0.6.0 (`zeroize`) | `veyra-storage` | Argon2id passphrase derivation for backup/export archives (64 MiB/t3/p1 v1 profile) |
 | `zeroize` | 1.9.2 | `veyra-storage` | Zeroizing passphrase/key material in backup crypto |
+
+`rusqlite`, `chacha20poly1305`, `argon2`, `zeroize`, `tempfile` (runtime) and `getrandom` are now actually consumed by `veyra-storage` and resolved in `Cargo.lock` (WP-R2). No `sqlcipher` feature/dependency and no `StorageCipher` implementation exist (pending D-07/M7-01).
 
 - **Dependency-boundary note (`tokio-util`):** `tokio-util 0.7.20` with
   `default-features = false` still pulls `tokio 1.55.0` (sync/`CancellationToken` support)

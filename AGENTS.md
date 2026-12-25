@@ -25,17 +25,18 @@ operating systems. Provisional slogan: **"Private by design. Local by default."*
   core edition.
 
 **Current phase: Phase 1 in progress — M0 COMPLETE (2026-12-24; external CI closure
-2026-12-25); M1 core/M2 and spikes S-1/S-2/S-3 authorized to begin according to their
-existing dependencies; Wave 1B/M3 and gated milestones M4–M7 remain gated; Phase 1
-completion is not yet authorized.**
+2026-12-25); Wave 1A in progress (WP-R1 M2-01 complete; WP-R2 M1-04/M1-05 provisional
+storage baseline complete; M1-06 partial — D-15; M1 and M2 milestones NOT complete);
+Wave 1B/M3 and gated milestones M4–M7 remain gated; Phase 1 completion is not yet
+authorized.**
 Phase 0 is finalized and owner approvals D-01 (Apache-2.0 core license), D-02 (platform
 priorities), D-03 (Phase 1 scope with conditions) and D-23 (execution waves 1A/1B) are
-recorded. The repository now contains a Cargo workspace with ten skeleton crates and two
-skeleton binaries, toolchain/lint configuration, architecture guard tests, CI/SBOM
-workflows, `LICENSE`/`NOTICE`, `docs/reviews/PHASE_1_M0_COMPLETION_REPORT.md` and the
-`docs/reviews/PHASE_1_M0_CLOSURE_UPDATE.md`. **Only M0 scaffolding exists:** no domain
-logic, ports, protocol DTOs, storage schema, inference adapters, engine, host service, CLI
-commands or UI are implemented yet. Remote CI run #1 passed; `windows-2025` is a Windows
+recorded. The repository contains implemented domain/ports/protocol/non-gated platform/M2-01
+inference and a provisional, unfrozen, **plaintext-at-rest** `veyra-storage` baseline
+(schema v1 not frozen; no `StorageCipher`/SQLCipher; no real user data until D-07), plus
+architecture guard tests, CI/SBOM workflows, `LICENSE`/`NOTICE` and M0/WP-R1/WP-R2 reports.
+Engine, hardware, models, host, client, CLI commands, real runtime adapters, pairing and UI
+remain unimplemented or gated (M3–M7). Remote CI run #1 passed; `windows-2025` is a Windows
 Server 2025 proxy, not Windows 11 verification, and `macos-15` CI is not M7 native evidence.
 Do not describe planned behavior as implemented.
 
@@ -265,11 +266,18 @@ Never claim a check passed unless you ran it and saw the output.
   tests, docs, `cargo deny check` (0.22.3). **Remote CI passed:** GitHub Actions `CI` run #1
   (`51626324679`) on commit `8ffe06c` concluded `success` (attempt 4; six executed jobs
   succeeded, two skipped by design). `windows-2025` is a Windows Server 2025 proxy, not
-  Windows 11 verification; `macos-15` CI is not M7 native evidence. No M1/M2 implementation
-  exists yet; M1 core, M2 runtime abstraction and spikes S-1/S-2/S-3 are authorized to begin
-  according to their existing dependencies. Never bypass gates (S-3 + D-07 before M1-04
-  schema freeze; S-1 + D-05 before M4; S-2 + D-06 + D-21 before M6; D-15 before M1-06/M6-02;
-  D-09 before M5-07; D-18 before M3-08; D-07/S-3 before M7).
+  Windows 11 verification; `macos-15` CI is not M7 native evidence.
+- **Phase 1 — Wave 1A in progress (2026-12-25).** M0 complete; **WP-R1 (P1-M2-01) complete**
+  — `veyra-inference` runtime port helpers, `RuntimeManager`, testing-only mock and contract
+  suite; **WP-R2 (P1-M1-04/P1-M1-05) complete** — `veyra-storage` provisional, unfrozen,
+  plaintext-at-rest SQLite schema v1, migration harness, repositories, `ExportBundle` in
+  `veyra-core::export`, passphrase-encrypted backup/export archive and delete cascades;
+  **M1-01/02/03/07/08 implemented; M1-06 partial (D-15)**; **M1 and M2 are NOT complete**;
+  S-1/S-3 reports complete, S-2 partial. WP-R2 verification: fmt/clippy clean, 193 workspace
+  tests pass (default and `--no-default-features`), rustdoc clean; `cargo deny check` not run
+  (cargo-deny unavailable locally). Never bypass gates (S-3 + D-07 before M1-04 schema v1
+  freeze / real user data; S-1 + D-05 before M4; S-2 + D-06 + D-21 before M6; D-15 before
+  M1-06/M6-02; D-09 before M5-07; D-18 before M3-08; D-07/S-3 before M7).
 - Environment observed at M0: Linux x86_64 (Ubuntu 26.04.1 local; CI baseline Ubuntu 24.04),
   8 logical CPUs, 18 GiB RAM, NVIDIA GeForce MX250 (2 GiB VRAM), Rust 1.95.0 pinned +
   stable 1.100.1 at `~/.cargo/bin`, `cargo-deny` 0.22.3 used from `/tmp/opencode/bin`,

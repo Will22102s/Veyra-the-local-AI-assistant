@@ -5,7 +5,7 @@
 - **Milestone / task:** P1-S2 (M2); informs D-06, D-21 and D-22
 - **Prepared by:** Subagent A3 (`security-reviewer`) evidence; integrated into the repository by the primary agent
 - **Child session:** `ses_d56f252bdffePzpsKM32Shumn4` (read-only; no compilation or runtime execution)
-- **Related:** [ADR-0010](../adr/ADR-0010-host-client-transport-discovery-pairing.md), [SECURITY_RESEARCH.md](../SECURITY_RESEARCH.md), [THREAT_MODEL.md](../THREAT_MODEL.md), [INTERFACE_CONTRACTS.md](../INTERFACE_CONTRACTS.md), [OPEN_DECISIONS.md](../OPEN_DECISIONS.md), [PHASE_1_BACKLOG.md](../PHASE_1_BACKLOG.md), [PHASE_1_M2_COMPLETION_REPORT.md](PHASE_1_M2_COMPLETION_REPORT.md)
+- **Related:** [ADR-0010](../adr/ADR-0010-host-client-transport-discovery-pairing.md), [SECURITY_RESEARCH.md](../SECURITY_RESEARCH.md), [THREAT_MODEL.md](../THREAT_MODEL.md), [INTERFACE_CONTRACTS.md](../INTERFACE_CONTRACTS.md), [OPEN_DECISIONS.md](../OPEN_DECISIONS.md), [PHASE_1_BACKLOG.md](../PHASE_1_BACKLOG.md), [PHASE_1_WP_R1_M2_RECOVERY_REPORT.md](PHASE_1_WP_R1_M2_RECOVERY_REPORT.md)
 
 > Spike evidence only. No pairing/TLS/auth implementation was written and no crate was
 > compiled or executed. ADR-0010 remains **Proposed**; D-06, D-21 and D-22 remain **Open**.

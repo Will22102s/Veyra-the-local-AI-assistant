@@ -7,7 +7,8 @@
 ## 0. Resume snapshot (2026-12-25)
 
 - **Phase 1 Wave 1A in progress — M0 COMPLETE (2026-12-24; external CI closure
-  2026-12-25); WP-R1 (P1-M2-01) COMPLETE (2026-12-25).** The Cargo workspace exists: ten
+  2026-12-25); WP-R1 (P1-M2-01) COMPLETE (2026-12-25); WP-R2 (P1-M1-04/P1-M1-05 storage
+  baseline + docs reconciliation) COMPLETE (2026-12-25).** The Cargo workspace exists: ten
   library crates + two binaries (ADR-0001), `Cargo.lock`, `rust-toolchain.toml` (MSRV
   1.95.0), `deny.toml`, `clippy.toml`, `LICENSE`, `NOTICE`, architecture guard tests,
   CI/release workflows, the M0 report
@@ -15,18 +16,23 @@
   [reviews/PHASE_1_M0_CLOSURE_UPDATE.md](reviews/PHASE_1_M0_CLOSURE_UPDATE.md). Wave 1A
   state (see [reviews/PHASE_1_WAVE_1A_RECOVERY_REPORT.md](reviews/PHASE_1_WAVE_1A_RECOVERY_REPORT.md)):
   **M1-01/02/03/07/08 implemented** in `veyra-core`/`veyra-protocol` (domain, ports, wire
-  contracts; 135 workspace tests pass); **M1-06 partial** — non-gated `veyra-platform`
-  foundations only (D-15 blocks OS keychain/fallback); **M1-04/M1-05 not started**
-  (`veyra-storage` is still the M0 skeleton; some docs claim otherwise — drift recorded for
-  WP-R2); **M2-01 complete (WP-R1)** — `veyra-inference`: internal `RuntimeBackend`,
-  pass-through `RuntimeManager` implementing `InferenceRuntime`, testing-only `MockBackend`
-  and shared contract suite passing on mock (19 inference tests
+  contracts); **M1-04/M1-05 complete (WP-R2)** — `veyra-storage` provisional, unfrozen
+  SQLite schema v1, migrations, repositories, `ExportBundle` in `veyra-core::export`,
+  passphrase-encrypted backup/export archive (isolated from database at-rest encryption) and
+  delete cascades; **schema v1 is NOT frozen and the live database is plaintext at rest**
+  (no `StorageCipher` implementation, no SQLCipher feature/dependency; D-07 open; no real
+  user data until D-07; 57 storage tests
+  [reviews/PHASE_1_WP_R2_STORAGE_REPORT.md](reviews/PHASE_1_WP_R2_STORAGE_REPORT.md));
+  **193 workspace tests pass**; **M1-06 partial** — non-gated `veyra-platform` foundations
+  only (D-15 blocks OS keychain/fallback); **M2-01 complete (WP-R1)** — `veyra-inference`:
+  internal `RuntimeBackend`, pass-through `RuntimeManager` implementing `InferenceRuntime`,
+  testing-only `MockBackend` and shared contract suite passing on mock (19 inference tests
   [reviews/PHASE_1_WP_R1_M2_RECOVERY_REPORT.md](reviews/PHASE_1_WP_R1_M2_RECOVERY_REPORT.md)).
   **S-1/S-3 spike reports complete** (conditional GO/recommendation; ADR-0009/0011 remain
   Proposed; D-05/D-07 open); **S-2 research findings partial** (no executed test vectors, no
-  go/no-go; ADR-0010/D-06/D-21/D-22 open). **M2 is not complete**; no production llama.cpp
-  adapter, pairing implementation, storage schema, engine, host service, CLI commands or UI
-  exist. Remote M0 CI run #1 (`51626324679`) on commit `8ffe06c` concluded `success` (attempt
+  go/no-go; ADR-0010/D-06/D-21/D-22 open). **M1 and M2 are not complete**; no production
+  llama.cpp adapter, pairing implementation, `StorageCipher`/database encryption, engine, host
+  service, CLI commands or UI exist. Remote M0 CI run #1 (`51626324679`) on commit `8ffe06c` concluded `success` (attempt
   4; six executed jobs succeeded, two skipped by design); `windows-2025` is a Windows Server
   2025 proxy, not Windows 11 verification, and `macos-15` CI is not M7 native evidence.
 - **Phase 0 finalized; owner approvals recorded 2026-12-24:** D-01 Apache-2.0 core license
@@ -36,7 +42,9 @@
   D-23 execution waves 1A/1B (ADR-0019). See
   [reviews/PHASE_0_FINALIZATION_REPORT.md](reviews/PHASE_0_FINALIZATION_REPORT.md).
 - **Authorization now:** M1 core, M2 runtime abstraction + spikes S-1/S-2/S-3 remain
-  authorized according to their existing dependencies; WP-R1 completed P1-M2-01. **Wave 1B
+  authorized according to their existing dependencies; WP-R1 completed P1-M2-01 and WP-R2
+  completed P1-M1-04/P1-M1-05 (provisional baseline; M1 remains incomplete — M1-06/D-15 and
+  schema freeze outstanding). **Wave 1B
   (M3) is NOT YET authorized** — starts after M2 and M1 schema freeze (S-3 + D-07), with
   D-18 provisional constants before M3-08. **Milestones M4–M7 remain gated** by their listed
   spikes/decisions (S-1 + D-05 before M4; S-2 + D-06 + D-21 before M6; D-15 before
@@ -92,9 +100,11 @@ Quick Invoke and Companions are not Phase 1 targets.
   DTO/event/SSE/error/pairing contracts; `veyra-platform` holds the non-gated path/OS-info/
   secure-random/secret-store-unavailable foundations; `veyra-inference` holds the internal
   `RuntimeBackend`, pass-through `RuntimeManager`, testing-only `MockBackend` and shared
-  contract suite. `veyra-storage`, `veyra-engine`, `veyra-hardware`, `veyra-models`,
-  `veyra-host`, `veyra-client` and both binaries remain M0 skeletons. Architecture guard
-  tests live in `crates/veyra-core/tests/architecture.rs`.
+  contract suite; `veyra-storage` holds the provisional unfrozen SQLite schema v1, migrations,
+  repositories, export/passphrase archive baseline (plaintext at rest; no `StorageCipher`).
+  `veyra-engine`, `veyra-hardware`, `veyra-models`, `veyra-host`, `veyra-client` and both
+  binaries remain M0 skeletons. Architecture guard tests live in
+  `crates/veyra-core/tests/architecture.rs`.
 - **Engine depends only on `veyra-core` ports.** Runtime adapters live in `veyra-inference`.
 - **Initial inference (proposed, ADR-0009):** managed `llama-server` (llama.cpp) sidecar over
   loopback HTTP with per-launch token and built-in tools/UI/MCP disabled; generic
@@ -172,18 +182,18 @@ Quick Invoke and Companions are not Phase 1 targets.
 
 ## 5. Next action
 
-M0 is complete and WP-R1 completed P1-M2-01 (2026-12-25; M2 is still partial — S-2 findings
-partial; ADR-0009/0010/0011 remain Proposed). The next recommended work package (not yet
-started; do not begin without an authorized prompt) is **WP-R2**: implement the interrupted
-**M1-04/M1-05** provisional, unfrozen `veyra-storage` baseline behind an isolated
-`StorageCipher` boundary (no SQLCipher linkage/dependency before D-07; schema v1 must not be
-frozen), `ExportBundle` in `veyra-core`, export + passphrase-encrypted backup archive + delete
-cascades, with contract/migration/round-trip/delete/backup tests; fold in the documented
-drift corrections (false M1-04/M1-05 claims in ARCHITECTURE/SYSTEM_COMPONENTS/STORAGE_DESIGN/
-RUST_WORKSPACE_DESIGN, missing M1/M2 reports, CURRENT_STATUS/Home/AGENTS reconciliation) and
-refresh Graphify/Obsidian. Gates unchanged: S-3 + D-07 before schema v1 freeze / M7; S-1 +
-D-05 before M4; S-2 + D-06 + D-21 before M6; D-15 before M1-06/M6-02; D-09 before M5-07;
-D-18 before M3-08; D-22 at S-2/M6/M7. Read [PHASE_1_BACKLOG.md](PHASE_1_BACKLOG.md),
+M0 is complete; WP-R1 completed P1-M2-01 and WP-R2 completed P1-M1-04/P1-M1-05 as a
+provisional, unfrozen, plaintext-at-rest baseline (2026-12-25). **M1 and M2 are not complete**
+(M1-06 blocked on D-15; M2 S-2 partial; ADR-0009/0010/0011 remain Proposed). The next
+recommended work package (not yet started; do not begin without an authorized prompt) is
+**WP-R3: complete S-2 spike evidence** (executed pairing/TLS/local-admin test vectors;
+research only — must not implement M6 or decide D-06/D-21/D-22), or owner decision review for
+D-07/D-15. Gates unchanged: S-3 + D-07 before schema v1 freeze / real user data / M7 (the
+current live database is plaintext at rest and stores no real user data; no `StorageCipher`
+exists); S-1 + D-05 before M4; S-2 + D-06 + D-21 before M6; D-15 before M1-06/M6-02; D-09
+before M5-07; D-18 before M3-08; D-22 at S-2/M6/M7. Read
+[PHASE_1_BACKLOG.md](PHASE_1_BACKLOG.md),
+[reviews/PHASE_1_WP_R2_STORAGE_REPORT.md](reviews/PHASE_1_WP_R2_STORAGE_REPORT.md),
 [reviews/PHASE_1_WP_R1_M2_RECOVERY_REPORT.md](reviews/PHASE_1_WP_R1_M2_RECOVERY_REPORT.md),
 [reviews/PHASE_1_WAVE_1A_RECOVERY_REPORT.md](reviews/PHASE_1_WAVE_1A_RECOVERY_REPORT.md),
 [reviews/PHASE_1_M0_COMPLETION_REPORT.md](reviews/PHASE_1_M0_COMPLETION_REPORT.md),

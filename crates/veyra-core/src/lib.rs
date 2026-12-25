@@ -13,6 +13,7 @@
 pub mod capabilities;
 pub mod conversation;
 pub mod error;
+pub mod export;
 pub mod ids;
 pub mod inference;
 pub mod installation;

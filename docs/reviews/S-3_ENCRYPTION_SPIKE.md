@@ -5,12 +5,13 @@
 - **Milestone / task:** P1-S3 (M2); blocks M1-04 schema v1 freeze and informs D-07, D-15 and D-22
 - **Prepared by:** Subagent A1 (`general`) evidence; integrated into the repository by the primary agent
 - **Child session:** `ses_d56f252c2ffeFGLf68t6v1NXR9` (read-only; scratch experiments under `/tmp/opencode/wave1a-a1/`, outside the repository)
-- **Related:** [ADR-0011](../adr/ADR-0011-encryption-at-rest.md), [STORAGE_DESIGN.md](../STORAGE_DESIGN.md), [THREAT_MODEL.md](../THREAT_MODEL.md), [OPEN_DECISIONS.md](../OPEN_DECISIONS.md), [PHASE_1_BACKLOG.md](../PHASE_1_BACKLOG.md), [PHASE_1_M1_COMPLETION_REPORT.md](PHASE_1_M1_COMPLETION_REPORT.md)
+- **Related:** [ADR-0011](../adr/ADR-0011-encryption-at-rest.md), [STORAGE_DESIGN.md](../STORAGE_DESIGN.md), [THREAT_MODEL.md](../THREAT_MODEL.md), [OPEN_DECISIONS.md](../OPEN_DECISIONS.md), [PHASE_1_BACKLOG.md](../PHASE_1_BACKLOG.md), [PHASE_1_WP_R2_STORAGE_REPORT.md](PHASE_1_WP_R2_STORAGE_REPORT.md)
 
 > Spike evidence only. No SQLCipher/OpenSSL dependency or schema-freeze decision was made
 > in the repository. A schema v1 freeze remains blocked until S-3 is reviewed **and** D-07
-> is decided; D-15 (headless fallback) and D-22 (key recovery) remain open. M1-04 implements
-> a provisional, unfrozen baseline SQLite schema with an isolated `StorageCipher` boundary.
+> is decided; D-15 (headless fallback) and D-22 (key recovery) remain open. M1-04 (WP-R2)
+> implements a provisional, unfrozen plaintext-at-rest baseline SQLite schema; no
+> `StorageCipher` implementation exists yet (planned/pending D-07/M7-01).
 
 - **Date:** 2026-12-25. **Repo:** `/home/rin9111/Documents/Project_Veyra` @ `30bcd2d9ae8c9a144788189afbf61b17ec4893ca`. **Read-only:** no repo files modified (working tree had concurrent changes by another agent in `Cargo.toml`, `Cargo.lock`, `crates/veyra-core/`). Scratch only under `/tmp/opencode/wave1a-a1/`.
 - **Labels:** `[V]` verified in this session, `[E]` estimate, `[O]` architectural opinion. **Windows/macOS/mobile were not built or run** — all such items are unverified/source-inspected only.

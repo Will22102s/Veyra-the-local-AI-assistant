@@ -246,7 +246,9 @@ client) or a device that was paired and later lost/stolen.
 ## 7. Data protection and privacy
 
 - **At rest:** SQLite with encryption decision pending D-07/ADR-0011 (SQLCipher vs app-level
-  AEAD); keys in OS secure storage; backups/exports encrypted with a user passphrase (Phase 2).
+  AEAD); keys in OS secure storage; a passphrase-encrypted backup/export archive baseline is
+  implemented in Phase 1 (M1-05, WP-R2, isolated from D-07 database encryption); the live
+  database remains plaintext until D-07.
 - **In transit:** TLS 1.3 to clients; loopback HTTP to the inference sidecar (same machine,
   per-launch token); TLS to Hugging Face for metadata/downloads.
 - **In memory:** prompts/conversations exist in host memory during a turn; cannot be fully

@@ -1,6 +1,6 @@
 # Veyra — Phase 1 Implementation Backlog
 
-- **Status:** **M0 COMPLETE** (2026-12-24; external CI closure 2026-12-25); owner-approved scope and waves 2026-12-24 (D-03 with conditions, D-23; ADR-0019). **Phase 1 Wave 1A in progress (2026-12-25):** M1-01/02/03/07/08 implemented; M1-06 partial (D-15 gate); M1-04/M1-05 not started; **P1-M2-01 complete (WP-R1)**; S-1/S-3 spike reports complete (ADR-0009/0011 remain Proposed; D-05/D-07 open); S-2 findings partial (no executed test vectors/go-no-go). **M2 is not complete.** Wave 1B/M3 and gated milestones M4–M7 require their listed gates. See [reviews/PHASE_1_M0_COMPLETION_REPORT.md](reviews/PHASE_1_M0_COMPLETION_REPORT.md), [reviews/PHASE_1_M0_CLOSURE_UPDATE.md](reviews/PHASE_1_M0_CLOSURE_UPDATE.md), [reviews/PHASE_1_WAVE_1A_RECOVERY_REPORT.md](reviews/PHASE_1_WAVE_1A_RECOVERY_REPORT.md) and [reviews/PHASE_1_WP_R1_M2_RECOVERY_REPORT.md](reviews/PHASE_1_WP_R1_M2_RECOVERY_REPORT.md).
+- **Status:** **M0 COMPLETE** (2026-12-24; external CI closure 2026-12-25); owner-approved scope and waves 2026-12-24 (D-03 with conditions, D-23; ADR-0019). **Phase 1 Wave 1A in progress (2026-12-25):** M1-01/02/03/07/08 implemented; M1-06 partial (D-15 gate); **M1-04/M1-05 complete (WP-R2) as a provisional, unfrozen, plaintext-at-rest baseline** (schema v1 NOT frozen; no `StorageCipher`/SQLCipher; no real user data until D-07); **P1-M2-01 complete (WP-R1)**; S-1/S-3 spike reports complete (ADR-0009/0011 remain Proposed; D-05/D-07 open); S-2 findings partial (no executed test vectors/go-no-go). **M1 and M2 are NOT complete.** Wave 1B/M3 and gated milestones M4–M7 require their listed gates. See [reviews/PHASE_1_M0_COMPLETION_REPORT.md](reviews/PHASE_1_M0_COMPLETION_REPORT.md), [reviews/PHASE_1_M0_CLOSURE_UPDATE.md](reviews/PHASE_1_M0_CLOSURE_UPDATE.md), [reviews/PHASE_1_WAVE_1A_RECOVERY_REPORT.md](reviews/PHASE_1_WAVE_1A_RECOVERY_REPORT.md), [reviews/PHASE_1_WP_R1_M2_RECOVERY_REPORT.md](reviews/PHASE_1_WP_R1_M2_RECOVERY_REPORT.md) and [reviews/PHASE_1_WP_R2_STORAGE_REPORT.md](reviews/PHASE_1_WP_R2_STORAGE_REPORT.md).
 - **Related:** [PHASE_0_READINESS.md](PHASE_0_READINESS.md), [PRODUCT_SCOPE.md](PRODUCT_SCOPE.md), [ARCHITECTURE.md](ARCHITECTURE.md), [RUST_WORKSPACE_DESIGN.md](RUST_WORKSPACE_DESIGN.md), [INTERFACE_CONTRACTS.md](INTERFACE_CONTRACTS.md), [OPEN_DECISIONS.md](OPEN_DECISIONS.md), [ADR-0018](adr/ADR-0018-phase1-model-selection-contract-subset.md), [ADR-0019](adr/ADR-0019-phase1-scope-and-execution-waves.md), [PHASE_0_FINALIZATION_REPORT.md](reviews/PHASE_0_FINALIZATION_REPORT.md)
 
 Tasks are ordered by dependency and priority. `P0` = blocks the phase; `P1` = required for
@@ -79,6 +79,14 @@ verification commands documented.
 
 ### M1 — Domain, protocol and storage skeleton
 
+**Status: PARTIAL (2026-12-25) — M1 is NOT complete.** P1-M1-01/02/03/07/08 implemented;
+**P1-M1-04/P1-M1-05 complete in WP-R2** (`veyra-storage` provisional, unfrozen,
+plaintext-at-rest SQLite schema v1/migrations/repositories/export/passphrase-encrypted
+backup/export archive; **schema v1 NOT frozen** until S-3 + D-07; no `StorageCipher`
+implementation or SQLCipher feature; no real user data); **P1-M1-06 partial** (D-15 blocks
+OS keychain/fallback). See
+[reviews/PHASE_1_WP_R2_STORAGE_REPORT.md](reviews/PHASE_1_WP_R2_STORAGE_REPORT.md).
+
 | ID | Task | Deliverable / exit | Priority |
 |---|---|---|---|
 | P1-M1-01 | `veyra-core`: IDs, `ModelIdentity` (role + artifact manifest + hash_source per ADR-0005 Amendment 1), `Installation`, `AssistantProfile` (General/Coding, role bindings, independent voice settings default off), `Conversation`, `Turn`, `Message`, permissions, capabilities, `VeyraError` taxonomy | Unit tests for canonical identity hash (incl. role/manifest), serialization, error codes | P0 |
@@ -93,6 +101,10 @@ verification commands documented.
 **Exit:** protocol/storage contract tests pass without network or runtime; schema v1
 established only after S-3 and D-07 are resolved; export/delete behavior tested; model
 roles/profile/voice schema and selection interfaces established.
+
+*(Wave 1A state, 2026-12-25: protocol/storage/export/delete contract tests pass; schema v1 is
+a provisional, unfrozen baseline — the "established only after S-3 and D-07" condition is
+**not** met; M1 exit is not satisfied until M1-06/D-15 and the schema freeze are resolved.)*
 
 ### M2 — Runtime abstraction, contract suite and spikes (parallel with M1/M3)
 
