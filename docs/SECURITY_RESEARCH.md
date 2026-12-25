@@ -3,7 +3,10 @@
 - **Research date:** 2026-12-24 (OWASP lists, Hugging Face security docs and platform docs
   read on this date)
 - **Status:** Research complete; security architecture **Accepted in principle** (ADR-0007),
-  mechanisms **Proposed** pending Phase 1 spikes/security review
+  mechanisms **Proposed** pending Phase 1 spikes/security review; **owner decisions recorded
+  2026-12-25: D-15 approved, D-22 approved, D-07 conditionally approved (Option A SQLCipher
+  direction; NOT closed; ADR-0011 remains Proposed)** — no encryption/recovery implementation
+  is claimed
 - **Related:** [THREAT_MODEL.md](THREAT_MODEL.md), [ARCHITECTURE.md](ARCHITECTURE.md), [MODEL_INTELLIGENCE_RESEARCH.md](MODEL_INTELLIGENCE_RESEARCH.md), [STORAGE_DESIGN.md](STORAGE_DESIGN.md), [INTERFACE_CONTRACTS.md](INTERFACE_CONTRACTS.md)
 
 ## 1. Security principles
@@ -19,7 +22,9 @@
 5. **Process isolation where it buys real safety:** inference runs in a sidecar process;
    risky tools may run in OS sandboxes.
 6. **Keys never live with the data they protect.** Device/host keys and data keys live in OS
-   secure storage, not in SQLite or config files.
+   secure storage, not in SQLite or config files (D-15 approved 2026-12-25 adds an
+   owner-only, passphrase-wrapped key fallback file outside the database when OS secure
+   storage is unavailable; production fails closed and pairing secrets remain memory-only).
 7. **Local by default, opt-in exposure.** Loopback bind, LAN explicit, no UPnP, no remote
    relay in the initial product.
 8. **No telemetry by default.** Diagnostics are user-initiated and redacted.
@@ -76,7 +81,9 @@ client) or a device that was paired and later lost/stolen.
 
 ### 3.2 Design (proposed, spike S-2 to finalize)
 
-- **Transport:** TLS 1.3 via `rustls` (no OpenSSL dependency in the host), HTTP/1.1 or HTTP/2
+- **Transport:** TLS 1.3 via `rustls` (the TLS stack does not use OpenSSL; however the
+  conditionally approved D-07 Option A SQLCipher direction links OpenSSL/`libcrypto` on
+  Linux/Windows or OS CommonCrypto on Apple when implemented — see §7), HTTP/1.1 or HTTP/2
   with SSE for streams. Server presents a per-host certificate; its SPKI SHA-256 is shown in
   the pairing QR and pinned by clients after pairing. No plaintext mode on LAN.
 - **Host identity:** Ed25519 long-term key generated on first run, private key in OS secure
@@ -128,9 +135,12 @@ client) or a device that was paired and later lost/stolen.
   import and security-sensitive settings require an explicit OS-user-bound credential
   (SecretStore/Unix peer credential/named-pipe ACL); loopback alone is not authentication.
   Local-process loopback abuse is modeled (T-59) with negative tests.
-- **Host/device key lifecycle (D-22):** host key loss/reinstall changes `HostId`/SPKI and
-  unpairs all devices; rotation, recovery/escrow, OS keychain wipe and certificate repair
-  flows must be documented/tested (T-61).
+- **Host/device key lifecycle (D-22, approved owner 2026-12-25):** no central escrow and no
+  undocumented recovery backdoors; host key mismatch fails closed; host key loss/reinstall or
+  an explicit local-admin reset changes `HostId`/SPKI, revokes previously paired devices and
+  requires re-pairing; optional user-controlled encrypted identity backup is a future
+  capability; rotation, OS keychain wipe and certificate repair flows must be documented and
+  tested (T-61; implementation pending).
 - QR display security on shared screens (window expiry, single use, local-admin-gated, no
   reuse; T-60).
 
@@ -245,10 +255,33 @@ client) or a device that was paired and later lost/stolen.
 
 ## 7. Data protection and privacy
 
-- **At rest:** SQLite with encryption decision pending D-07/ADR-0011 (SQLCipher vs app-level
-  AEAD); keys in OS secure storage; a passphrase-encrypted backup/export archive baseline is
-  implemented in Phase 1 (M1-05, WP-R2, isolated from D-07 database encryption); the live
-  database remains plaintext until D-07.
+- **At rest:** **D-07 conditionally approved (owner, 2026-12-25) — Option A SQLCipher
+  Community Edition via `rusqlite` `bundled-sqlcipher`, plus file-level XChaCha20-Poly1305
+  for future retained audio/attachments and the existing `VYRARCH1` passphrase-encrypted
+  backup/export archive kept separate. D-07 is NOT closed and ADR-0011 remains Proposed.**
+  Mandatory conditions include exact SQLCipher/`sqlcipher-src` licensing verification,
+  bundled-component inventory, complete notices/verbatim license texts
+  ([THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md), `licenses/`), narrowly scoped
+  `cargo-deny` policy (`sqlcipher-src =421.0.0` only in `deny.toml`), dependency version
+  pinning, key-check/cryptographic hardening design, D-15/D-22 resolution before real user
+  data, and Windows/macOS build plus M7 native evidence. **No SQLCipher dependency/feature
+  or encryption implementation exists yet; the live database remains plaintext at rest and
+  schema v1 remains unfrozen.** A passphrase-encrypted backup/export archive baseline is
+  implemented in Phase 1 (M1-05, WP-R2, isolated from D-07 database encryption).
+  **D-15 approved (owner, 2026-12-25):** OS secure storage primary (Windows appropriate
+  native secure storage, macOS Keychain, Linux Secret Service); fallback = versioned
+  Argon2id + XChaCha20-Poly1305 passphrase-wrapped key in an owner-only file outside the
+  database; pairing secrets remain memory-only; production storage fails closed when no
+  approved key source is available; plaintext storage is not an ordinary production fallback
+  and any development-only unencrypted mode must be explicitly configured and clearly
+  separated from production builds. **D-22 approved (owner, 2026-12-25):** no central escrow
+  and no undocumented recovery backdoors; host key mismatch fails closed; explicit
+  local-admin reset creates a new key, HostId and SPKI; previously paired devices are revoked
+  and must re-pair; optional user-controlled encrypted identity backup is a future
+  capability; keep database encryption keys, host identity keys, device identity keys and
+  backup encryption keys separate; distinguish data restoration from host identity
+  restoration. Implementation of D-15/D-22 remains pending (M1-06/M6/M7). See
+  [SECURITY_DECISIONS_APPROVAL_RECORD.md](reviews/SECURITY_DECISIONS_APPROVAL_RECORD.md).
 - **In transit:** TLS 1.3 to clients; loopback HTTP to the inference sidecar (same machine,
   per-launch token); TLS to Hugging Face for metadata/downloads.
 - **In memory:** prompts/conversations exist in host memory during a turn; cannot be fully
@@ -308,13 +341,27 @@ host/pairing/tools; Phase 2 downloader/recommendations/memory; Phase 3 mobile pe
 ## 10. Open security decisions
 
 - D-06: final pairing/transport cryptography (spike S-2).
-- D-07: encryption at rest (SQLCipher vs AEAD vs hybrid; spike S-3).
 - D-04: runtime binary distribution and verification.
 - D-21: local-admin authentication mechanism.
-- D-22: host key recovery/rotation/certificate repair.
 - Whether Phase 1 ships any file-write or shell tool at all (recommendation: no; read-only
   scoped file tool at most, and only after permission tests exist).
-- Secure storage fallback UX on headless Linux (D-15).
+
+**Decided 2026-12-25 (implementation pending; see
+[SECURITY_DECISIONS_APPROVAL_RECORD.md](reviews/SECURITY_DECISIONS_APPROVAL_RECORD.md)):**
+
+- **D-07 (conditionally approved — NOT closed; ADR-0011 remains Proposed):** encryption at
+  rest direction Option A SQLCipher; mandatory licensing, hardening, pinning and
+  cross-platform conditions remain outstanding; schema v1 freeze and real user data remain
+  blocked. Do not switch to Option B silently; unresolved licensing conflicts go to owner
+  review.
+- **D-15 (approved):** OS secure storage primary; versioned Argon2id + XChaCha20-Poly1305
+  passphrase-wrapped fallback in owner-only file outside DB; production fails closed;
+  plaintext not an ordinary production fallback; dev-only unencrypted mode explicit and
+  separated from production builds; pairing secrets memory-only.
+- **D-22 (approved):** no central escrow/undocumented backdoor; host key mismatch fails
+  closed; local-admin reset creates new key/HostId/SPKI, revokes paired devices and requires
+  re-pairing; optional user-controlled encrypted identity backup future; separate data,
+  host, device and backup keys; distinguish data restoration from host identity restoration.
 
 ## 11. Sources (accessed 2026-12-24)
 

@@ -8,9 +8,20 @@ Licensed under the Apache License, Version 2.0 (see LICENSE).
 
 Third-party notices
 -------------------
-The Veyra source tree at Phase 1 M0 contains no bundled third-party components.
-Third-party Rust dependencies are recorded in Cargo.lock, their licenses are checked
-with cargo-deny (deny.toml), and required attribution/NOTICE entries are added when
+See THIRD_PARTY_NOTICES.md and the verbatim upstream texts in licenses/ for the
+third-party notice structure, copyright notices, conditions, disclaimers and license
+inventory. Every source and binary distribution must include LICENSE, NOTICE,
+THIRD_PARTY_NOTICES.md and licenses/ and make them accessible to users.
+
+The SQLCipher Community Edition / SQLite / LibTomCrypt / rusqlite / libsqlite3-sys /
+OpenSSL provider notice entries are prepared for the owner-conditionally-approved D-07
+direction (2026-12-25) and become effective when the SQLCipher feature is activated and
+distributed. The current provisional storage baseline does not yet link SQLCipher
+(schema v1 unfrozen; plaintext at rest; no real user data). Do not abbreviate or omit
+upstream license texts when SQLCipher or other bundled components are included.
+
+Other third-party Rust dependencies are recorded in Cargo.lock, their licenses are checked
+with cargo-deny (deny.toml), and required attribution/NOTICE entries must be added when
 dependencies or bundled components are introduced (for example llama.cpp, SQLCipher,
 or OpenSSL). Model weights are not distributed with Veyra and remain under their
 publishers' licenses.

@@ -26,19 +26,30 @@ operating systems. Provisional slogan: **"Private by design. Local by default."*
 
 **Current phase: Phase 1 in progress — M0 COMPLETE (2026-12-24; external CI closure
 2026-12-25); Wave 1A in progress (WP-R1 M2-01 complete; WP-R2 M1-04/M1-05 provisional
-storage baseline complete; M1-06 partial — D-15; M1 and M2 milestones NOT complete);
-Wave 1B/M3 and gated milestones M4–M7 remain gated; Phase 1 completion is not yet
-authorized.**
+storage baseline complete; M1-06 partial — D-15 approved 2026-12-25 but implementation
+pending; M1 and M2 milestones NOT complete); Wave 1B/M3 and gated milestones M4–M7 remain
+gated; Phase 1 completion is not yet authorized.**
 Phase 0 is finalized and owner approvals D-01 (Apache-2.0 core license), D-02 (platform
 priorities), D-03 (Phase 1 scope with conditions) and D-23 (execution waves 1A/1B) are
-recorded. The repository contains implemented domain/ports/protocol/non-gated platform/M2-01
-inference and a provisional, unfrozen, **plaintext-at-rest** `veyra-storage` baseline
-(schema v1 not frozen; no `StorageCipher`/SQLCipher; no real user data until D-07), plus
-architecture guard tests, CI/SBOM workflows, `LICENSE`/`NOTICE` and M0/WP-R1/WP-R2 reports.
-Engine, hardware, models, host, client, CLI commands, real runtime adapters, pairing and UI
-remain unimplemented or gated (M3–M7). Remote CI run #1 passed; `windows-2025` is a Windows
-Server 2025 proxy, not Windows 11 verification, and `macos-15` CI is not M7 native evidence.
-Do not describe planned behavior as implemented.
+recorded. **Owner decisions recorded 2026-12-25: D-15 approved (OS secure storage primary;
+versioned Argon2id + XChaCha20-Poly1305 passphrase-wrapped fallback in owner-only file
+outside the database; fail closed; no ordinary plaintext production fallback; dev-only
+unencrypted mode explicit and separated from production builds); D-22 approved (no central
+escrow or undocumented backdoor; host key mismatch fails closed; local-admin reset creates
+new key/HostId/SPKI, revokes paired devices and requires re-pairing; optional encrypted
+identity backup future; separate data/host/device/backup keys; data vs identity restoration
+distinct); D-07 conditionally approved (Option A SQLCipher direction via `rusqlite`
+`bundled-sqlcipher`; NOT closed; ADR-0011 remains Proposed; mandatory licensing/notice/
+cargo-deny, pin, key-check/hardening, and Windows/macOS/M7 conditions remain).** The
+repository contains implemented domain/ports/protocol/non-gated platform/M2-01 inference and
+a provisional, unfrozen, **plaintext-at-rest** `veyra-storage` baseline (schema v1 not
+frozen; no `StorageCipher`/SQLCipher; no real user data until D-07 conditions are closed),
+plus architecture guard tests, CI/SBOM workflows, `LICENSE`/`NOTICE`,
+`THIRD_PARTY_NOTICES.md`/`licenses/`, and M0/WP-R1/WP-R2/approval-record reports. Engine,
+hardware, models, host, client, CLI commands, real runtime adapters, pairing and UI remain
+unimplemented or gated (M3–M7). Remote CI run #1 passed; `windows-2025` is a Windows Server
+2025 proxy, not Windows 11 verification, and `macos-15` CI is not M7 native evidence. Do not
+describe planned behavior as implemented.
 
 ## Non-negotiables
 
@@ -272,12 +283,28 @@ Never claim a check passed unless you ran it and saw the output.
   suite; **WP-R2 (P1-M1-04/P1-M1-05) complete** — `veyra-storage` provisional, unfrozen,
   plaintext-at-rest SQLite schema v1, migration harness, repositories, `ExportBundle` in
   `veyra-core::export`, passphrase-encrypted backup/export archive and delete cascades;
-  **M1-01/02/03/07/08 implemented; M1-06 partial (D-15)**; **M1 and M2 are NOT complete**;
-  S-1/S-3 reports complete, S-2 partial. WP-R2 verification: fmt/clippy clean, 193 workspace
-  tests pass (default and `--no-default-features`), rustdoc clean; `cargo deny check` not run
-  (cargo-deny unavailable locally). Never bypass gates (S-3 + D-07 before M1-04 schema v1
-  freeze / real user data; S-1 + D-05 before M4; S-2 + D-06 + D-21 before M6; D-15 before
-  M1-06/M6-02; D-09 before M5-07; D-18 before M3-08; D-07/S-3 before M7).
+  **M1-01/02/03/07/08 implemented; M1-06 partial**; **M1 and M2 are NOT complete**;
+  S-1/S-3 reports complete, S-2 partial. **Owner decisions recorded 2026-12-25:** D-15
+  approved (OS secure storage primary; versioned Argon2id + XChaCha20-Poly1305
+  passphrase-wrapped key fallback in owner-only file outside DB; production fails closed;
+  no ordinary plaintext production fallback; dev-only unencrypted mode explicit and separated
+  from production builds; pairing secrets memory-only), D-22 approved (no central escrow or
+  undocumented backdoor; host key mismatch fails closed; local-admin reset creates new
+  key/HostId/SPKI, revokes paired devices and requires re-pairing; optional encrypted
+  identity backup future; separate data/host/device/backup keys; data restoration distinct
+  from host identity restoration), **D-07 conditionally approved** (Option A SQLCipher
+  direction via `rusqlite` `bundled-sqlcipher`; **NOT closed; ADR-0011 remains Proposed**;
+  mandatory licensing/notice/cargo-deny, pin, key-check/hardening, and Windows/macOS/M7
+  conditions remain). SQLCipher candidate licensing verified at crate level; notice structure
+  in `THIRD_PARTY_NOTICES.md`/`licenses/`, narrow `deny.toml` exception for
+  `sqlcipher-src =421.0.0` only; schema v1 remains unfrozen and the live DB plaintext at rest
+  (no `StorageCipher`/SQLCipher; no real user data until D-07 conditions are closed).
+  WP-R2 verification: fmt/clippy clean, 193 workspace tests pass (default and
+  `--no-default-features`), rustdoc clean; `cargo deny check` not run (cargo-deny unavailable
+  locally). Never bypass gates (D-07 conditions + ADR-0011 acceptance before M1-04 schema v1
+  freeze / real user data; S-1 + D-05 before M4; S-2 + D-06 + D-21 before M6; D-15/D-22
+  implementation at M1-06/M6/M7; D-09 before M5-07; D-18 before M3-08). See
+  `docs/reviews/SECURITY_DECISIONS_APPROVAL_RECORD.md`.
 - Environment observed at M0: Linux x86_64 (Ubuntu 26.04.1 local; CI baseline Ubuntu 24.04),
   8 logical CPUs, 18 GiB RAM, NVIDIA GeForce MX250 (2 GiB VRAM), Rust 1.95.0 pinned +
   stable 1.100.1 at `~/.cargo/bin`, `cargo-deny` 0.22.3 used from `/tmp/opencode/bin`,

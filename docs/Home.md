@@ -8,7 +8,7 @@ inference, user-controlled data, hardware-aware model recommendations and intero
 - [[AGENTS|Agent contract]] — mandatory workflow, non-negotiables, doc map, completion checklist
 - [[agent-context]] — persistent brief for agents (loaded by `opencode.json`)
 - [[ENGINEERING_CONVENTIONS]] — documentation, testing, architecture governance, knowledge management
-- [[status/CURRENT_STATUS|Current status]] — verified state (Phase 1 M0 COMPLETE; remote CI run #1 passed; workspace skeleton exists; M1/M2/spikes authorized; no M1+ implementation yet)
+- [[status/CURRENT_STATUS|Current status]] — verified state (Phase 1 M0 COMPLETE; Wave 1A in progress: WP-R1/WP-R2 complete, provisional plaintext storage baseline, M1/M2 not complete; D-15/D-22 approved and D-07 conditionally approved 2026-12-25; schema v1 unfrozen)
 - [[PHASE_0_READINESS|Phase 0 readiness assessment]] — verdict: **PHASE 0 FINALIZED — PHASE 1 PARTIALLY AUTHORIZED** (M0/Wave 1A start authorized; gated milestones pending)
 - [[reviews/PHASE_0_FINALIZATION_REPORT|Phase 0 finalization report]] — owner approvals D-01/D-02/D-03/D-23 and authorization matrix
 - [[reviews/PHASE_1_M0_COMPLETION_REPORT|Phase 1 M0 completion report]] — **M0 COMPLETE** (workspace, toolchain, quality gates, CI/SBOM, verification)
@@ -89,6 +89,8 @@ inference, user-controlled data, hardware-aware model recommendations and intero
 - [[reviews/PHASE_1_WAVE_1A_RECOVERY_REPORT|Phase 1 Wave 1A recovery report]] — interrupted OpenCode session recovered 2026-12-25: M1 partial (M1-04/M1-05 not started), M2 partial (M2-01 0 tests, fmt/clippy failing), S-1/S-3 complete, S-2 partial; documentation drift and next work package identified
 - [[reviews/PHASE_1_WP_R1_M2_RECOVERY_REPORT|Phase 1 WP-R1 M2 recovery report]] — **WP-R1 COMPLETE** (2026-12-25): P1-M2-01 inference foundation finished (fmt/clippy clean, 19 inference tests, contract suite passes on mock, RuntimeManager delegation verified, independent review no blockers); M2 still partial
 - [[reviews/PHASE_1_WP_R2_STORAGE_REPORT|Phase 1 WP-R2 storage report]] — **WP-R2 COMPLETE** (2026-12-25): P1-M1-04/P1-M1-05 provisional, unfrozen, plaintext-at-rest storage baseline (SQLite schema v1/migrations/repositories, ExportBundle in core, passphrase-encrypted backup/export archive, delete cascades; 57 storage / 193 workspace tests; independent code+security reviews, findings addressed); schema v1 NOT frozen, no StorageCipher/SQLCipher, M1 not complete (M1-06/D-15); docs drift reconciled; WP-R3 (S-2 evidence) recommended next
+- [[reviews/SECURITY_OWNER_DECISION_BRIEF|Security architecture owner decision brief]] — 2026-12-25: pre-approval evidence base for D-07 (database encryption), D-15 (secret-storage fallback) and D-22 (key recovery); owner decisions recorded separately in the approval record; includes interaction matrix, gates and proposed owner approval wording
+- [[reviews/SECURITY_DECISIONS_APPROVAL_RECORD|Security decisions approval record]] — 2026-12-25: **D-15 approved, D-22 approved, D-07 conditionally approved (Option A SQLCipher direction; NOT closed; ADR-0011 remains Proposed; schema v1 unfrozen)**; SQLCipher candidate licensing audit (SQLCipher/SQLite/LibTomCrypt/wrapper/OpenSSL), verbatim notice structure (`THIRD_PARTY_NOTICES.md`, `licenses/`), narrow `deny.toml` exception, remaining technical/licensing gates, risks and readiness assessment
 
 - [[phases/PHASE_0_FOUNDATION|Phase 0 — Foundation, Research & Architectural Blueprint]] — complete 2026-12-24
 
@@ -130,10 +132,16 @@ No paid API, Graphify Cloud or external upload is enabled.
   closure review and owner approvals.** All required documents, research notes, ADRs (20 files:
   14 accepted, 6 proposed) and governance registers exist; verification performed (see
   [[status/CURRENT_STATUS]]).
-- **M1 core, M2 and spikes S-1/S-2/S-3 are authorized to begin (not started).** Wave 1B (M3)
-  starts after M2 and the M1 schema freeze (S-3 + D-07) and D-18 provisional constants;
-  M4/M5/M6/M7 and Phase 1 completion remain gated by S-1/S-2/S-3 and decisions
-  D-05/D-06/D-07/D-09/D-15/D-21/D-22.
+- **Wave 1A in progress (2026-12-25): M0 complete; WP-R1 and WP-R2 complete; M1 and M2 not
+  complete.** M1-04/M1-05 provisional storage baseline is unfrozen and plaintext at rest;
+  M1-06 implementation is pending under approved D-15 (decision approved 2026-12-25).
+  **Owner decisions recorded 2026-12-25: D-15 approved, D-22 approved, D-07 conditionally
+  approved (Option A SQLCipher direction; NOT closed; ADR-0011 remains Proposed; schema v1
+  unfrozen).** Wave 1B (M3) starts after M2 and the M1 schema freeze (S-3 complete; D-07
+  mandatory conditions resolved and ADR-0011 accepted) and D-18 provisional constants;
+  M4/M5/M6/M7 and Phase 1 completion remain gated by S-1/D-05 (M4), S-2/D-06/D-21 (M6), D-07
+  conditions + ADR-0011 acceptance (schema freeze/M7), and D-15/D-22 implementation. See
+  [[reviews/SECURITY_DECISIONS_APPROVAL_RECORD]].
 - **Verdict: PHASE 0 FINALIZED — PHASE 1 PARTIALLY AUTHORIZED** (M0 now complete with
   conditions). See [[PHASE_0_READINESS]] §5, [[reviews/PHASE_0_FINALIZATION_REPORT]] and
   [[reviews/PHASE_1_M0_COMPLETION_REPORT]].

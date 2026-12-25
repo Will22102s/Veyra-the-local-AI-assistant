@@ -65,10 +65,15 @@ Wave 1B/M3 and M4–M7 remain gated.
   complete before their dependent milestones: **S-1 before M4; S-2 before M6; S-3 before the
   M1-04 schema v1 freeze and M7**. S-1/S-2 may run alongside suitable M1/M2 work.
 - **Wave 1B is not yet authorized to begin:** it starts after M2 mock/contract suite and the
-  M1 schema freeze (requires S-3/D-07); M3-08 also requires D-18 provisional constants.
-- D-05/D-06/D-07 are accepted at their milestone gates (M4/M6/M7); D-08 (desktop UI stack)
-  is a Phase 2 decision. D-09 before M5-07; D-15 before M1-06/M6-02; D-21 before M6-02/M6-04;
-  D-16…D-20 are Phase 2 gates; D-24 is Phase 3.
+  M1 schema freeze (S-3 complete; D-07 conditionally approved 2026-12-25 but NOT closed —
+  mandatory conditions and ADR-0011 acceptance remain); M3-08 also requires D-18 provisional
+  constants.
+- D-05/D-06 remain open at their milestone gates (M4/M6); **D-07 is conditionally approved
+  2026-12-25 (Option A SQLCipher direction; NOT closed; ADR-0011 remains Proposed; mandatory
+  conditions outstanding before schema v1 freeze/M7)**; **D-15/D-22 approved 2026-12-25 with
+  implementation pending**; D-08 (desktop UI stack) is a Phase 2 decision. D-09 before M5-07;
+  D-21 before M6-02/M6-04; D-16…D-20 are Phase 2 gates; D-24 is Phase 3. See
+  [SECURITY_DECISIONS_APPROVAL_RECORD.md](reviews/SECURITY_DECISIONS_APPROVAL_RECORD.md).
 - Rust toolchain confirmed on CI runners for Windows/Linux/macOS (pinned runner images:
   Ubuntu 24.04 primary, Ubuntu 22.04 compatibility where practical, Windows 11 x64,
   macOS 14+ Apple Silicon primary).

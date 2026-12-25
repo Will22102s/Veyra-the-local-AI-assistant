@@ -3,3 +3,8 @@
 *.bat text eol=crlf
 *.cmd text eol=crlf
 *.ps1 text eol=crlf
+
+# Verbatim upstream license texts must not be normalized or altered; avoid git
+# diff --check false positives on their upstream formatting.
+licenses/openssl/AUTHORS.md -whitespace conflict-marker-size=1
+licenses/sqlcipher/LICENSE-libtomcrypt -whitespace

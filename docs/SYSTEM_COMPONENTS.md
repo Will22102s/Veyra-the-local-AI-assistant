@@ -229,14 +229,19 @@ implementations restricted to `UnavailableSecretStore` (honest `None` capability
 `PlatformError::Unsupported`) and an in-memory fake keychain for tests. Existing logging
 initialization from M0 is preserved.
 
-**Blocked on D-15:** real OS keychain integration (`keychain` feature) and any headless
-fallback (passphrase-wrapped key or explicit unencrypted mode) are **not implemented**;
-M1-06 is partial/blocked, not complete.
+**Implementation pending under approved D-15 (2026-12-25):** real OS secure-storage
+integration (Windows appropriate native secure storage, macOS Keychain, Linux Secret Service)
+and the approved headless fallback (versioned Argon2id + XChaCha20-Poly1305
+passphrase-wrapped key in an owner-only file outside the database; production fails closed;
+plaintext is not an ordinary production fallback; any development-only unencrypted mode must
+be explicitly configured and clearly separated from production builds; pairing secrets
+remain memory-only) are **not implemented**; M1-06 remains partial (the D-15 decision gate is
+resolved), not complete.
 
-**Target responsibilities (Phase 1 after D-15):** data/config/cache/log paths, OS user
-identity, OS `SecretStore` implementation (keychain/credential manager; documented D-15
-fallback), secure random, single-instance guard, power/network change hints, OS/version
-detection.
+**Target responsibilities (Phase 1, M1-06 implementation under approved D-15):** data/config/cache/log paths, OS user
+identity, OS `SecretStore` implementation with capability reporting (Windows native secure
+storage/macOS Keychain/Linux Secret Service; approved D-15 fallback), secure random,
+single-instance guard, power/network change hints, OS/version detection.
 
 **Later:** autostart, tray/menu-bar, notifications, global shortcuts, local-network
 permission prompts, app lifecycle hooks — each behind capability traits with per-OS modules.

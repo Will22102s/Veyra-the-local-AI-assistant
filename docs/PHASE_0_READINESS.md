@@ -46,8 +46,8 @@ but awaiting approval or spike evidence; **UNRESOLVED** = no recommendation acce
 | **Hardware profiling strategy** | **PROPOSED** | HARDWARE_PROFILING_RESEARCH; profile contract, detection vs performance, backend probing, memory-fit estimation, fixtures | Phase 1 implementation + fixture tests (M3, Wave 1B); D-07 not required for profiling |
 | **Model discovery architecture** | **PROPOSED** | MODEL_INTELLIGENCE_RESEARCH; HF endpoints verified, format allowlist, identity/display-name separation, recommendation design, benchmark validation plan | Phase 1 metadata/import (M3, Wave 1B); Phase 2 recommendation approval (D-10) |
 | **Host–client communication** | **PROPOSED** | ARCHITECTURE §12, INTERFACE_CONTRACTS §5, DATA_FLOW §5–6; ADR-0010 (TLS 1.3, pinning, QR/SPAKE2, scopes, SSE resume) | Spike S-2 evidence; D-06/ADR-0010 accepted before M6; D-21 local-admin auth |
-| **Storage and memory architecture** | **ACCEPTED / UNRESOLVED** | ADR-0006 (SQLite system of record, migrations, backup/export/delete) **accepted**; storage schema + memory model designed; **encryption at rest unresolved** (ADR-0011, D-07) | S-3 + D-07 before M1-04 schema v1 freeze / real user data / M7; D-09 memory scope before M5-07 |
-| **Security boundaries** | **ACCEPTED / PROPOSED** | ADR-0007 accepted (deny-by-default permissions, sidecar isolation, model verification, scoped devices); THREAT_MODEL + SECURITY_RESEARCH complete | Security tests and review per phase; D-21/D-15 before M6/M1-06; S-2 mechanisms proposed |
+| **Storage and memory architecture** | **ACCEPTED / CONDITIONAL** | ADR-0006 (SQLite system of record, migrations, backup/export/delete) **accepted**; storage schema + memory model designed; **D-07 conditionally approved 2026-12-25 (Option A SQLCipher direction; NOT closed; ADR-0011 remains Proposed; mandatory conditions outstanding)** | D-07 mandatory conditions + ADR-0011 acceptance before M1-04 schema v1 freeze / real user data / M7 (S-3 complete); D-09 memory scope before M5-07 |
+| **Security boundaries** | **ACCEPTED / PROPOSED** | ADR-0007 accepted (deny-by-default permissions, sidecar isolation, model verification, scoped devices); THREAT_MODEL + SECURITY_RESEARCH complete; **D-15 approved 2026-12-25 (implementation pending M1-06/M6-02), D-22 approved 2026-12-25 (implementation pending M6/M7)** | Security tests and review per phase; D-21 before M6-02/M6-04; D-15/D-22 implementation; S-2 mechanisms proposed |
 | **Dependency and licensing strategy** | **ACCEPTED** | D-01 approved 2026-12-24: **Apache-2.0** core (ADR-0013); dependency license allowlist policy in M0; model weights retain publisher licenses; free core commitment | DCO/CLA + trademark (D-13) before public contributions; legal review before public release |
 | **Testing strategy** | **ACCEPTED** | ENGINEERING_CONVENTIONS §3; contract suites per port, fixtures, no default network/GPU/model, cross-platform CI, migration/security tests | Implemented in M0–M1; commands added to AGENTS.md |
 | **Initial implementation milestones** | **ACCEPTED** | D-03 (with conditions) and D-23 approved 2026-12-24 (ADR-0019); PHASE_1_BACKLOG M0–M7 with M2 runtime abstraction + spikes, execution waves 1A/1B, gates preserved | M0/Wave 1A start authorized; gated milestones per §5 |
@@ -67,15 +67,15 @@ but awaiting approval or spike evidence; **UNRESOLVED** = no recommendation acce
 | D-23 Phase 1 execution split | Split into **Wave 1A (Core Host and CLI Foundation)** and **Wave 1B (Model Intelligence and Selection Foundations)**; both required; M0 before dependent implementation; S-3 before M1-04 freeze; S-1 before M4; S-2 before M6; S-1/S-2 may run alongside M1/M2; gates preserved | **Approved** |
 | D-04 Runtime binary distribution | Decide after spike S-1 (bundle vs user-supplied vs verified download) | Open — before M4 packaging / Phase 2 |
 | D-05 Initial runtime strategy | Accept ADR-0009 after spike S-1 | Open — before M4 |
-| D-07 Encryption at rest | Accept ADR-0011 after spike S-3 | Open — **before M1-04 schema v1 freeze** / M7 |
+| D-07 Encryption at rest | **Option A SQLCipher direction via `rusqlite` `bundled-sqlcipher`** | **Conditionally approved (owner, 2026-12-25) — NOT closed; ADR-0011 remains Proposed; mandatory licensing/hardening/cross-platform conditions outstanding; blocks M1-04 schema v1 freeze / M7** |
 | D-08 Desktop UI stack | Tauri v2 (ADR-0012) | Open — before Phase 2 |
 | D-13 Contribution policy/trademark | DCO + trademark policy | Open — before public contributions |
 | D-09 Memory scope | Explicit facts only P1 (if confirmed) | Open — before M5-07 |
-| D-15 Headless secret-storage fallback | Passphrase-wrapped key primary fallback | Open — before M1-06 / M6-02 key storage |
+| D-15 Headless secret-storage fallback | **OS secure storage primary (Windows appropriate native secure storage, macOS Keychain, Linux Secret Service); versioned Argon2id + XChaCha20-Poly1305 passphrase-wrapped owner-only file outside DB fallback; production fails closed; plaintext not ordinary production fallback; dev-only unencrypted mode explicit/separated; pairing secrets memory-only** | **Approved (owner, 2026-12-25) — implementation pending (M1-06/M6-02)** |
 | D-21 Local-admin authentication | OS-user-bound credential / peer cred / named-pipe ACL | Open — before M6-02/M6-04 |
 | D-18 Estimator provisional constants | Phase 1 v0 constants (single headroom, fit thresholds, unified working-set cap) | Open — before M3-08 (Wave 1B) |
 
-Decisions D-06 (transport crypto), D-10 (benchmark sources), D-16…D-20 (Phase 2 voice/selection policy/catalog), D-22 (host key recovery) and D-24 (mobile boundary) are technical/owner-technical and can be decided at their milestone gates.
+Decisions D-06 (transport crypto), D-10 (benchmark sources), D-16…D-20 (Phase 2 voice/selection policy/catalog) and D-24 (mobile boundary) are technical/owner-technical and can be decided at their milestone gates. **D-15 and D-22 were approved by the owner 2026-12-25 with implementation pending; D-07 is conditionally approved but NOT closed (mandatory conditions outstanding; ADR-0011 remains Proposed; schema v1 freeze still blocked).**
 
 **Addendum decisions (D-16…D-20 needed before Phase 2; D-18 provisional constants needed for Phase 1 v0):**
 
@@ -86,7 +86,7 @@ Decisions D-06 (transport crypto), D-10 (benchmark sources), D-16…D-20 (Phase 
 | D-18 Estimator calibration/uncertainty thresholds | **Phase 1 v0 provisional constants** (headroom, fit boundaries, min-vs-recommended, unified working-set cap); later measured-similar threshold, versioning | Phase 1 estimator v0 / Phase 2 |
 | D-19 Voice runtime packaging/audio retention | In-process vs sidecar; duplex audio transport; retained-audio storage/TTL/encryption/export exclusion; mic indicator; raw-audio discard fixed by FR-VOICE-05 | Phase 2/3 |
 | D-20 Candidate catalog | Live HF search vs curated seed catalog vs both; "Best match" evidence bar | Phase 2 |
-| D-22 Host key recovery/rotation/cert repair | Backup/escrow vs re-pair; data-key recovery | Phase 1 S-2/M6/M7 |
+| D-22 Host key recovery/rotation/cert repair | **Approved owner 2026-12-25:** no central escrow/undocumented backdoor; host key mismatch fails closed; explicit local-admin reset creates new key/HostId/SPKI, revokes paired devices and requires re-pairing; optional user-controlled encrypted identity backup future; separate data/host/device/backup keys; data restoration distinct from host identity restoration | **Approved — implementation pending (M6/M7)** |
 | D-24 Mobile platform boundary and `veyra-ffi` | Native PlatformServices over UniFFI vs cfg modules; discovery adapters | Phase 3 design |
 
 ## 4. Conditions for Phase 1 start (status after owner approvals)
@@ -102,7 +102,9 @@ Decisions D-06 (transport crypto), D-10 (benchmark sources), D-16…D-20 (Phase 
 4. **Verification commands** for Rust added to AGENTS.md in M0; toolchain confirmed on CI
    for all three desktop OSes with pinned runners; MSRV ≥ 1.95.
 5. **Security review** planned for M7 (and at every trust-boundary change); D-21 local-admin
-   auth and D-15 secret fallback resolved before M6-02/M1-06.
+   auth must resolve before M6-02/M6-04; D-15 was approved 2026-12-25 with secure-storage
+   implementation/tests remaining before M1-06/M6-02 (D-22 approved 2026-12-25 with
+   implementation at M6/M7).
 6. **Addendum scope — RESOLVED by ADR-0018:** the Phase 1 contract subset is accepted and
    included in D-03. Online downloader, complete recommendation engine v1, model-card UI,
    benchmark calibration and voice pipeline remain Phase 2+ (and are excluded from Phase 1).
@@ -124,19 +126,23 @@ Decisions D-06 (transport crypto), D-10 (benchmark sources), D-16…D-20 (Phase 
 | Milestone / gate | Wave | Authorization now | Required before start / completion |
 |---|---|---|---|
 | **M0** Workspace/CI/quality gates | 1A | **AUTHORIZED** | D-01/D-02/D-03/D-23 approved; M0-06/M0-07 license allowlist/CI |
-| **M1 core** domain/protocol/storage skeleton | 1A | **AUTHORIZED to begin** | M0 in progress; **M1-04 schema v1 freeze NOT authorized until S-3 + D-07 resolved** |
+| **M1 core** domain/protocol/storage skeleton | 1A | **AUTHORIZED to begin** | M0 in progress; **M1-04 schema v1 freeze NOT authorized until S-3 + D-07 resolved** — D-07 conditionally approved Option A direction on 2026-12-25 but **NOT closed** (mandatory conditions outstanding; ADR-0011 remains Proposed); schema v1 remains unfrozen |
 | **M2** runtime abstraction/mock/contract suite + **S-1/S-2/S-3** | 1A | **AUTHORIZED to begin** | Spikes may run alongside suitable M1/M2 work; S-3 result required before M1-04 freeze |
-| **M3** hardware/model import/estimator/selection/profile (Wave 1B) | 1B | **NOT YET** | M2 contract suite/mock; M1 schema freeze (S-3/D-07); D-18 provisional constants before M3-08; local-import pipeline |
+| **M3** hardware/model import/estimator/selection/profile (Wave 1B) | 1B | **NOT YET** | M2 contract suite/mock; M1 schema freeze required (S-3 complete; D-07 conditionally approved 2026-12-25 but **not closed** — mandatory conditions and ADR-0011 acceptance remain); D-18 provisional constants before M3-08; local-import pipeline |
 | **M4** inference adapters/runtime manager | 1A | **NOT YET** | M2/M3 prerequisites; **S-1 successful + D-05/ADR-0009 accepted**; D-04 before packaging |
 | **M5** engine/permissions/tools/minimal memory | 1A | **NOT YET** | M2/M4 prerequisites; **D-09** before M5-07; host prompt plumbing in M6 |
-| **M6** host service/pairing/SSE/CLI | 1A | **NOT YET** | M5; **S-2 successful + D-06/ADR-0010 accepted**; **D-21 local-admin auth**; **D-15** before M1-06/M6-02; D-22 key recovery |
-| **M7** hardening/encryption/security/cross-platform close | 1A | **NOT YET** | M6; **S-3 + D-07 encryption implementation**; D-15/D-21; security review; **real Windows 11 + macOS 14+ Apple Silicon evidence**; docs/Graphify |
+| **M6** host service/pairing/SSE/CLI | 1A | **NOT YET** | M5; **S-2 successful + D-06/ADR-0010 accepted**; **D-21 local-admin auth**; **D-15 approved 2026-12-25 — OS secure storage/wrapped-key fallback implementation pending (M1-06/M6-02)**; **D-22 approved 2026-12-25 — reset/re-pair and key recovery implementation pending (M6/M7)** |
+| **M7** hardening/encryption/security/cross-platform close | 1A | **NOT YET** | M6; **D-07 conditionally approved 2026-12-25 — encryption implementation only after all mandatory conditions (licensing/notices/deny verification, activation/lockfile pin, key-check/hardening design, Windows/macOS builds/M7-06 native evidence) are resolved and ADR-0011 is accepted**; D-15/D-22 implementation; D-21 local-admin; security review; **real Windows 11 + macOS 14+ Apple Silicon evidence**; docs/Graphify |
 | **Wave 1B completion** | 1B | **NOT YET** | M3 exit + M1/M2 prerequisites; both waves required for Phase 1 completion |
 | **Phase 1 completion / exit** | — | **NOT YET** | All Phase 1 exit criteria in ROADMAP, backlog exit checklist, security review, real-OS evidence, approved encryption design |
 
 Unchanged later gates: **D-04** before M4 packaging; **D-08** before Phase 2; **D-10/D-12**
 Phase 2; **D-11** future Pro; **D-13** before public contributions; **D-14** Phase 3;
-**D-16…D-20** Phase 2 voice/selection policy; **D-22** S-2/M6/M7; **D-24** Phase 3 design.
+**D-16…D-20** Phase 2 voice/selection policy; **D-24** Phase 3 design. **Decision update
+2026-12-25:** **D-15 approved** and **D-22 approved** (implementation pending at
+M1-06/M6/M7); **D-07 conditionally approved** (Option A direction; **not closed** —
+mandatory licensing/technical conditions remain; schema v1 freeze still blocked; ADR-0011
+remains Proposed; see [approval record](reviews/SECURITY_DECISIONS_APPROVAL_RECORD.md)).
 
 ## 6. What Phase 0 verified vs did not verify
 

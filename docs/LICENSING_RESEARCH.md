@@ -98,8 +98,8 @@ Alternatives if priorities differ:
 | `sysinfo` | MIT | |
 | `wgpu` | MIT/Apache-2.0 (Rust ecosystem; verify per crate) | |
 | `nvml-wrapper` | MIT/Apache-2.0 (verify) | |
-| `rusqlite` | MIT | SQLite itself public domain |
-| SQLCipher Community Edition | BSD-style, attribution required in app UI or materials | If used, add license notice in an accessible About/Licensing screen; OpenSSL (Apache-2.0) dependency |
+| `rusqlite` / `libsqlite3-sys` | MIT (Copyright (c) 2014 The rusqlite developers) | Current workspace uses `rusqlite 0.44.0` + `libsqlite3-sys 0.41.0`; bundled SQLite itself public domain/blessing; notices in `THIRD_PARTY_NOTICES.md`/`licenses/` |
+| SQLCipher Community Edition | BSD-3-Clause-style (Zetetic LLC, Copyright (c) 2025) | **D-07 conditionally approved (2026-12-25), not closed.** Candidate via `rusqlite 0.44.0` `bundled-sqlcipher` → `libsqlite3-sys 0.41.0` pins `sqlcipher-src =421.0.0` (SQLCipher 4.21.0 / SQLite 3.54.1 / LibTomCrypt 1.18.2). Crate expression `MIT AND BSD-3-Clause AND blessing AND WTFPL`; wrapper MIT; SQLite public domain/blessing; LibTomCrypt dual public domain/WTFPL. Requires full notices (prepared in `THIRD_PARTY_NOTICES.md`/`licenses/`), narrowly scoped `deny.toml` exception for `sqlcipher-src =421.0.0` only, and provider-specific OpenSSL (Apache-2.0) / CommonCrypto notice handling |
 | `sqlx` | MIT/Apache-2.0 | |
 | `axum`, `tokio`, `serde`, `tracing`, `quinn`, `mdns-sd`, `clap` | MIT/Apache-2.0 (Rust ecosystem) | Verify per crate in `cargo deny` |
 | `rustls` | Apache-2.0/MIT/ISC (per repo metadata "NOASSERTION" needs per-crate check) | Verify |
@@ -172,10 +172,31 @@ in CI.
 - SBOM (CycloneDX or SPDX) for release artifacts (Phase 3 release engineering).
 - CI checks: `cargo deny`, license diff on dependency updates, no unknown licenses.
 
+## 8.1 Owner decision update (2026-12-25)
+
+- **D-07 conditionally approved (NOT closed; ADR-0011 remains Proposed):** SQLCipher
+  Community Edition direction via `rusqlite` `bundled-sqlcipher`. Exact crate/license
+  inventory verified for the intended chain (`rusqlite 0.44.0` → `libsqlite3-sys 0.41.0` →
+  `sqlcipher-src 421.0.0+sqlcipher-4.21.0-sqlite-3.54.1-libtomcrypt-1.18.2`, pinned
+  `=421.0.0`) with verbatim upstream texts under `licenses/` and the notice index in
+  [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md); `deny.toml` has a version-scoped
+  exception for `sqlcipher-src =421.0.0` allowing only `blessing`/`WTFPL`. SQLCipher is not
+  yet activated/linked; mandatory conditions (actual activation/lockfile pin, cargo-deny
+  verification, key-check/hardening design, Windows/macOS builds and M7 native evidence)
+  remain. Do not silently switch to Option B; any unresolved licensing conflict goes to owner
+  review. See [SECURITY_DECISIONS_APPROVAL_RECORD.md](reviews/SECURITY_DECISIONS_APPROVAL_RECORD.md).
+- **D-15 approved / D-22 approved (implementation pending):** see OPEN_DECISIONS and the
+  approval record; no encryption/recovery implementation is authorized by the record.
+- This update does not rewrite the 2026-12-24 research baseline above; other dependency
+  license entries remain dated as recorded and must be re-verified per crate on adoption.
+
 ## 9. Risks and open questions
 
 - **D-01:** owner approval of Apache-2.0 (or choice of MIT / GPL-3.0).
-- SQLCipher attribution obligation if chosen for encryption at rest.
+- SQLCipher attribution obligation (D-07 conditionally approved 2026-12-25; exact license
+  texts/notices prepared in `THIRD_PARTY_NOTICES.md`/`licenses/`; compliance not complete
+  until activation/binary distribution and remaining D-07 conditions; do not treat a
+  copyright line as sufficient).
 - Bundling `llama-server` binaries (D-04) brings MIT notice obligations and binary
   provenance requirements.
 - App Store distribution of GPL-3.0 would be a blocker; Apache-2.0 avoids this.

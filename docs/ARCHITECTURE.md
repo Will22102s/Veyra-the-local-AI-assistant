@@ -263,9 +263,12 @@ change.
   errors, protocol DTO/envelope/error/SSE code, a **provisional, unfrozen, plaintext-at-rest**
   SQLite baseline (`veyra-storage`, M1-04/M1-05: migrations, repositories, `ExportBundle` in
   `veyra-core::export`, passphrase-encrypted backup/export archive isolated from database
-  at-rest encryption) and non-gated platform services (M1-06 partial; D-15 open). The
-  `StorageCipher` boundary and database encryption at rest are **not implemented** (planned/
-  pending D-07/M7-01); schema v1 is not frozen and no real user data may be stored yet.
+  at-rest encryption) and non-gated platform services (M1-06 partial; D-15 approved
+  2026-12-25, OS secure-storage/fallback implementation pending). The `StorageCipher`
+  boundary and database encryption at rest are **not implemented** (planned/pending
+  D-07/M7-01; D-07 is conditionally approved for the SQLCipher direction 2026-12-25 but NOT
+  closed, and ADR-0011 remains Proposed); schema v1 is not frozen and no real user data may
+  be stored yet.
   M2 provides the runtime port adapter contract, minimal pass-through `RuntimeManager` and
   mock backend. Engine, HTTP server, pairing, OS keychain, real inference adapters and
   CLI/admin backup/export commands remain unimplemented or gated (M3–M7).
@@ -281,8 +284,12 @@ change.
   - Windows: `%LOCALAPPDATA%\Veyra`
   - Config, cache, logs and models live in separate documented subdirectories.
 - **Secrets:** never in `config.toml`. Device private keys, pairing secrets, data keys and
-  Hugging Face tokens live in `SecretStore` (OS keychain/secure storage), with an explicit
-  documented fallback for headless Linux where no Secret Service exists (see
+  Hugging Face tokens live in `SecretStore` (OS keychain/secure storage). **D-15 approved
+  2026-12-25 (implementation pending M1-06):** when OS secure storage is unavailable, use a
+  versioned Argon2id + XChaCha20-Poly1305 passphrase-wrapped key in an owner-only file outside
+  the database; production storage fails closed, plaintext is not an ordinary production
+  fallback, any development-only unencrypted mode must be explicitly configured and clearly
+  separated from production builds, and pairing secrets remain memory-only (see
   [OPEN_DECISIONS.md](OPEN_DECISIONS.md) D-15).
 - **Host network defaults:** `bind = "127.0.0.1"`, `lan_enabled = false`, no UPnP, no remote
   exposure. Enabling LAN requires an explicit setting and displays the listening addresses.
@@ -324,9 +331,11 @@ Key boundaries:
 5. **Host ↔ Internet:** no outbound traffic except user-initiated model discovery/download
    and explicit integrations. Hugging Face tokens stored via write-only setup in SecretStore,
    sent only to `huggingface.co`, stripped on cross-origin redirects, never in URLs/logs.
-6. **Data at rest:** SQLite system of record; encryption mechanism pending D-07 (SQLCipher
-   vs application-level AEAD) with keys outside the database; backups/exports encrypted or
-   explicitly protected; retained audio/attachments file-level encrypted when implemented.
+6. **Data at rest:** SQLite system of record; **D-07 conditionally approved Option A SQLCipher
+   direction 2026-12-25 but NOT closed** (ADR-0011 remains Proposed; schema v1 unfrozen; live
+   DB plaintext at rest), with keys outside the database; D-15 approved for secret storage and
+   fallback (implementation pending); backups/exports use the passphrase-encrypted `VYRARCH1`
+   archive baseline; retained audio/attachments file-level XChaCha20-Poly1305 when implemented.
 
 ## 12. Host–client architecture summary
 

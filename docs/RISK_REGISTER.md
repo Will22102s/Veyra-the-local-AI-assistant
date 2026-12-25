@@ -1,7 +1,7 @@
 # Veyra — Risk Register
 
-- **Status:** Phase 0 register (2026-12-24)
-- **Related:** [THREAT_MODEL.md](THREAT_MODEL.md), [ASSUMPTIONS.md](ASSUMPTIONS.md), [OPEN_DECISIONS.md](OPEN_DECISIONS.md), [PHASE_0_READINESS.md](PHASE_0_READINESS.md)
+- **Status:** Phase 0 register (2026-12-24); owner decision update 2026-12-25 — D-15 and D-22 approved, D-07 conditionally approved (Option A SQLCipher direction; NOT closed; ADR-0011 remains Proposed); residual risks updated below and in [SECURITY_DECISIONS_APPROVAL_RECORD.md](reviews/SECURITY_DECISIONS_APPROVAL_RECORD.md)
+- **Related:** [THREAT_MODEL.md](THREAT_MODEL.md), [ASSUMPTIONS.md](ASSUMPTIONS.md), [OPEN_DECISIONS.md](OPEN_DECISIONS.md), [PHASE_0_READINESS.md](PHASE_0_READINESS.md), [SECURITY_DECISIONS_APPROVAL_RECORD.md](reviews/SECURITY_DECISIONS_APPROVAL_RECORD.md)
 
 Scores: Likelihood (L) and Impact (I) each 1–5; Score = L × I. This is an engineering risk
 register, not a security threat list (security threats live in
@@ -13,7 +13,7 @@ register, not a security threat list (security threats live in
 | R-02 | llama.cpp sidecar approach fails a key criterion (tool calling, streaming, GPU probing, packaging) | 2 | 4 | 8 | Spike S-1 before ADR-0009 acceptance; fallback evaluation of mistral.rs or in-process Candle | Architect | Spike S-1 |
 | R-03 | Hardware detection is inaccurate (VRAM rounding, hybrid GPUs, unified memory, VMs) leading to bad recommendations/OOM | 4 | 3 | 12 | Confidence/source per field; backend probing; conservative headroom; OOM recovery; benchmark calibration; user override | Architect | Phase 1 hardware tests; Phase 2 benchmarks |
 | R-04 | Memory-fit estimates are wrong until benchmark calibration exists | 4 | 3 | 12 | Label estimates; calibrate with Phase 2 benchmarks; conservative defaults; clear fit classes | Architect | Phase 2 |
-| R-05 | Cross-platform build/packaging complexity (CUDA/Vulkan/ROCm matrix, SQLCipher/OpenSSL, WebView, signing/notarization, mobile) | 4 | 4 | 16 | Sidecar avoids C++ linkage; CPU/Metal baseline first; feature-gated SQLCipher; CI matrix from M0; package per platform in dedicated milestones | Architect + owner | Phase 1 M0 / Phase 2 packaging |
+| R-05 | Cross-platform build/packaging complexity (CUDA/Vulkan/ROCm matrix, SQLCipher/OpenSSL, WebView, signing/notarization, mobile) | 4 | 4 | 16 | Sidecar avoids C++ linkage; CPU/Metal baseline first; feature-gated SQLCipher; CI matrix from M0; package per platform in dedicated milestones; **D-07 conditional direction (2026-12-25) requires Windows/macOS builds and M7-06 native evidence; Linux S-3 used system OpenSSL 3.5.5 while Windows needs OPENSSL_DIR or vendored OpenSSL and Apple uses CommonCrypto/OpenSSL** | Architect + owner | Phase 1 M1/M7 / Phase 2 packaging |
 | R-06 | Model supply-chain compromise (malicious GGUF/template/dependency/runtime binary) | 3 | 5 | 15 | Format allowlist; pinned revision + SHA-256; sidecar isolation; cargo-deny/advisories; runtime binary verification (D-04); no pickle | Security reviewer | Phase 1 ingestion + every dependency/runtime update |
 | R-07 | Prompt injection leads to harmful tool action or data exfiltration | 4 | 4 | 16 | Deny-by-default tools; schema validation; explicit approval for high-risk actions; no network/shell tools by default; audit; clear prompts | Architect + security | Every tool addition |
 | R-08 | Host LAN exposure or pairing flaw lets an attacker in | 2 | 5 | 10 | Loopback default; LAN opt-in; TLS + pinning + PAKE/QR; short-lived pairing; rate limits; scope checks; security tests; spike S-2 | Security reviewer | Phase 1 pairing implementation |
@@ -22,13 +22,13 @@ register, not a security threat list (security threats live in
 | R-11 | Model licensing conflicts or missing license metadata mislead users | 3 | 3 | 9 | Surface declared license; require acceptance for gated/non-permissive; user license policy; legal review of UX copy | Owner | Phase 2 model manager |
 | R-12 | Scope creep (Companions, Quick Invoke, distributed inference, Pro) delays the core | 4 | 4 | 16 | Phase gates; NON_GOALS; Phase 1 backlog is explicit; owner sign-off for scope changes | Owner | Every phase boundary |
 | R-13 | Over-modularization or over-engineering slows delivery | 3 | 3 | 9 | Crate list justified by dependency weight; no per-feature crates; no event bus/microservices; review against ADR-0001 | Architect | Phase 1 M0/M1 review |
-| R-14 | Dependency supply-chain or license surprise (transitive GPL, unmaintained crate, advisory) | 3 | 4 | 12 | Lockfile; cargo-deny (licenses, advisories, bans, sources); minimal dependency set; review updates; SBOM | Architect | Every dependency change |
-| R-15 | Encryption-at-rest approach (SQLCipher vs AEAD) proves costly or breaks cross-platform builds | 3 | 3 | 9 | Spike S-3 before committing; StorageCipher abstraction; fallback Option B/C; key management designed upfront | Architect | Spike S-3 |
+| R-14 | Dependency supply-chain or license surprise (transitive GPL, unmaintained crate, advisory) | 3 | 4 | 12 | Lockfile; cargo-deny (licenses, advisories, bans, sources); minimal dependency set; review updates; SBOM; **SQLCipher candidate licensing audit recorded (candidate `sqlcipher-src 421.0.0`; `blessing`/`WTFPL` scoped exception for that crate/version only), verbatim notices in `THIRD_PARTY_NOTICES.md`/`licenses/`; cargo-deny unavailable locally must be verified in CI; re-audit third-party `sqlcipher-src` repackaging and OpenSSL provider on every update** | Architect | Every dependency change / release |
+| R-15 | Encryption-at-rest approach (SQLCipher vs AEAD) proves costly or breaks cross-platform builds | 3 | 3 | 9 | S-3 complete (Linux x64); owner conditionally approved Option A SQLCipher direction 2026-12-25 (NOT closed); candidate `rusqlite 0.44.0`/`libsqlite3-sys 0.41.0`/`sqlcipher-src 421.0.0` (pinned `=421.0.0`), notices/verbatim texts prepared, narrow `deny.toml` exception for `sqlcipher-src =421.0.0` only; key-check/hardening design, cargo-deny verification, activation/lockfile pin and cross-platform evidence remain; Option B would require owner review/schema implications and must not be silently substituted | Architect + security reviewer | M1-04 schema freeze / M7-01 (blocked while D-07 conditions remain) |
 | R-16 | Performance overhead or memory blowups in host/streaming layer | 3 | 3 | 9 | Bounded channels; coalesced SSE; spawn_blocking; single-writer SQLite; baseline measurements in Phase 1 | Architect | Phase 1 load tests |
 | R-17 | Documentation/knowledge drift (docs disagree with code or ADRs) | 3 | 3 | 9 | AGENTS.md completion checklist; doc map; ADR-first governance; Obsidian sync; status page with evidence | All contributors | Every change |
 | R-18 | No representative benchmark hardware available in Phase 2, leaving recommendations unvalidated | 3 | 4 | 12 | Early hardware plan; user-local benchmarks; conservative confidence labels; community benchmark option | Owner | Phase 2 planning |
 | R-19 | Security review capacity is insufficient for trust-boundary changes | 3 | 4 | 12 | Security checklist per phase; security tests; dedicated reviewer subagent; external review before stable release | Owner | Every trust-boundary change |
-| R-20 | Owner decisions (license, platform, runtime, encryption, UI) remain unresolved and block Phase 1/2 | 3 | 4 | 12 | Readiness gate lists decisions and deadlines; recommended options recorded; work that does not depend on them starts first | Owner | Phase 1 start |
+| R-20 | Owner decisions (license, platform, runtime, encryption, UI) remain unresolved and block Phase 1/2 | 3 | 4 | 12 | Readiness gate lists decisions and deadlines; recommended options recorded; work that does not depend on them starts first; **2026-12-25: D-15 approved, D-22 approved, D-07 conditionally approved (not closed)**; remain open: D-04, D-05, D-06, D-09, D-18, D-21, D-08 and Phase 2/3 decisions | Owner | Phase 1 start / milestone gates |
 | R-21 | Local inference quality/speed on modest hardware disappoints users (e.g. 2 GiB VRAM laptops) | 4 | 3 | 12 | Honest hardware profile; recommendations by fit; explain quantization trade-offs; no performance promises; CPU/small-model path | Architect | Phase 1–2 |
 | R-22 | Obsidian/Graphify tooling or local vault state interferes with product repository | 2 | 2 | 4 | Tooling gitignored; generated output isolated; canonical docs in `docs/`; no product dependency | Architect | Phase 0/1 |
 | R-23 | "Private by design" positioning is overclaimed in marketing/UI | 3 | 4 | 12 | Privacy wording guidance in SECURITY_RESEARCH §7.1; review public copy; state limits clearly | Owner | Every public-facing document/UI |
@@ -49,6 +49,26 @@ register, not a security threat list (security threats live in
 | R-38 | Mobile platform boundary/notifications/packaging unresolved (Keychain/Keystore, NSD/Bonjour, no cloud push, signing/notarization) | 4 | 3 | 12 | D-24 platform boundary; native PlatformServices/discovery adapters; local/foreground notifications only; Phase 3 signing/packaging; real-device tests | Architect + owner | Phase 2/3 |
 | R-39 | Multi-file/split GGUF and missing publisher hashes weaken verification/dedup | 3 | 4 | 12 | Artifact manifest + manifest hash in identity; `hash_source` provenance; explicit acknowledgment for locally computed hashes; fixture tests | Architect | Phase 1 M3 / Phase 2 |
 
+## Decision update (2026-12-25)
+
+- **D-07 conditionally approved — remains a residual risk:** SQLCipher licensing/notice
+  obligations, third-party `sqlcipher-src` repackaging supply chain, key-check/hardening
+  design (`cipher_memory_security`, extension-loading disablement, SQLCipher stderr
+  handling), actual feature activation/lockfile pin, `cargo-deny` verification, Windows/macOS
+  builds and M7-06 native evidence are outstanding. Do not silently switch to Option B and
+  do not store real user data while conditions remain.
+- **D-15 approved — implementation/key-loss risk remains:** OS secure storage backends and
+  the versioned Argon2id + XChaCha20-Poly1305 owner-only wrapped-key fallback are not yet
+  implemented; production storage must fail closed with no approved key source; plaintext is
+  not an ordinary production fallback; dev-only unencrypted mode must be explicit and
+  separated from production builds.
+- **D-22 approved — recovery/operational risk remains:** no escrow or undocumented backdoor;
+  host key mismatch fails closed; local-admin reset creates new key/HostId/SPKI and requires
+  re-pairing; optional user-controlled encrypted identity backup is future work; data/host/
+  device/backup keys must remain separate; implementation/tests pending (M6/M7).
+- See [SECURITY_DECISIONS_APPROVAL_RECORD.md](reviews/SECURITY_DECISIONS_APPROVAL_RECORD.md)
+  §8 for the complete residual-risk list.
+
 ## Top risks requiring attention before/at Phase 1 start
 
 1. **R-05** cross-platform build complexity — mitigate by keeping the workspace buildable on
@@ -56,8 +76,10 @@ register, not a security threat list (security threats live in
 2. **R-07** prompt injection/tool misuse — mitigate by not shipping risky tools in Phase 1
    until the permission gate and tests exist.
 3. **R-12** scope creep — Phase 1 backlog and NON_GOALS are the contract.
-4. **R-20** unresolved owner decisions — resolve D-01, D-02, D-03, D-05, D-06, D-07 before
-   dependent milestones; resolve D-16…D-20 before Phase 2 selection/voice work.
+4. **R-20** unresolved owner decisions — D-01, D-02, D-03, D-23 (2026-12-24), D-15 and D-22
+   (2026-12-25) are approved; D-07 is conditionally approved but NOT closed (2026-12-25);
+   resolve D-05, D-06, D-04, D-09, D-18, D-21 before dependent milestones; resolve
+   D-16…D-20 before Phase 2 selection/voice work.
 5. **R-06 / R-14** supply chain — establish `cargo deny`, lockfile and verification from M0.
 6. **R-27 / R-29 / R-30** model-selection trust — honest uncertainty labels, no validation
    bypass in manual mode, explicit confirmation, voice privacy defaults; design and test

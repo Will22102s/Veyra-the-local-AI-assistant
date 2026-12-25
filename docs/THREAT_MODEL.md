@@ -1,9 +1,11 @@
 # Veyra — Threat Model (Preliminary)
 
 - **Status:** Phase 0 preliminary; **Accepted in principle** for Phase 1 boundaries, to be
-  reviewed every phase that changes a trust boundary
-- **Date:** 2026-12-24
-- **Related:** [SECURITY_RESEARCH.md](SECURITY_RESEARCH.md), [ARCHITECTURE.md](ARCHITECTURE.md), [INTERFACE_CONTRACTS.md](INTERFACE_CONTRACTS.md), [STORAGE_DESIGN.md](STORAGE_DESIGN.md), [OPEN_DECISIONS.md](OPEN_DECISIONS.md)
+  reviewed every phase that changes a trust boundary; **owner decision update 2026-12-25 —
+  D-15 and D-22 approved, D-07 conditionally approved (Option A SQLCipher direction; NOT
+  closed); controls are not yet implemented**
+- **Date:** 2026-12-24 (decision update 2026-12-25)
+- **Related:** [SECURITY_RESEARCH.md](SECURITY_RESEARCH.md), [ARCHITECTURE.md](ARCHITECTURE.md), [INTERFACE_CONTRACTS.md](INTERFACE_CONTRACTS.md), [STORAGE_DESIGN.md](STORAGE_DESIGN.md), [OPEN_DECISIONS.md](OPEN_DECISIONS.md), [SECURITY_DECISIONS_APPROVAL_RECORD.md](reviews/SECURITY_DECISIONS_APPROVAL_RECORD.md)
 
 ## 1. Scope and method
 
@@ -139,15 +141,15 @@ after planned Phase 1–2 controls.
 
 | ID | Threat | Vector | Impact | Mitigations | Residual |
 |---|---|---|---|---|---|
-| T-40 | Local unprivileged process reads host data | Same-user malware, other apps | High | OS user permissions, encryption at rest (D-07), keys in secure storage, loopback token | Medium (same-user malware is hard to stop) |
-| T-41 | Stolen laptop/disk | Physical access | High | OS full-disk encryption recommended; at-rest encryption (D-07); keys in secure storage | Depends on user/OS |
+| T-40 | Local unprivileged process reads host data | Same-user malware, other apps | High | OS user permissions, encryption at rest (D-07 conditionally approved 2026-12-25: SQLCipher Option A direction; not yet implemented; current DB plaintext, no real user data), keys in secure storage (D-15 approved 2026-12-25), loopback token | Medium (same-user malware is hard to stop; currently no at-rest encryption) |
+| T-41 | Stolen laptop/disk | Physical access | High | OS full-disk encryption recommended; at-rest encryption (D-07 conditionally approved Option A direction; implementation pending); keys in secure storage (D-15 approved); plaintext baseline remains until D-07 conditions close/M7-01 | Depends on user/OS; currently plaintext at rest |
 | T-42 | Database corruption/malicious migration | Crash, tampered DB | Medium | Transactions, migration checksums, backups, schema version refusal | Low–Medium |
 | T-43 | SQL injection | Untrusted input in queries | High | Parameterized queries only; no string-built SQL | Low |
-| T-44 | Supply-chain compromise of crate/dependency | Typosquatting, malicious update, advisory | Critical | Lockfile, cargo-deny/advisories, minimal deps, review updates, pinned CI actions, SBOM | Medium (ecosystem-wide risk) |
+| T-44 | Supply-chain compromise of crate/dependency | Typosquatting, malicious update, advisory | Critical | Lockfile, cargo-deny/advisories, minimal deps, review updates, pinned CI actions, SBOM; SQLCipher candidate pins `sqlcipher-src =421.0.0` via `libsqlite3-sys 0.41.0`, third-party repackaging must be re-audited on updates and licensing exception scoped to that crate/version | Medium (ecosystem-wide risk) |
 | T-45 | Runtime sidecar exposed beyond loopback | Misconfiguration, runtime bug | High | Loopback bind enforced by supervisor, per-launch token passed via env/stdin/fd (never argv), verify listening sockets in tests, firewall guidance; note loopback+token is not a boundary against same-user processes | Low–Medium |
 | T-46 | Orphan sidecar / crash cascade | Host crash leaves server running | Medium | Child lifecycle, kill-on-drop/job objects, startup cleanup, health checks | Low |
 | T-47 | Diagnostic bundle leaks data | User shares bundle | Medium | Exclude content/keys by default; preview before export; redaction | Low |
-| T-48 | Secure deletion not guaranteed | SSD wear-levelling, backups, snapshots | Medium | Document limits; delete keys so ciphertext is unrecoverable (if encrypted); UI copy | Medium (inherent) |
+| T-48 | Secure deletion not guaranteed | SSD wear-levelling, backups, snapshots | Medium | Document limits; delete keys so ciphertext is unrecoverable (if encrypted; D-22 approved: no central escrow/backdoor, separate data/host/device/backup keys); UI copy; backups outside Veyra remain | Medium (inherent; encryption not implemented yet) |
 | T-49 | Future companion/plugin abuses privileges | Untrusted extension code | High | Out-of-process, signed manifests, capabilities, permission gate, no engine access | Not applicable until Phase 5 |
 | T-50 | Distributed/hybrid inference trust confusion (future) | Rogue worker/host | High | Not implemented; future design must authenticate hosts/workers and bind scopes | Out of scope now |
 
@@ -163,16 +165,48 @@ after planned Phase 1–2 controls.
 | T-56 | Voice transcript leakage | Transcripts stored/logged like text; audio exported unintentionally | High | Transcripts follow conversation storage/encryption/export rules; audio excluded from export/logs by default; redaction tests; explicit retention | Low–Medium |
 | T-57 | Download resume/integrity tampering or partial registration | Manipulated `.part` file/validator; crash mid-install | High | Pinned revision + expected size + SHA-256/LFS OID verification after resume (ETag only an optimization); staging path containment; atomic registration only after verification; no auto-retry on hash mismatch; redirect Authorization stripping | Low |
 | T-58 | Selection UI accessibility/social engineering: confusing rating or confirmation | Misleading "Best match", dark-pattern confirm, swipe-only on mobile | Medium | Relative ratings + reasons/confidence; explicit confirm with model/license/size/estimates; accessible list view and keyboard/arrow alternatives; no pre-checked license acceptance | Low–Medium |
-| T-59 | Local-process loopback abuse of admin endpoints | Any local process/user connects to 127.0.0.1 and calls pairing start, delete-all, host.admin, local import or security-sensitive settings | High | Explicit local-admin authentication (D-21: OS-user-bound credential/peer cred/named-pipe ACL), never loopback alone; negative tests for non-admin loopback refusal; threat-modeled local-process actor | Low–Medium (same-user malware remains OS-level risk) |
+| T-59 | Local-process loopback abuse of admin endpoints | Any local process/user connects to 127.0.0.1 and calls pairing start, delete-all, host.admin, local import or security-sensitive settings | High | Explicit local-admin authentication (D-21: OS-user-bound credential/peer cred/named-pipe ACL), never loopback alone; negative tests for non-admin loopback refusal; threat-modeled local-process actor; D-22 local-admin reset must require local-admin authentication | Low–Medium (same-user malware remains OS-level risk) |
 | T-60 | QR/pairing-secret exposure or over-broad pairing scopes | Shoulder-surf/screenshot of QR during 5-min window; device granted too many scopes | Medium | Single-use short-lived local-admin-gated window; host-side confirmation; QR not logged; scope selection at pairing with least-privilege defaults; audit | Low |
-| T-61 | Host/device key loss, keychain wipe, key compromise or certificate expiry | OS keychain reset, disk reinstall, lost device, rotation not implemented | High | Document re-pair/rotation/repair flows (D-22/S-2); host key backup/escrow decision; threats/tests; data-key recovery vs explicit irrecoverability; revocation | Medium (loss can force re-pair; encrypted data may be unrecoverable) |
+| T-61 | Host/device key loss, keychain wipe, key compromise or certificate expiry | OS keychain reset, disk reinstall, lost device, rotation not implemented | High | **D-22 approved 2026-12-25:** no central escrow/undocumented backdoor; host key mismatch fails closed; explicit local-admin reset creates a new key, HostId and SPKI; paired devices revoked and must re-pair; optional user-controlled encrypted identity backup future; keep data/host/device/backup keys separate; distinguish data restoration from host identity restoration; implementation/tests pending M6/M7 | Medium (loss can force re-pair; encrypted data may be unrecoverable; implementation pending) |
 | T-62 | Local import path abuse / arbitrary host file read | Remote `models.manage` client asks host to import an arbitrary local path | High | Local-path import restricted to local admin or configured import directory; remote clients upload to staging only; canonicalize/contain paths; audit; tests | Low |
+
+### Owner decision update (2026-12-25)
+
+- **D-07 conditionally approved (NOT closed; ADR-0011 Proposed):** SQLCipher Community
+  Edition via `rusqlite` `bundled-sqlcipher` + file-level XChaCha20-Poly1305 for future
+  retained audio/attachments + separate `VYRARCH1` archive. No dependency/feature or
+  encryption implementation exists; the provisional baseline is plaintext at rest and schema
+  v1 is unfrozen. Licensing verification is recorded at candidate level (notices/verbatim
+  texts in `THIRD_PARTY_NOTICES.md`/`licenses/`, narrow `deny.toml` exception for
+  `sqlcipher-src =421.0.0`), while key-check/hardening design, actual activation/lockfile
+  pin, cargo-deny verification, Windows/macOS builds and M7-06 native evidence remain.
+- **D-15 approved (implementation pending):** OS secure storage primary; Argon2id +
+  XChaCha20-Poly1305 passphrase-wrapped key fallback in owner-only file outside DB;
+  production fails closed without approved key source; plaintext is not an ordinary
+  production fallback; dev-only unencrypted mode explicit and separated from production
+  builds; pairing secrets memory-only.
+- **D-22 approved (implementation pending):** no central escrow/undocumented backdoor;
+  host key mismatch fails closed; local-admin reset creates new key/HostId/SPKI, revokes
+  paired devices and requires re-pairing; optional user-controlled encrypted identity backup
+  future; separate data/host/device/backup keys; data restoration distinct from host
+  identity restoration.
+- **Residual risks not yet closed:** current plaintext DB (no real user data allowed),
+  SQLCipher licensing/notice/supply-chain obligations and cross-platform builds, key-check
+  and hardening defaults (`cipher_memory_security`, extension-loading disablement, SQLCipher
+  stderr handling), same-user malware (T-40), backup staging plaintext exposure, key loss
+  and recovery UX (T-61), local-admin authentication (D-21 still open; D-22 reset depends on
+  it), and secure deletion limits (T-48). See
+  [SECURITY_DECISIONS_APPROVAL_RECORD.md](reviews/SECURITY_DECISIONS_APPROVAL_RECORD.md).
 
 ## 6. Security assumptions (must hold for the model)
 
 1. The host OS user account is not compromised by malware running with the same privileges.
 2. OS secure storage (Keychain/Keystore/Credential Manager/Secret Service) protects keys as
-   documented; where unavailable, the user is told and chooses a fallback.
+   documented. **D-15 approved 2026-12-25:** where unavailable, the versioned Argon2id +
+   XChaCha20-Poly1305 passphrase-wrapped owner-only file fallback is used; production storage
+   fails closed with no approved key source; plaintext is not an ordinary production
+   fallback, and any development-only unencrypted mode must be explicitly configured and
+   clearly separated from production builds (implementation pending).
 3. The user verifies pairing prompts/QR codes from the real host; the host screen is trusted
    during pairing.
 4. The `llama-server` binary and Veyra binaries come from trusted, integrity-verified sources.

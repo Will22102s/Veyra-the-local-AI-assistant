@@ -458,7 +458,8 @@ pub trait VerificationService { /* see §4.1 */ }
 chars from `[a-z0-9_.-]`), `SecretBytes` (redacted `Debug`/`Display`, zeroized on drop),
 `SecretStoreCapability`, and `PlatformError` so platform implementations can depend on core
 without a cycle. `veyra-platform` implements the trait (`OsKeychain` only for real
-implementations; `FileFallback`/D-15 fallback is not implemented until D-15 is decided).
+implementations; `FileFallback`/D-15 fallback is not implemented until the approved D-15
+implementation lands — owner approved 2026-12-25, implementation pending).
 Other platform service traits/implementations in `veyra-platform` (Phase 1) are `Paths`,
 `OsInfo` (platform trait; distinct from the core `OsInfo` data struct), `SecureRandom`,
 `SingleInstance`, `PowerHints` and `LocalNetworkInfo`; unsupported operations report

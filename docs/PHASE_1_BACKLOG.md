@@ -1,6 +1,6 @@
 # Veyra — Phase 1 Implementation Backlog
 
-- **Status:** **M0 COMPLETE** (2026-12-24; external CI closure 2026-12-25); owner-approved scope and waves 2026-12-24 (D-03 with conditions, D-23; ADR-0019). **Phase 1 Wave 1A in progress (2026-12-25):** M1-01/02/03/07/08 implemented; M1-06 partial (D-15 gate); **M1-04/M1-05 complete (WP-R2) as a provisional, unfrozen, plaintext-at-rest baseline** (schema v1 NOT frozen; no `StorageCipher`/SQLCipher; no real user data until D-07); **P1-M2-01 complete (WP-R1)**; S-1/S-3 spike reports complete (ADR-0009/0011 remain Proposed; D-05/D-07 open); S-2 findings partial (no executed test vectors/go-no-go). **M1 and M2 are NOT complete.** Wave 1B/M3 and gated milestones M4–M7 require their listed gates. See [reviews/PHASE_1_M0_COMPLETION_REPORT.md](reviews/PHASE_1_M0_COMPLETION_REPORT.md), [reviews/PHASE_1_M0_CLOSURE_UPDATE.md](reviews/PHASE_1_M0_CLOSURE_UPDATE.md), [reviews/PHASE_1_WAVE_1A_RECOVERY_REPORT.md](reviews/PHASE_1_WAVE_1A_RECOVERY_REPORT.md), [reviews/PHASE_1_WP_R1_M2_RECOVERY_REPORT.md](reviews/PHASE_1_WP_R1_M2_RECOVERY_REPORT.md) and [reviews/PHASE_1_WP_R2_STORAGE_REPORT.md](reviews/PHASE_1_WP_R2_STORAGE_REPORT.md).
+- **Status:** **M0 COMPLETE** (2026-12-24; external CI closure 2026-12-25); owner-approved scope and waves 2026-12-24 (D-03 with conditions, D-23; ADR-0019). **Owner decisions recorded 2026-12-25:** D-15 approved, D-22 approved, **D-07 conditionally approved (Option A SQLCipher direction; NOT closed; ADR-0011 remains Proposed; schema v1 freeze still blocked)** — see [reviews/SECURITY_DECISIONS_APPROVAL_RECORD.md](reviews/SECURITY_DECISIONS_APPROVAL_RECORD.md). **Phase 1 Wave 1A in progress (2026-12-25):** M1-01/02/03/07/08 implemented; M1-06 partial (D-15 decision approved 2026-12-25; OS backends/fallback implementation still pending); **M1-04/M1-05 complete (WP-R2) as a provisional, unfrozen, plaintext-at-rest baseline** (schema v1 NOT frozen; no `StorageCipher`/SQLCipher; no real user data until D-07 mandatory conditions are closed); **P1-M2-01 complete (WP-R1)**; S-1/S-3 spike reports complete (ADR-0009 proposed/D-05 open; ADR-0011 proposed/D-07 conditionally approved but not closed); S-2 findings partial (no executed test vectors/go-no-go; D-06/D-21 open; D-22 approved). **M1 and M2 are NOT complete.** Wave 1B/M3 and gated milestones M4–M7 require their listed gates. See [reviews/PHASE_1_M0_COMPLETION_REPORT.md](reviews/PHASE_1_M0_COMPLETION_REPORT.md), [reviews/PHASE_1_M0_CLOSURE_UPDATE.md](reviews/PHASE_1_M0_CLOSURE_UPDATE.md), [reviews/PHASE_1_WAVE_1A_RECOVERY_REPORT.md](reviews/PHASE_1_WAVE_1A_RECOVERY_REPORT.md), [reviews/PHASE_1_WP_R1_M2_RECOVERY_REPORT.md](reviews/PHASE_1_WP_R1_M2_RECOVERY_REPORT.md), [reviews/PHASE_1_WP_R2_STORAGE_REPORT.md](reviews/PHASE_1_WP_R2_STORAGE_REPORT.md) and [reviews/SECURITY_DECISIONS_APPROVAL_RECORD.md](reviews/SECURITY_DECISIONS_APPROVAL_RECORD.md).
 - **Related:** [PHASE_0_READINESS.md](PHASE_0_READINESS.md), [PRODUCT_SCOPE.md](PRODUCT_SCOPE.md), [ARCHITECTURE.md](ARCHITECTURE.md), [RUST_WORKSPACE_DESIGN.md](RUST_WORKSPACE_DESIGN.md), [INTERFACE_CONTRACTS.md](INTERFACE_CONTRACTS.md), [OPEN_DECISIONS.md](OPEN_DECISIONS.md), [ADR-0018](adr/ADR-0018-phase1-model-selection-contract-subset.md), [ADR-0019](adr/ADR-0019-phase1-scope-and-execution-waves.md), [PHASE_0_FINALIZATION_REPORT.md](reviews/PHASE_0_FINALIZATION_REPORT.md)
 
 Tasks are ordered by dependency and priority. `P0` = blocks the phase; `P1` = required for
@@ -26,9 +26,9 @@ bypassed. See ADR-0019 and `PHASE_0_READINESS.md` §5 for the authorization matr
 | P1-DEC-02 | Approve platform priority and minimum targets (D-02 / ADR-0014) | Owner | M0 CI matrix | **APPROVED 2026-12-24** |
 | P1-DEC-03 | Approve Phase 1 scope (D-03, including ADR-0018 subset; exclusions and gates per ADR-0019) | Owner | Phase 1 start | **APPROVED WITH CONDITIONS 2026-12-24** |
 | P1-DEC-04 | Confirm Phase 1 toolchain/MSRV (≥1.95) and PATH handling (`~/.cargo/bin`) | Architect | M0 | P0 |
-| P1-DEC-05 | Run spikes S-1/S-2/S-3 and approve D-05/D-06/D-07 (ADR-0009/0010/0011); S-3 before M1-04 schema v1 freeze | Architect + owner | M4 (runtime), M6 (pairing), M1-04 freeze/M7 (encryption) | P0 |
+| P1-DEC-05 | Run spikes S-1/S-2/S-3 and approve D-05/D-06/D-07 (ADR-0009/0010/0011); S-3 before M1-04 schema v1 freeze. **2026-12-25: S-3 complete; D-07 conditionally approved (Option A SQLCipher direction; NOT closed; ADR-0011 remains Proposed; mandatory conditions outstanding); D-05/D-06 remain open** | Architect + owner | M4 (runtime), M6 (pairing), M1-04 freeze/M7 (encryption) | P0 |
 | P1-DEC-06 | Decide runtime binary distribution (D-04) | Owner + architect | M4 packaging, Phase 2 | P1 |
-| P1-DEC-07 | Decide headless secure-storage fallback UX (D-15) | Architect + owner | M1-06 / M6-02 key storage | P0 |
+| P1-DEC-07 | Decide headless secure-storage fallback UX (D-15). **APPROVED 2026-12-25 (owner): OS secure storage primary; versioned Argon2id + XChaCha20-Poly1305 passphrase-wrapped fallback in owner-only file outside DB; production fails closed; plaintext not an ordinary production fallback; dev-only unencrypted mode explicit and separated; pairing secrets memory-only — implementation pending M1-06/M6-02** | Architect + owner | M1-06 / M6-02 key storage | P0 |
 | P1-DEC-08 | Decide memory scope for Phase 1 (D-09) | Owner | M5 minimal memory | P1 |
 | P1-DEC-09 | Decide local-admin authentication mechanism (D-21) | Architect + owner | M6-02/M6-04 | P0 |
 | P1-DEC-10 | Decide Phase 1 execution split/waves (D-23) | Owner | Phase 1 start | **APPROVED 2026-12-24 — split 1A + 1B** |
@@ -82,10 +82,13 @@ verification commands documented.
 **Status: PARTIAL (2026-12-25) — M1 is NOT complete.** P1-M1-01/02/03/07/08 implemented;
 **P1-M1-04/P1-M1-05 complete in WP-R2** (`veyra-storage` provisional, unfrozen,
 plaintext-at-rest SQLite schema v1/migrations/repositories/export/passphrase-encrypted
-backup/export archive; **schema v1 NOT frozen** until S-3 + D-07; no `StorageCipher`
-implementation or SQLCipher feature; no real user data); **P1-M1-06 partial** (D-15 blocks
-OS keychain/fallback). See
-[reviews/PHASE_1_WP_R2_STORAGE_REPORT.md](reviews/PHASE_1_WP_R2_STORAGE_REPORT.md).
+backup/export archive; **schema v1 NOT frozen** until S-3 + D-07 are resolved — D-07 is
+conditionally approved 2026-12-25 but **NOT closed**, so the freeze restriction remains; no
+`StorageCipher` implementation or SQLCipher feature; no real user data); **P1-M1-06 partial**
+(owner approved D-15 on 2026-12-25; OS keychain/wrapped-key fallback implementation and
+tests remain pending). See
+[reviews/PHASE_1_WP_R2_STORAGE_REPORT.md](reviews/PHASE_1_WP_R2_STORAGE_REPORT.md) and
+[reviews/SECURITY_DECISIONS_APPROVAL_RECORD.md](reviews/SECURITY_DECISIONS_APPROVAL_RECORD.md).
 
 | ID | Task | Deliverable / exit | Priority |
 |---|---|---|---|
@@ -94,7 +97,7 @@ OS keychain/fallback). See
 | P1-M1-03 | `veyra-protocol`: v1 DTOs, event envelope (`event_seq`), SSE formatting/parsing, host-level `/v1/events` shapes, error mapping, capability negotiation, pairing message shapes, platform capabilities | Golden JSON fixtures + compatibility tests (unknown fields ignored) | P0 |
 | P1-M1-04 | `veyra-storage`: SQLite open/pragmas, schema v1 per STORAGE_DESIGN §3 (models incl. manifest/hash_source, conversations, turns/messages with input_modality, profiles, devices/pairing/grants, audit, settings, migrations, `idempotency_key`, `selection_session`, `license_acceptance`, `installation_estimate_snapshot`, `metadata_cache`, `hardware_profile_cache`); **download_job/attachments are not v1**; migration harness | Repository contract tests, migration tests from v0, sequence/idempotency transaction tests; **schema v1 NOT frozen before S-3 and D-07 are resolved** (owner D-03 condition) | P0 |
 | P1-M1-05 | `veyra-storage`: export model (`ExportBundle`), encrypted backup/export baseline, delete cascades | Round-trip/delete/encrypted-backup tests | P1 |
-| P1-M1-06 | `veyra-platform`: paths, OS info, secure random, `SecretStore` trait + OS implementations + capability reporting (D-15 fallback) | Tests with fake keychain; Linux headless capability path | P1 |
+| P1-M1-06 | `veyra-platform`: paths, OS info, secure random, `SecretStore` trait + OS implementations + capability reporting (D-15 fallback; **D-15 approved 2026-12-25 — implementation pending**) | Tests with fake keychain; Linux headless capability path; fail-closed and wrapped-key fallback tests | P1 |
 | P1-M1-07 | Addendum domain: `ModelRole` (`llm`, `stt`, `tts`, `embedding`; `vision_projector` reserved), General/Coding `AssistantProfile` kinds, role bindings, independent voice input/output settings (default off), `ModelCardData` (rating may be `Unrated`), selection/estimate DTOs (`CandidateRef`, `TargetDeviceRef`, `EstimateInputsSnapshot`) | Protocol golden fixtures + storage/profile tests; voice default off; missing voice model blocks only voice | P0 |
 | P1-M1-08 | Addendum ports/state: `ModelSource` (single), `ResourceEstimator`, `RecommendationEngine`, `SelectionService` state machine, `InstallPlan`/`InstallPreflight`/`ConfirmationId`, `DownloadManager`/`VerificationService` traits with fakes; `TargetDeviceRef` threaded through requests; no `ModelDiscovery` duplicate | Contract tests: no download without persisted confirmed plan; target device passed explicitly; estimator deterministic per version; stale snapshot invalidates | P0 |
 
@@ -104,7 +107,9 @@ roles/profile/voice schema and selection interfaces established.
 
 *(Wave 1A state, 2026-12-25: protocol/storage/export/delete contract tests pass; schema v1 is
 a provisional, unfrozen baseline — the "established only after S-3 and D-07" condition is
-**not** met; M1 exit is not satisfied until M1-06/D-15 and the schema freeze are resolved.)*
+**not** met (D-07 conditionally approved 2026-12-25 but not closed; mandatory conditions
+outstanding); M1 exit is not satisfied until M1-06 implementation (D-15 approved
+2026-12-25) and the schema freeze are resolved.)*
 
 ### M2 — Runtime abstraction, contract suite and spikes (parallel with M1/M3)
 
@@ -112,11 +117,14 @@ a provisional, unfrozen baseline — the "established only after S-3 and D-07" c
 (`veyra-inference`: internal `RuntimeBackend`, pass-through `RuntimeManager` implementing
 `InferenceRuntime`, testing-only `MockBackend`, shared contract suite; contract suite passes
 on mock; 19 inference tests; workspace 135 tests pass; fmt/clippy/rustdoc clean). P1-S1 and
-P1-S3 spike reports are complete investigations (ADR-0009/0011 remain **Proposed**; D-05/D-07
-open); P1-S2 has research/design findings only (no executed test vectors, no go/no-go;
-ADR-0010/D-06/D-21/D-22 open). M4 adapters, runtime-manager queue/memory reservation/lazy
-restart (M4-04) and real-adapter contract runs remain outstanding and gated. See
-[reviews/PHASE_1_WP_R1_M2_RECOVERY_REPORT.md](reviews/PHASE_1_WP_R1_M2_RECOVERY_REPORT.md).
+P1-S3 spike reports are complete investigations (ADR-0009/0011 remain **Proposed**; D-05
+open; **D-07 conditionally approved 2026-12-25 but NOT closed; ADR-0011 remains Proposed**);
+P1-S2 has research/design findings only (no executed test vectors, no go/no-go; ADR-0010
+and D-06/D-21 open; **D-22 approved 2026-12-25, implementation pending**). M4 adapters,
+runtime-manager queue/memory reservation/lazy restart (M4-04) and real-adapter contract runs
+remain outstanding and gated. See
+[reviews/PHASE_1_WP_R1_M2_RECOVERY_REPORT.md](reviews/PHASE_1_WP_R1_M2_RECOVERY_REPORT.md)
+and [reviews/SECURITY_DECISIONS_APPROVAL_RECORD.md](reviews/SECURITY_DECISIONS_APPROVAL_RECORD.md).
 
 | ID | Task | Deliverable / exit | Priority |
 |---|---|---|---|
@@ -202,7 +210,7 @@ security tests.
 
 | ID | Task | Deliverable / exit | Priority |
 |---|---|---|---|
-| P1-M7-01 | Encryption at rest per D-07/S-3 (`StorageCipher`, key management, fallback UX D-15, file-level encryption scope for retained audio/future attachments) | Encryption/wrong-key/rotation tests; docs updated | P0 |
+| P1-M7-01 | Encryption at rest per D-07/S-3 (`StorageCipher`, key management, fallback UX D-15, file-level encryption scope for retained audio/future attachments). **Gated: D-07 conditionally approved 2026-12-25 — start only after mandatory conditions are resolved (licensing/notices/deny verification, activation/lockfile pin, key-check/hardening design, Windows/macOS builds/M7-06) and ADR-0011 is accepted; D-15/D-22 approved but implementation pending** | Encryption/wrong-key/key-check/rotation tests; docs updated; third-party notices included | P0 |
 | P1-M7-02 | Backup/restore (passphrase-encrypted archive), export archive, delete-all flow with confirmation and honest limits; host key loss/re-pair documented | Tests: backup contains no plaintext protected fields; restore validates schema; docs updated | P1 |
 | P1-M7-03 | Log redaction layer + canary tests; diagnostics bundle command (no content/keys); no automatic upload | Redaction tests; diagnostics inspection | P0 |
 | P1-M7-04 | Security test suite completion (pairing, local-admin auth, origin binding, authz, permissions, path/import containment, sidecar token not in argv, model ingestion/redirect strip, backup plaintext, key rotation/repair) | Security tests green; threat model updated | P0 |
@@ -216,7 +224,7 @@ entry conditions assessed.
 
 ## 2. Phase 1 exit checklist (summary)
 
-- [ ] ADR-0009/0010/0011 accepted (or fallbacks recorded); D-01/D-02/D-03 approved; D-21/D-15 resolved before M6/M1-06.
+- [ ] ADR-0009/0010/0011 accepted (or fallbacks recorded); D-01/D-02/D-03/D-23 approved 2026-12-24; D-15/D-22 approved 2026-12-25 (implementation pending); D-07 conditionally approved 2026-12-25 but NOT closed (mandatory conditions outstanding; ADR-0011 remains Proposed); D-21 open and D-15 implementation required before M6/M1-06.
 - [ ] Workspace and CI green on Windows/Linux/macOS with pinned runners; `cargo deny` passes; CI actions pinned; SBOM plan recorded.
 - [ ] Hardware profile + backend probing fixture-tested and verified on Linux; Windows/macOS real evidence recorded in M7.
 - [ ] Model import with manifest/hash verification and hash-source provenance; identity/display name separation proven.

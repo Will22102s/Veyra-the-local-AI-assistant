@@ -1,8 +1,8 @@
 # Veyra — Storage and Memory Design
 
-- **Status:** Phase 0 baseline; SQLite core **Accepted** (ADR-0006); encryption mechanism **Proposed/Open** (ADR-0011, D-07); S-3 findings appended 2026-12-25; **M1-04/M1-05 provisional baseline implemented (WP-R2, 2026-12-25)** — plaintext at rest, no `StorageCipher` implementation, schema v1 remains **provisional/unfrozen**
-- **Date:** 2026-12-25 (WP-R2 storage baseline update; baseline 2026-12-24)
-- **Related:** [ARCHITECTURE.md](ARCHITECTURE.md), [INTERFACE_CONTRACTS.md](INTERFACE_CONTRACTS.md), [DATA_FLOW.md](DATA_FLOW.md), [SECURITY_RESEARCH.md](SECURITY_RESEARCH.md), [OPEN_DECISIONS.md](OPEN_DECISIONS.md)
+- **Status:** Phase 0 baseline; SQLite core **Accepted** (ADR-0006); encryption mechanism **ADR-0011 remains Proposed — owner conditionally approved Option A (SQLCipher) direction for D-07 on 2026-12-25, NOT closed (mandatory conditions outstanding)**; D-15 and D-22 **approved 2026-12-25** (implementation pending); S-3 findings appended 2026-12-25; **M1-04/M1-05 provisional baseline implemented (WP-R2, 2026-12-25)** — plaintext at rest, no `StorageCipher` implementation, schema v1 remains **provisional/unfrozen**
+- **Date:** 2026-12-25 (owner decision record; WP-R2 storage baseline update; baseline 2026-12-24)
+- **Related:** [ARCHITECTURE.md](ARCHITECTURE.md), [INTERFACE_CONTRACTS.md](INTERFACE_CONTRACTS.md), [DATA_FLOW.md](DATA_FLOW.md), [SECURITY_RESEARCH.md](SECURITY_RESEARCH.md), [OPEN_DECISIONS.md](OPEN_DECISIONS.md), [reviews/SECURITY_DECISIONS_APPROVAL_RECORD.md](reviews/SECURITY_DECISIONS_APPROVAL_RECORD.md), [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md)
 
 ## 1. Storage decision summary
 
@@ -13,7 +13,7 @@
 | Schema evolution | Forward-only, versioned, transactional migrations with tests from every prior schema | Accepted |
 | Model files | Content-addressed files in the host model store, not in SQLite; DB stores identity + metadata | Accepted |
 | Secrets / keys | OS secure storage via `veyra-platform`; never in SQLite | Accepted |
-| Encryption at rest | **Open:** SQLCipher (full DB) vs application-level AEAD for sensitive fields; see §7 | Proposed (ADR-0011, D-07) |
+| Encryption at rest | **D-07 conditionally approved (owner, 2026-12-25): Option A SQLCipher direction; NOT closed — key-check/hardening design, actual activation/lockfile pin, cargo-deny verification, Windows/macOS builds and M7-06 native evidence outstanding; see §7** | Conditional approval (ADR-0011 remains Proposed, D-07 not closed) |
 | Backups | Online backup / `VACUUM INTO` + validated restore; passphrase-encrypted backup/export archive baseline in Phase 1 (M1-05, WP-R2, isolated from D-07); scheduled rotation/validated restore in Phase 2 | Accepted approach |
 | Export | Open JSON/JSONL + Markdown derived from the same model | Accepted |
 | Deletion | Explicit cascades + documented limits of secure erase | Accepted |
@@ -46,8 +46,10 @@ and avoids adding a service dependency.
 model as a provisional, unfrozen SQLite baseline. The database is **plaintext at rest**: no
 at-rest encryption, no SQLCipher dependency/feature and no `StorageCipher` implementation
 exist yet (the boundary is planned/pending D-07 / M7-01). Schema v1 must not be frozen (and
-no real user data may be stored) until S-3 and D-07 are resolved; column names, constraints
-and indexes may still change before the freeze. Additive implementation details in
+no real user data may be stored) until S-3 and D-07 are resolved; D-07 remains
+**conditionally approved, not closed** (2026-12-25) because mandatory conditions are
+outstanding, so the freeze restriction is preserved and column names, constraints and
+indexes may still change before the freeze. Additive implementation details in
 `veyra-storage` do not override the gate.
 
 Notation: PK primary key, FK foreign key, UNI unique, IDX indexed.
@@ -350,9 +352,9 @@ after a configurable TTL and are cleaned on startup.
 - Destructive operations (dropping columns/tables) follow expand–migrate–contract across
   releases.
 
-## 7. Encryption at rest (open decision D-07 / ADR-0011)
+## 7. Encryption at rest (D-07 conditionally approved direction; ADR-0011 remains Proposed)
 
-**S-3 spike evidence (2026-12-25) — findings only, no decision:** see
+**S-3 spike evidence (2026-12-25; evidence base for the owner's conditional direction):** see
 [reviews/S-3_ENCRYPTION_SPIKE.md](reviews/S-3_ENCRYPTION_SPIKE.md). On Linux x64:
 
 - Option A SQLCipher via `rusqlite 0.44.0` `bundled-sqlcipher` (SQLCipher 4.21.0 / SQLite
@@ -371,14 +373,48 @@ after a configurable TTL and are cleaned on startup.
   per binary. `age 0.13.0` (147 packages) took ~1.23 s for a 5 MiB file; a custom
   XChaCha20-Poly1305 + Argon2id archive uses 28 packages.
 - S-3's conditional recommendation is Option A (SQLCipher) + file-level XChaCha20-Poly1305
-  for future retained audio/attachments + passphrase-encrypted backup archives, **subject
-  to D-07, license review and cross-platform verification**. D-15 remains open (candidate
-  options: passphrase-wrapped key blob vs explicit unencrypted mode with warning vs refuse;
-  no fallback is implemented). D-22 recovery semantics remain open.
+  for future retained audio/attachments + passphrase-encrypted backup archives.
+
+**Owner decisions recorded 2026-12-25 (governance only; no encryption implementation is
+authorized by this record; see [SECURITY_DECISIONS_APPROVAL_RECORD.md](reviews/SECURITY_DECISIONS_APPROVAL_RECORD.md)):**
+
+- **D-07 — conditionally approved (NOT closed; ADR-0011 remains Proposed):** Option A
+  SQLCipher Community Edition via `rusqlite` `bundled-sqlcipher`; XChaCha20-Poly1305 for
+  future retained audio/attachments; existing `VYRARCH1` archive remains separate. Mandatory
+  conditions: verify exact SQLCipher/`sqlcipher-src` licensing; inventory bundled components
+  and individual licenses; include required copyright notices/complete license text/
+  conditions/disclaimers; record additional dependency notices; establish narrowly scoped
+  `cargo-deny` licensing policy; pin selected dependency version; complete key-check and
+  cryptographic hardening design; resolve D-15 and D-22 before real user data; preserve
+  Windows/macOS build verification and M7 native evidence requirements. **Licensing
+  verification (2026-12-25):** intended chain `rusqlite 0.44.0` → `libsqlite3-sys 0.41.0` →
+  `sqlcipher-src 421.0.0+sqlcipher-4.21.0-sqlite-3.54.1-libtomcrypt-1.18.2` (pinned
+  `=421.0.0`; SQLCipher 4.21.0, SQLite 3.54.1, LibTomCrypt 1.18.2); license expression `MIT
+  AND BSD-3-Clause AND blessing AND WTFPL`; notices and verbatim texts prepared in
+  [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md) and `licenses/`; narrow exception in
+  `deny.toml` for `sqlcipher-src =421.0.0` only (`blessing`, `WTFPL`). **Still open:**
+  key-check/hardening design, actual feature activation/lockfile pin, local `cargo-deny`
+  verification (tool unavailable locally), Windows/macOS builds and M7-06 native evidence.
+  Do not silently switch to Option B; any unresolved licensing conflict is reported for
+  owner review.
+- **D-15 — approved (implementation pending M1-06/M6-02):** OS secure storage primary
+  (Windows appropriate native secure storage, macOS Keychain, Linux Secret Service);
+  fallback when unavailable = versioned Argon2id + XChaCha20-Poly1305 passphrase-wrapped key
+  in an owner-only file outside the database; pairing secrets remain memory-only; production
+  storage fails closed when no approved key source is available. Plaintext storage is not an
+  ordinary production fallback; any development-only unencrypted mode must be explicitly
+  configured and clearly separated from production builds.
+- **D-22 — approved (implementation pending M6/M7):** no central escrow; no undocumented
+  recovery backdoors; host key mismatch fails closed; explicit local-admin reset creates a
+  new key, HostId and SPKI; previously paired devices are revoked and must re-pair; optional
+  user-controlled encrypted identity backup is a future capability; keep database encryption
+  keys, host identity keys, device identity keys and backup encryption keys separate;
+  distinguish data restoration from host identity restoration.
 - **Schema v1 is not frozen.** M1-04 (WP-R2) implements a provisional, unfrozen SQLite
   baseline with **plaintext data at rest**; no `StorageCipher` implementation exists and no
-  SQLCipher dependency or `sqlcipher` feature is added to the workspace before D-07. The
-  `StorageCipher` boundary remains planned/pending D-07 (M7-01).
+  SQLCipher dependency or `sqlcipher` feature is added to the workspace. The `StorageCipher`
+  boundary remains planned/pending D-07/M7-01; mandatory D-07 conditions remain outstanding,
+  so the schema freeze restriction is preserved.
 
 Requirement: sensitive user data at rest should be encrypted; keys must not live in the same
 database; the design must work on Windows, Linux, macOS and later mobile; headless Linux
@@ -406,14 +442,16 @@ may lack a Secret Service.
   sensitive blobs (message content, memory content, tool payloads) when SQLCipher build is
   not available; OS full-disk encryption is recommended but never assumed.
 
-**Recommendation (proposed):** run spike S-3 in Phase 1 comparing Option A, Option B and
-Option C on all three desktop targets (and mobile cross-compile feasibility) for build
-complexity, performance and key recovery UX, then accept one via ADR-0011 **before the
-M1-04 schema v1 freeze** (owner-approved D-03 condition: schema v1 must not be frozen before
-S-3 and D-07 are resolved). Until then, Phase 1 development uses non-sensitive test data only. **No `StorageCipher`
-implementation exists in WP-R2** (the boundary is planned/pending D-07 / M7-01; Option A is
-connection-level encryption, not a field-level encrypt/decrypt trait). The sketch below is
-illustrative only — `StorageError`/`DataKey` are not defined and this is not implemented:
+**Decision direction (conditional):** Spike S-3 is complete; the owner conditionally
+approved Option A direction on 2026-12-25 subject to the mandatory conditions recorded
+above and in the [approval record](reviews/SECURITY_DECISIONS_APPROVAL_RECORD.md). ADR-0011
+remains **Proposed** and D-07 is **not closed**. Schema v1 must not be frozen before S-3
+and D-07 are resolved (owner-approved D-03 condition); the schema v1 freeze restriction is
+therefore preserved and Phase 1 development uses non-sensitive test data only. **No
+`StorageCipher` implementation exists in WP-R2** (the boundary is planned/pending D-07 /
+M7-01; Option A is connection-level encryption, not a field-level encrypt/decrypt trait).
+The sketch below is illustrative only — `StorageError`/`DataKey` are not defined and this is
+not implemented:
 
 ```rust
 // Illustrative only; not implemented (Option A does not map to field encrypt/decrypt).
@@ -424,10 +462,21 @@ pub trait StorageCipher: Send + Sync {
 
 Key management (common to all options):
 
-- A random 256-bit data key per host; stored in OS secure storage (`SecretStore`).
-- If secure storage is unavailable (D-15): explicit user choice between passphrase-wrapped
-  key (Argon2id) or running without at-rest encryption with a visible warning; never
-  silently store the key next to the database.
+- A random 256-bit data key per host; stored in OS secure storage (`SecretStore`). Keep
+  database encryption keys, host identity keys, device identity keys and backup encryption
+  keys separate (D-22 approved 2026-12-25); distinguish data restoration from host identity
+  restoration.
+- If secure storage is unavailable (D-15 approved 2026-12-25): use a versioned Argon2id +
+  XChaCha20-Poly1305 passphrase-wrapped key in an owner-only file outside the database.
+  Production storage fails closed when no approved key source is available; plaintext is not
+  an ordinary production fallback; any development-only unencrypted mode must be explicitly
+  configured and clearly separated from production builds. Pairing secrets remain
+  memory-only. Never silently store the key next to the database.
+- Key-check metadata and cryptographic hardening (D-07 mandatory condition 7) are **not yet
+  designed/finalized**; S-3 identified wrong-key/corrupt-file ambiguity (`file is not a
+  database` for both) requiring key-check metadata, plus evaluation of
+  `cipher_memory_security`, extension-loading disablement, and SQLCipher stderr logging.
+  Complete this design before encryption activation/M7-01.
 - Key rotation: re-encrypt via backup/restore path or SQLCipher `PRAGMA rekey` (Option A);
   rotation triggers documented in S-3.
 - **File encryption scope:** retained voice audio and future attachment files are outside
@@ -442,8 +491,8 @@ Key management (common to all options):
   exported archive with a user-supplied passphrase and does not decide D-07. **Implemented
   baseline (WP-R2):** custom versioned archive v1 (`VYRARCH1`, XChaCha20-Poly1305 + Argon2id
   64 MiB/t3/p1, 256 MiB single-shot payload cap) containing an authenticated manifest and a
-  `VACUUM INTO` snapshot; restore, scheduled rotation and key recovery (D-22) remain
-  M7-02/open.
+  `VACUUM INTO` snapshot; restore, scheduled rotation and data-key recovery remain M7-02
+  implementation work (D-22 policy approved 2026-12-25; implementation pending).
 
 ## 8. Backup, export, import and deletion
 
@@ -459,13 +508,18 @@ Key management (common to all options):
   database copy (including sensitive memory and ephemeral tables) inside the ciphertext and
   excludes private keys/data keys.
 - Phase 2/M7: scheduled local rotation (opt-in), restore command with validation and
-  automatic migration, and fresh-host key-recovery semantics (D-22).
+  automatic migration, and fresh-host data-key recovery semantics (D-22 approved
+  2026-12-25; implementation remaining in M7-02).
 - Model files are **not** included in backups by default (large, re-downloadable or
   re-importable); manifest lists identities so restore can report missing models.
 - **Host identity key loss:** deleting host keys (or `delete-all`) or reinstalling the host
   changes `HostId`/SPKI and invalidates every paired device's pinned certificate; devices
-  must re-pair. Host key backup/escrow is open (D-22). Backups exclude private keys unless
-  the user explicitly chooses an encrypted identity backup (D-22).
+  must re-pair. **D-22 approved 2026-12-25:** no central escrow and no undocumented recovery
+  backdoors; host key mismatch fails closed; explicit local-admin reset creates a new key,
+  HostId and SPKI; previously paired devices are revoked and must re-pair; optional
+  user-controlled encrypted identity backup is a future capability; data restoration and
+  host identity restoration are distinct. Implementation remains pending (M6/M7). Backups
+  exclude private keys unless the user explicitly chooses an encrypted identity backup.
 
 ### Export
 
@@ -536,7 +590,9 @@ harness (fresh/v0/reopen/checksum/newer/unknown/trigger tests), `ConversationSto
 `MemoryStore` contract/provenance, `ModelRegistry`/installation/profile/license tests,
 selection-session/plan/estimate/hardware-cache round-trips, settings/audit/idempotency/caches/
 devices, export exclusions/round-trip, delete cascades and encrypted backup/export archive
-tests. Database at-rest encryption tests remain gated on D-07 (none exist yet).
+tests. Database at-rest encryption tests remain gated on D-07 (none exist yet; D-07 is
+conditionally approved but not closed; D-15/D-22 approved 2026-12-25 with implementation and
+tests pending).
 
 - Repository contract tests against a temporary SQLite file and `:memory:`.
 - Migration tests: fresh DB → latest; fixture DB for each prior schema → latest; checksum
@@ -546,8 +602,11 @@ tests. Database at-rest encryption tests remain gated on D-07 (none exist yet).
   events; deleting memory removes embeddings.
 - Identity tests: renaming a display name leaves `model_identity` and `ModelIdentityId`
   untouched; removing an installation does not delete a shared artifact.
-- Encryption tests (after D-07): DB file does not contain plaintext markers for protected
-  fields; wrong key fails cleanly; key rotation preserves data.
+- Encryption tests (after D-07 conditions are closed and M7-01 implements encryption): DB
+  file does not contain plaintext markers for protected fields; wrong key fails cleanly and
+  is distinguished from corrupt DB via key-check metadata; key rotation preserves data;
+  file-level retention encryption; remaining D-15/D-22 tests for fail-closed key source,
+  wrapped-key fallback, reset/revocation/re-pair and fresh-host restore.
 - Export/import round-trip; deletion leaves no rows in deleted tables.
 - Model roles/profiles (addendum): General/Coding profiles store independent voice
   settings defaulting off; binding a `stt`/`tts` installation enforces role match; removing

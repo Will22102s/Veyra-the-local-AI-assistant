@@ -383,9 +383,10 @@ sequenceDiagram
 - **Backup:** storage-layer passphrase-encrypted archive baseline (M1-05, WP-R2) wraps a
   consistent `VACUUM INTO` snapshot + authenticated manifest; the archive is a full database
   copy inside ciphertext (includes sensitive memory/ephemeral tables; excludes keys) and is
-  isolated from database at-rest encryption (D-07 open). CLI/admin command, restore
-  validation/migration (M7-02), scheduled rotation and key recovery (D-22) remain open; no
-  public plaintext backup API exists.
+  isolated from database at-rest encryption (D-07 conditionally approved 2026-12-25 but
+  NOT closed; ADR-0011 remains Proposed). CLI/admin command, restore validation/migration
+  (M7-02), scheduled rotation and key recovery remain M6/M7 implementation work (D-22 policy
+  approved 2026-12-25, implementation pending); no public plaintext backup API exists.
 - **Delete conversation:** removes conversation + messages + turns in one transaction;
   derived memory is kept with provenance references cleared (`ON DELETE SET NULL`, WP-R2);
   an explicit derived-memory deletion option is not implemented; audit events survive the
@@ -410,7 +411,7 @@ sequenceDiagram
 
 | Data | Host DB | Logs | Wire to client | HF / Internet | Export |
 |---|---|---|---|---|---|
-| Conversation messages | Yes (encrypted per D-07) | No (redacted) | Yes, to authorized device | Never | Yes |
+| Conversation messages | Yes (currently plaintext at rest; planned encryption once D-07 conditions close / M7-01) | No (redacted) | Yes, to authorized device | Never | Yes |
 | Memory items | Yes | No | Yes | Never | Yes |
 | Model files | Model store (not DB) | No | Never | Download only | No |
 | Model identity / display name | Yes | ID only | Yes | Repo metadata only | Yes |
