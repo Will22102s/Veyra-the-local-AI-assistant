@@ -18,7 +18,7 @@ future phases must not silently contradict.
 | [0007](adr/ADR-0007-deny-by-default-permissions.md) | Deny-by-default permissions and explicit security boundaries | **Accepted** | Phase 0 architect |
 | [0008](adr/ADR-0008-documentation-and-knowledge-governance.md) | Documentation and knowledge governance | **Accepted** | Phase 0 architect |
 | [0009](adr/ADR-0009-initial-inference-runtime-llamacpp-sidecar.md) | Initial inference runtime strategy: managed llama.cpp sidecar | **Proposed** | Spike S-1 + owner (D-05) |
-| [0010](adr/ADR-0010-host-client-transport-discovery-pairing.md) | Host–client transport, discovery and pairing | **Proposed** | Spike S-2 (D-06) |
+| [0010](adr/ADR-0010-host-client-transport-discovery-pairing.md) | Host–client transport, discovery and pairing | **Proposed** | Spike S-2/WP-R3B completion evidence 2026-12-26 (CONDITIONAL GO); D-06 owner decision open |
 | [0011](adr/ADR-0011-encryption-at-rest.md) | Encryption at rest | **Proposed — owner conditionally approved SQLCipher direction (D-07, 2026-12-25); NOT accepted; mandatory conditions outstanding** | Owner conditional direction 2026-12-25 (D-07); see [approval record](reviews/SECURITY_DECISIONS_APPROVAL_RECORD.md) |
 | [0012](adr/ADR-0012-desktop-ui-stack-tauri-v2.md) | Desktop UI stack: Tauri v2 | **Proposed** | Owner (D-08), Phase 2 |
 | [0013](adr/ADR-0013-apache-2-core-license.md) | Core license: Apache-2.0 | **Accepted** | Owner-approved 2026-12-24 (D-01) |

@@ -219,25 +219,32 @@ sequenceDiagram
     participant Client as Client app
     participant Store as veyra-storage
 
-    Admin->>Host: POST /v1/pairing/start (local-admin auth, not loopback alone)
-    Host->>Store: create pairing_session (id, secret hash, expires, single-use)
-    Host-->>Admin: QR payload + short code (displayed locally; short-lived, single-use)
-    Client->>Client: scan QR (or enter host address + short code)
-    Client->>Host: TLS connect; QR path verifies SPKI fingerprint from QR
-    Note over Client,Host: code path binds SPKI/cert fingerprint into the SPAKE2 transcript (S-2)
-    Client->>Host: POST /v1/pairing/claim (pairing_id, secret proof or SPAKE2 msg, device pubkey)
-    Host->>Store: verify session, expiry, attempt count
-    Host-->>Client: SPAKE2 response + host identity pubkey + host proof
-    Client->>Host: POST /v1/pairing/confirm (client proof, requested device name, requested scopes)
-    Host->>Store: create device (pubkey, name, granted scopes) + issue credential
-    Host-->>Client: device_id + credential; pairing session consumed
-    Client->>Client: store device private key in OS secure storage
-```
+    Admin->>Host: POST /v1/pairing/start (LocalAdmin auth, not loopback alone)
+    Host->>Host: generate memory-only window (pairing_id, 256-bit secret, 6-digit code, fresh nonce(s)); TTL clamp 60–600s
+    Host-->>Admin: QR payload + short code (displayed locally; memory-only, single-use, never logged/persisted)
+    Client->>Client: scan QR (or enter host address + short code; code one-shot, no auto-retry)
+    Client->>Host: TLS 1.3 connect; QR path verifies pinned SPKI/host_id before sending proof
+    Note over Client,Host: code path: provisional cert acceptance strictly checks Ed25519 SPKI/CertificateVerify; SPKI/observed values bound into SPAKE2 shared_ctx (pairing_id excluded; T binds it)
+    Client->>Host: POST /v1/pairing/claim (pairing_id for QR / optional code, nonce, device pubkey, name, requested scopes, QR proof or SPAKE2 A msg)
+    Host->>Host: verify active window/expiry/attempt; evaluate one attempt (QR proof or SPAKE2 B); compute fresh host_nonce, granted scopes, T, host_signature, host_confirm
+    Host-->>Client: host identity (id/name/pub/SPKI), host_nonce, protocol_version, granted scopes, host_signature, host_confirm, SPAKE2 B (code)
+    Client->>Client: verify echoed fields, QR equality, host_id/SPKI relation, granted⊆requested, host_signature and host_confirm BEFORE sending confirm
+    Client->>Host: POST /v1/pairing/confirm (pairing_id, host_nonce, client_confirm, device_signature)
+    Host->>Host: reject stale host_nonce without aborting current claim; verify client_confirm + device_signature; reject duplicate/revoked device key (fresh key required)
+    Host->>Store: atomically consume window + register device (device_id derived from pubkey, name, granted scopes, fresh paired_at) + audit device_paired
+    Host-->>Client: device_id/name/scopes/paired_at/protocol_version + signed credential (no bearer token)
+    Client->>Client: verify credential signature/fields/derived device_id; store device private key in OS secure storage; QR response-loss recovery requires verified host pin (code-mode response loss requires fresh window)
 
-After pairing: client requests session token by proving possession of the device private key
-(signature over host challenge + transcript); host issues a short-lived bearer token bound
-to device ID and allowed scopes. Every request checks token validity, device revocation and
-scope.
+After pairing: client requests `POST /v1/auth/challenge` (single-use 60s nonce) and signs
+`veyra-auth-v1 || host_id || device_id || challenge_id || nonce || protocol_version` with
+the device key; `POST /v1/auth/token` verifies and issues a 32-byte opaque bearer token whose
+SHA-256 only is stored (30 min absolute/10 min idle, server monotonic clock), bound to
+device ID and live scopes. Every request checks token validity, device revocation and scope;
+revocation/changes invalidate immediately and SSE streams are revalidated/closed. Pairing
+secrets/short code/K/proofs and pending-claim state are memory-only (schema
+`pairing_session.secret_hash`/`short_code_hash` must not be populated; reconcile before
+schema freeze/M6). Any local-admin client using an Option A token must pin/verify the host
+SPKI/host_id before sending it; D-21 remains OPEN.
 
 ## 6. Reconnect, resume and synchronization
 

@@ -1,21 +1,75 @@
 # Veyra — S-2 Spike Report: Host–Client Pairing, Transport and Local-Admin Authentication
 
-- **Status:** Spike complete — **Findings present, no go/no-go acceptance**; ADR-0010 remains **Proposed**; D-06, D-21, D-22 remain Open
-- **Date:** 2026-12-25
+- **Status:** Spike complete — **WP-R3B completion evidence recorded 2026-12-26 (CONDITIONAL GO; see [WP_R3B report](WP_R3B_S2_PAIRING_TLS_COMPLETION_REPORT.md))**; ADR-0010 remains **Proposed**; D-06 and D-21 remain **Open**; D-22 approved at policy level 2026-12-25 (implementation pending M6/M7); D-15 approved 2026-12-25 (M1-06 complete with conditions)
+- **Date:** 2026-12-25 (original); WP-R3B errata/update 2026-12-26
 - **Milestone / task:** P1-S2 (M2); informs D-06, D-21 and D-22
-- **Prepared by:** Subagent A3 (`security-reviewer`) evidence; integrated into the repository by the primary agent
-- **Child session:** `ses_d56f252bdffePzpsKM32Shumn4` (read-only; no compilation or runtime execution)
-- **Related:** [ADR-0010](../adr/ADR-0010-host-client-transport-discovery-pairing.md), [SECURITY_RESEARCH.md](../SECURITY_RESEARCH.md), [THREAT_MODEL.md](../THREAT_MODEL.md), [INTERFACE_CONTRACTS.md](../INTERFACE_CONTRACTS.md), [OPEN_DECISIONS.md](../OPEN_DECISIONS.md), [PHASE_1_BACKLOG.md](../PHASE_1_BACKLOG.md), [PHASE_1_WP_R1_M2_RECOVERY_REPORT.md](PHASE_1_WP_R1_M2_RECOVERY_REPORT.md)
+- **Prepared by:** Subagent A3 (`security-reviewer`) evidence; integrated into the repository by the primary agent; WP-R3B completion report, tests and independent reviews recorded 2026-12-26
+- **Child sessions:** original S-2 `ses_d56f252bdffePzpsKM32Shumn4`; WP-R3B A1 `bg-25-5ba6e8b2`, A2 `bg-26-930fceb3`, A3 `bg-27-185ab849`
+- **Related:** [ADR-0010](../adr/ADR-0010-host-client-transport-discovery-pairing.md), [SECURITY_RESEARCH.md](../SECURITY_RESEARCH.md), [THREAT_MODEL.md](../THREAT_MODEL.md), [INTERFACE_CONTRACTS.md](../INTERFACE_CONTRACTS.md), [OPEN_DECISIONS.md](../OPEN_DECISIONS.md), [PHASE_1_BACKLOG.md](../PHASE_1_BACKLOG.md), [PHASE_1_WP_R1_M2_RECOVERY_REPORT.md](PHASE_1_WP_R1_M2_RECOVERY_REPORT.md), **[WP_R3B_S2_PAIRING_TLS_COMPLETION_REPORT.md](WP_R3B_S2_PAIRING_TLS_COMPLETION_REPORT.md)**
 
-> Spike evidence only. No pairing/TLS/auth implementation was written and no crate was
-> compiled or executed. ADR-0010 remains **Proposed**; D-06, D-21 and D-22 remain **Open**.
-> M6 work is not authorized. The missing session/auth endpoints and pairing error codes
-> identified below are tracked as contract gaps for M1-03 reconciliation / M6.
+> Spike evidence only. No pairing/TLS/auth implementation was written in the original S-2
+> spike. **WP-R3B subsequently executed isolated test-only protocol/TLS harnesses and an
+> independent reference check** (55/55 harness tests, 38/38 Python reference checks), without
+> adding production code or workspace dependencies. ADR-0010 remains **Proposed**; D-06 and
+> D-21 remain **Open**; D-22 is approved at policy level (implementation pending M6/M7). M6
+> work is not authorized. The session/auth endpoint placeholders and pairing error codes are
+> now present in the contract/protocol code; final shapes remain pending D-06/M6.
+
+## WP-R3B errata and completion update (2026-12-26)
+
+The original S-2 report is retained below as historical findings. Where it differs from the
+current evidence, the [WP-R3B completion report](WP_R3B_S2_PAIRING_TLS_COMPLETION_REPORT.md)
+and this errata supersede it:
+
+1. **Retraction — early `host_confirm` is not an offline code oracle.** The original S-2
+   proposal keeps `host_confirm` in the claim response (host-first confirmation). A WP-R3B
+   draft briefly hypothesized that this allowed an active claimant to test all 10^6 code
+   candidates offline from one response; algebra, crate source, the harness A8 test and
+   independent A1/A2 10^6-candidate sweeps show this is **false**. SPAKE2 binds the
+   claimant's blinded guess into the host key; one claim tests at most the single candidate
+   embedded in the claimant's A message. **Host-first confirmation is retained**; the
+   proposed relocation of `host_confirm` to the confirm response is rejected. The controlling
+   online bound is atomic per-claim attempt consumption (≤5 evaluated claims; 6th rejected).
+2. **Protocol refinements adopted as proposed evidence (pending D-06):**
+   - `shared_ctx` excludes `pairing_id` (a code-mode client cannot know it before claim; T,
+     signatures and confirmations bind it).
+   - `confirm` request adds additive `host_nonce` to bind the pending claim; stale confirms
+     are rejected without aborting a newer pending claim. Fresh per-claim host nonces and
+     host SPAKE2 scalars are required.
+   - Claim response adds `protocol_version`; `T` binds protocol version, host name, nonces,
+     identities, scopes and both SPAKE2 messages; strict canonical LP/LPList/UTF-8/base64url/
+     hex validation is required.
+   - Credential signature binds payload version, protocol version, host/device IDs, device
+     public key, device name, scopes and canonical `paired_at`.
+   - Re-pair requires a fresh device key (matching any active or revoked device key is
+     rejected); explicit reset revokes all devices/sessions/grants/challenges/windows and
+     rotates authentication state.
+   - Pairing short code/secret/`K` and pending state are **memory-only**. Schema v1's
+     `pairing_session.secret_hash`/`short_code_hash` conflict with D-15 and must not be
+     populated; reconcile before schema freeze/M6.
+   - Startup compares key-derived public key/`HostId`/SPKI against `host_identity` metadata
+     and fails closed on mismatch/rollback (no upsert overwrite).
+   - Local-admin Option A requires client host SPKI/`host_id` pinning before sending `vla_`
+     (loopback port-squatting defense); D-21 remains open.
+3. **Current repository state:** M1-03 added shape-only pairing DTOs and `pairing_failed` /
+   `pairing_unavailable` wire codes; `INTERFACE_CONTRACTS` already has placeholder
+   `/v1/auth/challenge` and `/v1/auth/token` rows. Final shapes and additive fields remain
+   pending D-06; no production pairing/auth/TLS endpoints exist.
+4. **Dependency/test evidence:** `spake2 0.4.0` is unaudited/non-constant-time, accepts
+   degenerate compressed points without subgroup checks, and its transitive
+   `curve25519-dalek 4.1.3` fails `cargo deny` with **RUSTSEC-2026-0620** (AVX-512 backend bug;
+   affected 1.1.0–5.0.0). `spake2 0.5.0-pre.0` resolves curve25519-dalek 5.1.0 but is a
+   prerelease requiring RNG API adaptation; not approved. TLS harness evidence is Linux
+   loopback rustls 0.23.49 with `ring` (`aws-lc-rs` not built locally; cmake unavailable).
+   These are D-06 conditions, not closure of D-06.
+5. **Decision statuses unchanged:** ADR-0010 Proposed; D-06 OPEN; D-21 OPEN; D-22 approved
+   policy/implementation pending; D-15 approved/M1-06 conditions remain; D-07 NOT closed;
+   schema v1 unfrozen; M1/M2 not complete.
 
 **Assignment:** A3 / P1-S2 (S-2 pairing/transport cryptography spike)
 **Repository:** `/home/rin9111/Documents/Project_Veyra`, branch `main`, base commit `30bcd2d9ae8c9a144788189afbf61b17ec4893ca`
 **Research date:** 2026-12-25
-**Status:** Research/design evidence only. **ADR-0010 remains Proposed. D-06, D-21, D-22 remain Open (owner/architect).** No production pairing code was implemented and no repository file was modified by this assignment.
+**Status:** Research/design evidence only (historical). **ADR-0010 remains Proposed. D-06 and D-21 remain Open (owner/architect); D-22 was approved at policy level on 2026-12-25 with implementation pending (see WP-R3B errata above).** No production pairing code was implemented and no repository file was modified by this original assignment.
 
 > **Working-tree note:** `git status --porcelain` at the start and end of this audit showed **pre-existing uncommitted changes by another session** (`Cargo.toml`, `crates/veyra-core/*`, untracked M1 modules such as `ids.rs`, `conversation.rs`, etc.). None were made or touched by me. I read docs at HEAD `30bcd2d`; the uncommitted `Cargo.toml` diff was observed only to check version consistency (it adds `sha2 0.11.3`, `getrandom 0.4.4`, `zeroize 1.9.2`, `time 0.3.55`, consistent with the versions verified below).
 
@@ -236,7 +290,17 @@ device_signature= Ed25519_sign(device_key, LP(b"veyra-pair-device-sig-v1") || T)
 
 **Note on SPAKE2 identity binding:** identities include `v`, `spki_sha256`, `client_nonce`, `device_pub`; the full `T` additionally binds `pairing_id`, `host_id`, `host_pub`, `host_nonce`, `granted_scopes`, `device_name`, and both SPAKE2 messages. A MITM presenting a different cert produces a different `spki_sha256` → different `idA/idB` → different `K` → `host_confirm`/`client_confirm` fail; the attacker gets at most one online guess per PAKE execution, capped at 5 per window [DESIGN].
 
-**Test vectors:** not generated in this spike (no code executed). The implementation must add deterministic golden vectors (fixed seeds for `client_nonce`, `device_pub`, `host_key`, `device_key`, `pairing_id`, `host_nonce`, `pairing_secret`/`short_code`, and fixed cert) covering: `T0`, `client_proof`, `idA`, `idB`, `spake2_msg_a/b` (deterministic RNG), `K`, `T`, `host_confirm`, `client_confirm`, `host_signature`, `device_signature`, and `spki_sha256`, and assert byte-exact results in `veyra-protocol`/`veyra-host` tests [UNVERIFIED until implemented].
+**Test vectors:** originally not generated in this spike (no code executed). **WP-R3B
+(2026-12-26) executed isolated test-only vectors** (55 harness tests + 38 independent Python
+checks; see [WP_R3B completion report](WP_R3B_S2_PAIRING_TLS_COMPLETION_REPORT.md) and
+[fixtures](fixtures/WP_R3B_S2_TEST_RESULTS.json)) covering `T0`, `client_proof`, `idA`,
+`idB`, deterministic `spake2_msg_a/b`, `K`, `T`, `host_confirm`, `client_confirm`,
+`host_signature`, `device_signature`, `spki_sha256`, RFC 8032 and negative cases. Vectors are
+regression evidence, not an independent crypto audit; SPAKE2 uses deterministic test RNGs
+(`start_a_with_rng`/`start_b_with_rng`) and must use CSPRNG in production. WP-R3B errata:
+`shared_ctx` excludes `pairing_id` (code-mode client does not know it pre-claim); T binds it.
+`host_confirm` in the claim response is retained (host-first); the draft offline-enumeration
+hypothesis was disproven (see top errata).
 
 #### 2.3.4 Wire messages (exact shapes; additive within v1)
 Binary fields are base64url-no-padding unless noted; hashes are lowercase hex (per §1).
@@ -648,4 +712,4 @@ All recommended versions have MSRV ≤ 1.95 [VERIFIED]. All direct licenses are 
 - **Concurrent working tree changes** by another session were observed but not reviewed; findings rely on HEAD `30bcd2d` docs and observed metadata.
 - Estimates (code entropy, token TTLs, rate limits, table caps) are design proposals, not measurements.
 
-**Overall assessment:** **Findings present** — not a vulnerability report against existing code (no pairing/auth code exists at HEAD), but the spike identified concrete design decisions, two documentation/contract gaps (missing session/auth endpoints and pairing error codes), two integration constraints (axum-server does not expose TLS exporter; rustls ring provider deprecated), dependency concerns (spake2 0.4.0 audit/duplicate deps; aws-lc-sys build), and unresolved owner decisions (D-06, D-21, D-22). **ADR-0010 remains Proposed; no decision is accepted by this report.**
+**Overall assessment (historical):** **Findings present** — not a vulnerability report against existing code (no pairing/auth code exists at HEAD), but the spike identified concrete design decisions, contract gaps (session/auth endpoint shapes and pairing error codes; placeholders/codes were later added by M1-03), integration constraints (axum-server does not expose TLS exporter; rustls ring provider deprecated), dependency concerns (`spake2 0.4.0` audit/duplicate deps/advisory; `aws-lc-sys` build), and unresolved owner decisions (D-06, D-21, D-22). **WP-R3B update (2026-12-26):** isolated tests/vectors executed and independent reviews recorded; verdict **CONDITIONAL GO** with conditions (D-06/D-21 open, PAKE advisory, provider/build validation, schema memory-only, contract/UX/native evidence). **ADR-0010 remains Proposed; no owner decision is accepted by this report.**

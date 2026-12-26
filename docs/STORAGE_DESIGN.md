@@ -237,15 +237,39 @@ restricted connection role): `id`, `conversation_id`, `turn_id`, `device_id`, `t
 
 **`host_identity`** (singleton row): `host_id`, `public_key`, `key_fingerprint`,
 `created_at`, `key_storage` (`os_keychain`, `file_fallback`). Private key is not stored here.
+**WP-R3B (2026-12-26, D-22):** startup must derive public key/`HostId`/SPKI from the stored
+private key and compare against this row; missing key with an existing row, or any
+public-key/HostId/fingerprint mismatch (including rollback), **fails closed** with no silent
+keygen and no `put_host_identity` upsert overwrite. Key present without a row may rebuild
+metadata (no devices exist → re-pair). Explicit local-admin reset creates a new key/HostId/SPKI
+and revokes all devices/sessions/grants/challenges/windows; cert repair regenerates the same
+key's certificate (stable SPKI). No central escrow/backdoor; optional encrypted identity
+backup future; data/host/device/backup keys remain separate.
 
 **`device`**: `id` (`dev_...`), `name`, `public_key`, `scopes_json`, `created_at`,
-`last_seen_at`, `revoked_at`, `paired_by` (`local_admin`).
+`last_seen_at`, `revoked_at`, `paired_by` (`local_admin`). **WP-R3B proposed policy (owner
+confirmation pending):** re-pair requires a fresh device key; a key matching any existing
+active or revoked device record is rejected, and old grants/sessions stay revoked. Device
+revocation marks revoked, invalidates sessions/challenges, revokes grants and closes live
+SSE.
 
-**`pairing_session`**: `id`, `secret_hash`, `short_code_hash` (or SPAKE2 verifier), `state`,
-`attempts`, `created_at`, `expires_at`, `consumed_at`. Rows purged after expiry.
+**`pairing_session`** (provisional schema v1 — **conflicts with D-15/WP-R3B; reconcile before
+schema freeze/M6**): existing columns `id`, `secret_hash NOT NULL`, `short_code_hash NULL`,
+`state`, `attempts`, `created_at`, `expires_at`, `consumed_at`. **D-15 approved says pairing
+secrets remain memory-only; WP-R3B requires short code, pairing secret, SPAKE2 state/`K`,
+proofs and confirmation MACs to be memory-only. Do not populate `secret_hash` or
+`short_code_hash`/SPAKE2 verifier: a 6-digit code hash is an offline 10^6 verifier, especially
+with the DB plaintext at rest (D-07 not closed).** A pre-freeze schema decision must remove/
+prohibit these secret columns or define only non-secret metadata/state (restart invalidates
+windows; rows purged after expiry). No schema migration/code was changed in WP-R3B; schema v1
+is unfrozen.
 
-**`session`** (optional persisted metadata; tokens may be stateless): `id`, `device_id`,
-`issued_at`, `expires_at`, `revoked_at`, `last_used_at`.
+**`session`** (optional persisted metadata; tokens may be stateless): existing columns
+`id`, `device_id`, `issued_at`, `expires_at`, `revoked_at`, `last_used_at`. **WP-R3B:**
+current schema has no token-hash column; if sessions are in-memory, restart invalidates all
+sessions and this table is unused; if persisted later (post-D-07/M6 decision), store only
+`SHA-256(token)` (never plaintext tokens), preserve restart-invalidation semantics, and update
+the schema/contract before use. Pairing/short-code state remains memory-only.
 
 **`device_sync_state`**: `device_id`, `conversation_id`, `last_delivered_seq`,
 `updated_at` (for diagnostics; sync itself is client-driven by `after_seq`).
@@ -261,7 +285,14 @@ restricted connection role): `id`, `conversation_id`, `turn_id`, `device_id`, `t
 `model_download_started`, `model_download_completed`, `model_download_failed`,
 `model_download_cancelled`, `verification_succeeded`, `verification_failed`,
 `installation_blocked`, `license_accepted`, `selection_confirmed`, `data_exported`,
-`data_deleted`, `settings_changed`), `summary_json`. No message content.
+`data_deleted`, `settings_changed`), `summary_json`. No message content. **WP-R3B proposes
+additive M6 kinds (not yet implemented in `AUDIT_EVENT_KINDS`):** `pairing_started`,
+`pairing_failed` (internal reason class only), `pairing_locked`, `device_paired`,
+`device_revoked`, `device_scope_changed`, `device_authenticated`, `device_auth_failed`,
+`local_admin_auth_failed`, `host_identity_created`, `host_identity_changed`. No secrets,
+codes, proofs, signatures or tokens; reason classes are internal and not exposed via API;
+audit writes must be bounded/rate-limited and append-only triggers are application-integrity
+controls, not tamper-proof logging against a direct DB writer.
 
 ### 3.6 Model selection, licensing and downloads (addendum)
 
@@ -556,7 +587,8 @@ Key management (common to all options):
 | Delete conversation | conversation, messages, turns, retained audio/attachments (if not referenced) | Optionally delete derived memory (`delete_derived_memory=true`) |
 | Delete memory item | memory row + embedding | |
 | Remove installation | installation row | `delete_files=false` default; if true and no other installation references the artifact, delete the file |
-| Revoke device | device row marked revoked; sessions invalidated; all device permission grants revoked; live tokens rejected immediately | Audit event kept |
+| Revoke device | device row marked revoked; sessions invalidated; all device permission grants revoked; live tokens rejected immediately | Audit event kept; pending challenges invalidated; live SSE closed; re-pair requires a fresh device key (WP-R3B proposed policy) |
+| Host identity reset | explicit local-admin reset: new host key/HostId/SPKI; revoke all devices/sessions/grants/challenges/pairing windows; local-admin token rotation; audit | D-22 policy; implementation pending M6/M7; fail closed on key/row mismatch/rollback; no escrow/backdoor; optional encrypted identity backup future; data restoration distinct from identity restoration |
 | Delete all data | all tables, model files (if chosen), logs, caches, keys | Requires explicit confirmation; states what cannot be guaranteed erased |
 
 **Honest limits:** SQLite/WAL pages, filesystem journaling, SSD wear-levelling, OS backups

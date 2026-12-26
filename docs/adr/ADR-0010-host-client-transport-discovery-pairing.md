@@ -1,6 +1,6 @@
 # ADR-0010 — Host–Client Transport, Discovery and Pairing
 
-- **Status:** Proposed — cryptography finalized by spike S-2 (D-06)
+- **Status:** Proposed — S-2/S-3 research and WP-R3B S-2 completion evidence recorded 2026-12-26 (CONDITIONAL GO); D-06 owner/architect approval remains pending; no pairing/TLS implementation exists
 - **Date:** 2026-12-24
 - **Deciders:** Phase 0 architect; project owner informed
 - **Related:** [ARCHITECTURE.md](../ARCHITECTURE.md), [INTERFACE_CONTRACTS.md](../INTERFACE_CONTRACTS.md), [SECURITY_RESEARCH.md](../SECURITY_RESEARCH.md), [THREAT_MODEL.md](../THREAT_MODEL.md)
@@ -56,4 +56,18 @@ enough to test.
 
 Security tests required: wrong secret/code, expired/replayed pairing, attempt lockout, revoked
 device, scope denial, no plaintext fallback, pinned certificate enforcement. ADR status flips
-to Accepted only after S-2 evidence is recorded.
+to Accepted only after S-2 evidence is recorded and the owner/architect accepts D-06.
+
+**WP-R3B S-2 completion evidence (2026-12-26):** isolated protocol/TLS harness 55/55 tests and
+independent Python reference 38/38 checks passed; independent A1/A2/A3 reviews recorded;
+verdict **CONDITIONAL GO** — see
+[WP_R3B_S2_PAIRING_TLS_COMPLETION_REPORT.md](../reviews/WP_R3B_S2_PAIRING_TLS_COMPLETION_REPORT.md).
+Host-first confirmation is retained (`host_confirm` in claim; offline-enumeration hypothesis
+retracted); code-mode `shared_ctx` excludes `pairing_id`; `confirm` binds pending claim with
+`host_nonce`; claim response adds `protocol_version`; strict canonical/client validation and
+credential field binding proposed; D-06 and D-21 remain OPEN; conditions include
+`spake2 0.4.0`/`curve25519-dalek 4.1.3` **RUSTSEC-2026-0620** advisory, unaudited/non-constant-
+time PAKE, TLS provider (`aws-lc-rs`/CMake/PQ) validation, memory-only pairing schema
+reconciliation, secret DTO/zeroization, client one-shot/no-retry and host-confirmation UX,
+contract/DTO alignment and native platform evidence. **This evidence does not flip the ADR to
+Accepted; no production pairing/TLS/auth code exists.**

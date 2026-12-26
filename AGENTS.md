@@ -29,7 +29,13 @@ operating systems. Provisional slogan: **"Private by design. Local by default."*
 storage baseline complete; M1-06 complete with conditions 2026-12-25 — OS secure-storage
 adapters, explicit D-15 wrapped fallback, fail-closed selection and tests implemented;
 Windows file fallback ACL hardening, macOS ACL check, native Windows/macOS keychain evidence
-and M6-02 unlock UX remain conditions; M1 and M2 milestones NOT complete); Wave 1B/M3 and
+and M6-02 unlock UX remain conditions; S-2/WP-R3B pairing/TLS/local-admin investigation
+complete 2026-12-26 — CONDITIONAL GO, 55/55 isolated harness tests + 38/38 independent
+Python reference checks, no production code; ADR-0010 remains Proposed, D-06/D-21 remain
+OPEN; conditions include spake2 RUSTSEC-2026-0620/PAKE audit, aws-lc-rs/provider validation,
+memory-only pairing schema, contract/DTO alignment, secret DTO/zeroization, local-admin
+host pinning/reset bootstrap, client one-shot/no-retry and native evidence; M1 and M2
+milestones NOT complete); Wave 1B/M3 and
 gated milestones M4–M7 remain gated; Phase 1 completion is not yet authorized.**
 Phase 0 is finalized and owner approvals D-01 (Apache-2.0 core license), D-02 (platform
 priorities), D-03 (Phase 1 scope with conditions) and D-23 (execution waves 1A/1B) are
@@ -47,7 +53,8 @@ repository contains implemented domain/ports/protocol/platform secret storage/M2
 inference and a provisional, unfrozen, **plaintext-at-rest** `veyra-storage` baseline
 (schema v1 not frozen; no `StorageCipher`/SQLCipher; no real user data until D-07 conditions
 are closed), plus architecture guard tests, CI/SBOM workflows, `LICENSE`/`NOTICE`,
-`THIRD_PARTY_NOTICES.md`/`licenses/`, and M0/WP-R1/WP-R2/M1-06/approval-record reports. Engine,
+`THIRD_PARTY_NOTICES.md`/`licenses/`, and M0/WP-R1/WP-R2/M1-06/WP-R3B/approval-record reports
+(including `docs/reviews/WP_R3B_S2_PAIRING_TLS_COMPLETION_REPORT.md` and fixtures). Engine,
 hardware, models, host, client, CLI commands, real runtime adapters, pairing and UI remain
 unimplemented or gated (M3–M7). Remote CI run #1 passed; `windows-2025` is a Windows Server
 2025 proxy, not Windows 11 verification, and `macos-15` CI is not M7 native evidence. Do not
@@ -293,7 +300,12 @@ Never claim a check passed unless you ran it and saw the output.
   Secret Service round-trip); macOS extended ACL checks/native Windows/macOS keychain
   evidence remain conditions — see
   `docs/reviews/PHASE_1_M1_06_PLATFORM_SECRET_STORAGE_REPORT.md`; **M1 and M2 are NOT
-  complete**; S-1/S-3 reports complete, S-2 partial. **Owner decisions recorded 2026-12-25:**
+  complete**; S-1/S-3 reports complete, **S-2/WP-R3B investigation complete 2026-12-26 —
+  CONDITIONAL GO** (`docs/reviews/WP_R3B_S2_PAIRING_TLS_COMPLETION_REPORT.md`; isolated
+  harness 55/55 + independent Python reference 38/38; fixtures; host-first confirmation
+  retained/offline-enumeration hypothesis retracted; `spake2 0.4.0`/curve25519-dalek 4.1.3
+  fails cargo-deny with RUSTSEC-2026-0620; provider `aws-lc-rs` unvalidated; D-06/D-21 remain
+  OPEN; ADR-0010 Proposed; pairing NOT implemented). **Owner decisions recorded 2026-12-25:**
   D-15 approved (OS secure storage primary; versioned Argon2id + XChaCha20-Poly1305
   passphrase-wrapped key fallback in owner-only file outside DB; production fails closed;
   no ordinary plaintext production fallback; no dev-only unencrypted mode implemented;
@@ -311,9 +323,12 @@ Never claim a check passed unless you ran it and saw the output.
   conditions are closed). WP-R2 verification: fmt/clippy clean, 193 workspace tests pass
   (default and `--no-default-features`), rustdoc clean; `cargo deny check` not run
   (cargo-deny unavailable locally at WP-R2). Never bypass gates (D-07 conditions + ADR-0011
-  acceptance before M1-04 schema v1 freeze / real user data; S-1 + D-05 before M4; S-2 +
-  D-06 + D-21 before M6; D-15/D-22 remaining conditions at M1-06/M6/M7; D-09 before M5-07;
-  D-18 before M3-08). See `docs/reviews/SECURITY_DECISIONS_APPROVAL_RECORD.md`.
+  acceptance before M1-04 schema v1 freeze / real user data; S-1 + D-05 before M4; **S-2/WP-R3B
+  CONDITIONAL GO (2026-12-26) + D-06/D-21 owner approvals + PAKE/provider/schema/contract/
+  secret-DTO/local-admin/native conditions before M6**; D-15/D-22 remaining conditions at
+  M1-06/M6/M7; D-09 before M5-07; D-18 before M3-08). See
+  `docs/reviews/SECURITY_DECISIONS_APPROVAL_RECORD.md` and
+  `docs/reviews/WP_R3B_S2_PAIRING_TLS_COMPLETION_REPORT.md`.
 - Environment observed at M0: Linux x86_64 (Ubuntu 26.04.1 local; CI baseline Ubuntu 24.04),
   8 logical CPUs, 18 GiB RAM, NVIDIA GeForce MX250 (2 GiB VRAM), Rust 1.95.0 pinned +
   stable 1.100.1 at `~/.cargo/bin`, `cargo-deny` 0.22.3 used from `/tmp/opencode/bin`,

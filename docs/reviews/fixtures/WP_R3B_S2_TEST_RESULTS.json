@@ -1,0 +1,650 @@
+{
+  "environment": {
+    "cargo": "cargo 1.95.0 (f2d3ce0bd 2026-03-21)",
+    "cargo_deny": "advisories FAILED RUSTSEC-2026-0620 (curve25519-dalek 4.1.3 via spake2 0.4.0); bans ok; licenses ok (with harness Apache-2.0 declaration); sources ok",
+    "crate_versions": {
+      "base64": "0.23.1",
+      "curve25519-dalek": "4.1.3 (direct wrapper check; also spake2 transitive)",
+      "ed25519-dalek": "3.0.0",
+      "getrandom": "0.4.4",
+      "hmac": "0.13.0",
+      "rand_core": "0.6.4",
+      "rcgen": "0.14.12",
+      "rustls": "0.23.49",
+      "sha2": "0.11.3",
+      "spake2": "0.4.0",
+      "subtle": "2.6.1",
+      "time": "0.3.55",
+      "x509-parser": "0.18.1",
+      "zeroize": "1.9.2"
+    },
+    "independent_reference": "Python 3 reference_check.py: 38 checks passed for canonical encoding, IDs, SPKI hashes, HMACs, Ed25519 signatures and RFC 8032",
+    "platform": "Linux x86_64 (local loopback execution only)",
+    "rustc": "rustc 1.95.0 (59807616e 2026-04-14) / rust-toolchain pin 1.95.0",
+    "tls_provider": "rustls 0.23.49 ring provider; tls12 feature enabled only to construct negative TLS1.2 client; server protocol list TLS13 only; aws-lc-rs not built (cmake unavailable)"
+  },
+  "summary": {
+    "failed": 0,
+    "passed": 55,
+    "total": 55
+  },
+  "tests": [
+    {
+      "actual": "key_hex=601f91ecb2e5133d65226270e37855a1d596e4cc6284e0063fb42984538594c0; msg_a_len=33; msg_b_len=33; tags_ok=true; deterministic=true",
+      "expected": "32-byte equal keys; messages 33 bytes with A/B role tags; repeated run identical",
+      "group": "A",
+      "id": "A1",
+      "limitation": "Linux x86_64 harness; spake2 0.4.0 unaudited/non-constant-time; deterministic RNG is test-only",
+      "passed": true,
+      "property": "SPAKE2 valid initiator/responder agreement with deterministic RNG seeds",
+      "setup": "fixed password veyra-pair-code-v1:482913 and fixed identities; deterministic RNG seeds"
+    },
+    {
+      "actual": "keys_differ=true; host_confirm_matches_client_candidate=false",
+      "expected": "different keys; host confirmation fails for client candidate",
+      "group": "A",
+      "id": "A2",
+      "limitation": "One execution; online attempt accounting is tested in pairing model",
+      "passed": true,
+      "property": "SPAKE2 wrong shared secret derives different keys",
+      "setup": "client code 000000, host code 482913, same identities"
+    },
+    {
+      "actual": "wrong_length: crate=reject wrapper=reject; bad_role_0x43: crate=reject wrapper=reject; malformed_point_ff: crate=ACCEPT wrapper=reject",
+      "expected": "wrong length and wrong role rejected by crate and wrapper; degenerate compressed points rejected by protocol wrapper (crate acceptance recorded as a limitation)",
+      "group": "A",
+      "id": "A3",
+      "limitation": "spake2 0.4.0 accepts any decompressible compressed point (including all-zero/identity/torsion and 32x0xff); wrapper validation is required",
+      "passed": true,
+      "property": "SPAKE2 malformed length, role tag and degenerate point encodings",
+      "setup": "wrong length, tag 0x43, 32x0xff compressed point; host state and protocol wrapper"
+    },
+    {
+      "actual": "crate_all_zero=ACCEPT (limitation); wrapper_all_zero=reject: SPAKE2 element is identity or has a torsion component; wrapper_identity=reject: SPAKE2 element is identity or has a torsion component",
+      "expected": "protocol wrapper rejects low-order/identity/torsion elements even if crate accepts",
+      "group": "A",
+      "id": "A3b",
+      "limitation": "Wrapper validation is harness-only; production needs a vetted PAKE adapter or equivalent validation",
+      "passed": true,
+      "property": "SPAKE2 crate accepts potentially degenerate points without subgroup check",
+      "setup": "all-zero compressed element and identity-like [1,0..] message with tag A"
+    },
+    {
+      "actual": "client_reflect_a_rejected=true; host_reflect_b_rejected=true; tag_mismatch_rejected=true; b_message_to_host_rejected=true",
+      "expected": "all reflected/wrong-role messages rejected",
+      "group": "A",
+      "id": "A4",
+      "limitation": "spake2 crate enforces side identifiers in finish; wrapper additionally checks tag/length",
+      "passed": true,
+      "property": "SPAKE2 role separation and reflection resistance",
+      "setup": "client A and host B states, reflected self-messages, wrong tag, wrong-role message"
+    },
+    {
+      "actual": "mutations=6/6; pairing_id_excluded_from_shared_ctx=true; device_name:ids=true,T=true,sig_reject=true,confirm_reject=true; version:ids=true,T=true,sig_reject=true,confirm_reject=true; client_nonce:ids=true,T=true,sig_reject=true,confirm_reject=true; device_pub:ids=true,T=true,sig_reject=true,confirm_reject=true; pairing_id:ids=false,T=true,sig_reject=true,confirm_reject=true; mode:ids=true,T=true,sig_reject=true,confirm_reject=true",
+      "expected": "pre-claim-known fields change identities; pairing_id changes T/signature/confirmation but not SPAKE2 identity; all mutations reject",
+      "group": "A",
+      "id": "A5",
+      "limitation": "Code-mode client cannot know pairing_id pre-claim; T/signatures/confirmations bind it; no pairing_id requirement in shared_ctx",
+      "passed": true,
+      "property": "SPAKE2 identity/transcript binding; pairing_id intentionally bound only in T, not shared_ctx",
+      "setup": "mutate device_name/version/client_nonce/device_pub/pairing_id/mode; verify identities/T/signatures/confirmations"
+    },
+    {
+      "actual": "wrong_guess_offline_match=false (None); true_guess_match=true (Some(\"000007\"))",
+      "expected": "SPAKE2 binds the sender's blinded guess: wrong guess finds no match; only chosen true guess matches (one guess per claim, not offline enumeration)",
+      "group": "A",
+      "id": "A8",
+      "limitation": "Tested 21 of 1,000,000 candidates for the wrong-guess scan; algebra shows candidate scan does not map to host key for arbitrary guesses; not an exhaustive brute-force benchmark",
+      "passed": true,
+      "property": "S-2 early host_confirm ordering: tested for offline 6-digit enumeration",
+      "setup": "true code 000007; hostile claimant sends SPAKE2 A message for a single guess; checks 21 candidate derivations against early host_confirm"
+    },
+    {
+      "actual": "pub_matches=true; raw_sig_matches=true; raw_verify_strict_ok=true; labeled_verify_ok=true; seed_hex=9d61b19deffd5a60ba844af492ec2cc44449c5697b326919703bac031cae7f60; raw_sig_hex=e5564300c360ac729086e2cc806e828a84877f1eb8e5d974d873e065224901555fb8821590a33bacc61e39701cf9b46bd25bf5f0595bbe24655141438e7a100b",
+      "expected": "public key and signature match RFC 8032 TEST 1; verify_strict accepts",
+      "group": "B",
+      "id": "B0",
+      "limitation": "Standard RFC 8032 vector; independent of harness transcript encoder",
+      "passed": true,
+      "property": "RFC 8032 Ed25519 known-answer vector (TEST 1, empty message)",
+      "setup": "seed 9d61...7f60; verify public key, raw signature and verify_strict"
+    },
+    {
+      "actual": "host_sig_ok=true; device_sig_ok=true; deterministic=true; domain_signatures_distinct=true; t_hex=01f9e80e20b47d89cd5bf9aef75e8e6dfee16f91b4c4520793cb116f67661b08; host_sig_hex=8ddb54f127f6439f8d2e1930fd57815f38dd0e3eb4c1c8fabb40465a10411667eabbcb0ee55e8f18e5fb3760b7838c379e4a04628cb0075680ba93ae1dac2b0c; device_sig_hex=7152c23365e9f53435d88ffab3021d2a882208cbb73d6c8094f19592c5a91b2355a35ea729706d334520659823858bc05a49d5f5664490047d137e72703fc60b",
+      "expected": "both signatures verify; deterministic; distinct by key/domain",
+      "group": "B",
+      "id": "B1",
+      "limitation": "Deterministic RFC 8032 signatures; no private key zeroization measurement in harness",
+      "passed": true,
+      "property": "Ed25519 valid host/device signatures over T",
+      "setup": "fixed seeds, host-sig/device-sig domain labels, verify_strict"
+    },
+    {
+      "actual": "invalid_sig_rejected=true; modified_payload_rejected=true; wrong_key_rejected=true; cross_domain_rejected=true",
+      "expected": "all four verifications fail",
+      "group": "B",
+      "id": "B2",
+      "limitation": "verify_strict used; weak keys separately tested",
+      "passed": true,
+      "property": "Ed25519 invalid signatures, wrong key, modified payload and domain mismatch rejected",
+      "setup": "tampered signature byte, modified host_name, device key against host signature, cross-label verification"
+    },
+    {
+      "actual": "weak_identity_rejected=true; weak_verify_rejected=true; ids_derived_ok=true; host_id_mismatch_detects=true; device_key_equals_host=false; spki_ok=true",
+      "expected": "weak keys rejected; IDs derive from public keys; SPKI 44 bytes; device key must differ from host key",
+      "group": "B",
+      "id": "B5",
+      "limitation": "Weak-key check uses ed25519-dalek is_weak/verify_strict; identity point encoding is one representative",
+      "passed": true,
+      "property": "Ed25519 weak-key rejection, ID derivation, SPKI encoding and key-purpose separation",
+      "setup": "identity point [1,0..], wrong host key, RFC 8410 SPKI prefix"
+    },
+    {
+      "actual": "rejected=4/4; label_separated=true; identity:parse_reject=true,verify_reject=true; order4_y0:parse_reject=true,verify_reject=true; order8_c7176a70:parse_reject=true,verify_reject=true; order8_26e8958f:parse_reject=true,verify_reject=true",
+      "expected": "all weak keys rejected by parsing/verify_strict; host and device ID derivations are domain-separated",
+      "group": "B",
+      "id": "B5b",
+      "limitation": "Representative small-order encodings; ed25519-dalek is_weak/verify_strict used",
+      "passed": true,
+      "property": "Small-order Ed25519 public keys and host/device ID label separation",
+      "setup": "identity/order-2/order-4/order-8 compressed points; same public bytes for host vs device ID derivation"
+    },
+    {
+      "actual": "credential_ok=true; credential_wrong_key_rejected=true; client_host_confirm_distinct=true; auth_sig_ok=true; auth_sig_wrong_domain_rejected=true",
+      "expected": "correct domain verifies; wrong key/label rejected; host/client confirm labels distinct",
+      "group": "B",
+      "id": "B6",
+      "limitation": "String field canonicalization is tested separately; no JSON canonicalization needed for binary transcript",
+      "passed": true,
+      "property": "Credential and authentication signatures are domain-separated from pairing signatures",
+      "setup": "credential signature, client/host confirmation labels, auth challenge signature"
+    },
+    {
+      "actual": "mutations_checked=15; failures=[]; base_t_hex=01f9e80e20b47d89cd5bf9aef75e8e6dfee16f91b4c4520793cb116f67661b08",
+      "expected": "all 15 mutations change T and fail host/device signatures and client/host confirmation checks",
+      "group": "B",
+      "id": "B7",
+      "limitation": "Tests hash/signature verification against mutated contexts; does not prove absence of all possible canonical collisions",
+      "passed": true,
+      "property": "Every transcript field is bound: mutating any field changes T and invalidates signatures/confirmations",
+      "setup": "15 field mutations: version/pairing/mode/host_id/host_pub/spki/host_name/nonces/device_pub/device_name/scopes/spake2 messages"
+    },
+    {
+      "actual": "b64_roundtrip=true; padding_rejected=true; noncanonical_trailing_rejected=true; uppercase_hex_rejected=true; short_hex_rejected=true; scope_list_canonical=true; duplicate_scope_rejected=true; invalid_scope_rejected=true; lp_ok=true",
+      "expected": "canonical inputs accept; noncanonical/invalid inputs reject",
+      "group": "B",
+      "id": "B8",
+      "limitation": "Strict canonicality is a protocol-level requirement; current veyra-protocol::pairing validation is charset/length-only and must be tightened before M6",
+      "passed": true,
+      "property": "Canonical encoding validation (LP, sorted scopes, strict base64url/hex)",
+      "setup": "32-byte secret, padded/noncanonical base64url, uppercase hex, unsorted/duplicate/invalid scopes"
+    },
+    {
+      "actual": "same_seed_equal=true; different_seed_differs=true",
+      "expected": "same seed identical; different seed differs",
+      "group": "A",
+      "id": "A9",
+      "limitation": "Test-only SplitMix/SHA-256 counter RNG; not used for production key generation",
+      "passed": true,
+      "property": "Deterministic test RNG reproducibility and sensitivity",
+      "setup": "fixed seed, same/different seed, 64 bytes"
+    },
+    {
+      "actual": "match=true; pin=7827c21bbfeac9fb1b6fab69db2989062496ca6a3eb896ae46d6d3934349db7f; server_tickets=0; early_data=0; alpn=[[104, 116, 116, 112, 47, 49, 46, 49]]",
+      "expected": "cert SPKI matches 44-byte Ed25519 SPKI and SHA-256 pin",
+      "group": "D",
+      "id": "D0",
+      "limitation": "Linux x86_64 harness; ring provider; no native Windows/macOS/aws-lc-rs verification",
+      "passed": true,
+      "property": "host certificate SPKI equals RFC 8410 Ed25519 SPKI prefix + host public key",
+      "setup": "fixed host seed, rcgen 0.14.12 cert, x509-parser 0.18.1"
+    },
+    {
+      "actual": "tickets=0, early_data=0, alpn=[[104, 116, 116, 112, 47, 49, 46, 49]], provider_suite_count=9",
+      "expected": "tickets=0, early_data=0, ALPN=[http/1.1]",
+      "group": "D",
+      "id": "D0b",
+      "limitation": "Configuration assertion only; TLS1.2 feature not compiled out in this harness because a TLS1.2 client test is included",
+      "passed": true,
+      "property": "server TLS config restricts TLS1.3, ALPN http/1.1, tickets and early data",
+      "setup": "rustls ServerConfig builder_with_provider ring, with_protocol_versions TLS13 only"
+    },
+    {
+      "actual": "success; negotiated ALPN=Some([104, 116, 116, 112, 47, 49, 46, 49])",
+      "expected": "handshake succeeds and ALPN is http/1.1",
+      "group": "D",
+      "id": "D1",
+      "limitation": "Linux loopback only; app-layer ping/pong; no production HTTP server",
+      "passed": true,
+      "property": "TLS 1.3 handshake with correct pinned SPKI and matching ALPN",
+      "setup": "loopback 127.0.0.1 ephemeral port; rcgen Ed25519 host cert; custom ServerCertVerifier"
+    },
+    {
+      "actual": "rejected: client write: unexpected error: server SPKI pin mismatch; server error: server read: received fatal alert: HandshakeFailure",
+      "expected": "client certificate verification error; no successful application exchange",
+      "group": "D",
+      "id": "D2",
+      "limitation": "Linux loopback; error text from rustls/ring; custom verifier returns generic pin mismatch",
+      "passed": true,
+      "property": "unexpected server SPKI pin is rejected before application data is accepted",
+      "setup": "same host cert, client pin flipped in byte 0"
+    },
+    {
+      "actual": "rejected: client write: unexpected error: server SPKI pin mismatch; server error: server read: received fatal alert: HandshakeFailure",
+      "expected": "handshake rejected; no application exchange",
+      "group": "D",
+      "id": "D3",
+      "limitation": "Linux loopback; does not measure MITM proxy behavior; TLS CertificateVerify must also fail for same-SPKI forgery",
+      "passed": true,
+      "property": "certificate/key substitution by a different host key is rejected by pinned client",
+      "setup": "server presents Ed25519 cert signed by attacker seed; client pins original host SPKI"
+    },
+    {
+      "actual": "rejected: client write: unexpected error: server SPKI pin mismatch; server error: server read: received fatal alert: HandshakeFailure",
+      "expected": "handshake rejected; no automatic re-pin or fallback",
+      "group": "D",
+      "id": "D4",
+      "limitation": "State-model behavior; no client implementation exists yet",
+      "passed": true,
+      "property": "host identity change (new key/SPKI) fails closed against old pin",
+      "setup": "server uses a new host key; client retains old SPKI/host_id pin"
+    },
+    {
+      "actual": "rejected: client write: invalid peer certificate: UnknownIssuer; server error: server read: received fatal alert: UnknownCA",
+      "expected": "handshake rejected as untrusted",
+      "group": "D",
+      "id": "D5",
+      "limitation": "Custom pin verifier is the intended client path; this confirms generic PKI distrust of the self-signed cert",
+      "passed": true,
+      "property": "untrusted self-signed host certificate rejected by standard webpki client",
+      "setup": "rustls webpki verifier with empty root store"
+    },
+    {
+      "actual": "renewed_pin_matches=true ; handshake=success",
+      "expected": "new cert SPKI hash equals old pin; handshake succeeds",
+      "group": "D",
+      "id": "D6",
+      "limitation": "Certificate validity dates are intentionally ignored by pin verifier; no production rotation UX",
+      "passed": true,
+      "property": "regenerated certificate with same key rotates serial/dates but retains SPKI pin",
+      "setup": "second rcgen cert from same fixed key seed, different serial/not_before"
+    },
+    {
+      "actual": "rejected: client write: received fatal alert: HandshakeFailure; server error: server read: peer is incompatible: NoSignatureSchemesInCommon",
+      "expected": "client certificate verification error",
+      "group": "D",
+      "id": "D7",
+      "limitation": "Verifier rejects any non-Ed25519 SPKI; P-256 cert generated locally",
+      "passed": true,
+      "property": "non-Ed25519 SPKI (ECDSA P-256) is rejected even if its hash is supplied as pin",
+      "setup": "server uses P-256 cert; client verifier requires Ed25519 SPKI prefix"
+    },
+    {
+      "actual": "rejected: client write: received fatal alert: ProtocolVersion; server error: server read: peer is incompatible: Tls12NotOfferedOrEnabled",
+      "expected": "handshake rejected due to protocol version mismatch",
+      "group": "D",
+      "id": "D8",
+      "limitation": "Harness enables rustls tls12 feature to construct the negative client; production should compile tls12 out",
+      "passed": true,
+      "property": "TLS 1.2-only client fails against TLS 1.3-only server",
+      "setup": "client protocol list [TLS12]; server protocol list [TLS13]"
+    },
+    {
+      "actual": "rejected: client write: received fatal alert: NoApplicationProtocol; server error: server read: peer doesn't support any known protocol",
+      "expected": "handshake rejected (no_application_protocol)",
+      "group": "D",
+      "id": "D9",
+      "limitation": "Linux loopback rustls test; ALPN behavior may differ in mobile/HTTP stacks",
+      "passed": true,
+      "property": "ALPN mismatch is rejected",
+      "setup": "client offers h2; server offers http/1.1"
+    },
+    {
+      "actual": "no HTTP response; read 7 bytes; server rejected plaintext: received corrupt message of type InvalidContentType",
+      "expected": "no HTTP response; TLS parser rejects/closes",
+      "group": "D",
+      "id": "D10",
+      "limitation": "Linux loopback; rustls no plaintext listener exists in harness",
+      "passed": true,
+      "property": "plaintext HTTP to TLS listener produces no HTTP response",
+      "setup": "GET /v1/health sent as cleartext to TLS 1.3 listener"
+    },
+    {
+      "actual": "repaired_pin_matches=true ; repaired_cert_der_bytes=268",
+      "expected": "SPKI pin unchanged",
+      "group": "D",
+      "id": "D11",
+      "limitation": "Certificate generation is stateless in harness; no host key store integration",
+      "passed": true,
+      "property": "certificate regeneration from same host key repairs cert while preserving SPKI",
+      "setup": "serial/date regenerated from fixed host seed"
+    },
+    {
+      "actual": "qr_payload_ok=true; claim_confirm_ok=true; device_id=dev_d2aa169bb1b9deb1ff94c49a1c05f71d; scopes=[\"chat\", \"models.read\"]; audit=true; pairing_issued_no_session=true; host_confirm_in_claim=true; host_confirm_verified_before_confirm=true; device_revoked=None",
+      "expected": "QR payload valid; host_confirm verifies before client confirm; device registered with scopes; no bearer token issued",
+      "group": "C",
+      "id": "C1",
+      "limitation": "Protocol state model only; no HTTP/TLS endpoint implementation; paired_at is integer in harness",
+      "passed": true,
+      "property": "QR pairing end-to-end: start → claim → confirm → credential",
+      "setup": "local-admin start; fixed host/device Ed25519 keys; QR 256-bit secret; single window"
+    },
+    {
+      "actual": "pairing_id_unknown_preclaim=true; code_claim_confirm_ok=true; key_hex=a4670ab1696f2f993529efd2a47298b9686c4fbb7858e0bef870657e00642a8c; msg_a_len=33; msg_b_len=33; host_confirm_in_claim=true; host_confirm_verified_before_confirm=true; device_id=dev_d2aa169bb1b9deb1ff94c49a1c05f71d",
+      "expected": "host_confirm verifies in claim before client sends confirm; credential issued after client proof; pre-claim shared context excludes pairing_id",
+      "group": "C",
+      "id": "C2",
+      "limitation": "Linux x86_64 harness; deterministic RNGs test-only; spake2 crate limitations noted",
+      "passed": true,
+      "property": "Code pairing end-to-end with SPAKE2 and host-first confirmation (client lacks pairing_id pre-claim)",
+      "setup": "host opens window; client (knowing only address/code, not pairing_id) sends A message; host returns B + host signature + host_confirm; client verifies then proves its key"
+    },
+    {
+      "actual": "first_rejected=true; attempts=5; state_after_5=Some(Locked); sixth_correct_after_lock_rejected=true",
+      "expected": "all wrong proofs rejected; state Locked; sixth correct claim rejected",
+      "group": "C",
+      "id": "C3",
+      "limitation": "Attempt cap tested in model; per-IP rate limiting not modeled",
+      "passed": true,
+      "property": "Wrong QR proof consumes attempts and locks window at five attempts",
+      "setup": "five wrong QR proofs then correct proof"
+    },
+    {
+      "actual": "host_signature_ok=true; client_rejects_host_confirm_for_wrong_code=true; wrong_code_confirm_rejected=true; devices=0; state_after=Some(Open); host_confirm_in_claim=true",
+      "expected": "host signature verifies but client-side host_confirm check fails (client aborts); forced confirm rejected; no device; attempt consumed",
+      "group": "C",
+      "id": "C4",
+      "limitation": "Attempt accounting model; host-first ordering prevents client device_signature being sent when host_confirm fails",
+      "passed": true,
+      "property": "Wrong 6-digit code: client rejects host_confirm before confirm; host rejects forced wrong confirm",
+      "setup": "client uses wrong code in SPAKE2; host uses window short code; client verifies host_confirm with wrong K; then sends forced confirm for host check"
+    },
+    {
+      "actual": "ttl_clamped_to_600=true; claim_after_expiry_rejected=true; state=Some(Expired)",
+      "expected": "expiry enforced; state Expired; claim rejected",
+      "group": "C",
+      "id": "C5",
+      "limitation": "Fake host clock; no wall-clock skew measurement",
+      "passed": true,
+      "property": "Pairing window TTL clamp and expiry rejection",
+      "setup": "start ttl=900 clamped to 600; advance host clock beyond expires_at; QR claim"
+    },
+    {
+      "actual": "first_confirm_ok=true; duplicate_confirm_rejected=true; replay_claim_rejected=true; state=Some(Consumed)",
+      "expected": "first succeeds; second confirm and claim rejected; state Consumed",
+      "group": "C",
+      "id": "C6",
+      "limitation": "State model; no HTTP replay cache beyond pairing_id state",
+      "passed": true,
+      "property": "Single-use pairing: replay of claim/confirm after consumption rejected",
+      "setup": "complete QR pairing, then repeat confirm and claim"
+    },
+    {
+      "actual": "second_claim_while_claimed_rejected=true; confirm_after_claim_timeout_rejected=true; state_after_timeout=Some(Open); reclaim_after_timeout=true",
+      "expected": "second concurrent claim rejected; timed-out confirm rejected; state reopens if attempts remain",
+      "group": "C",
+      "id": "C7",
+      "limitation": "State model; claim deadline is min(now+60, window expires_at)",
+      "passed": true,
+      "property": "One in-flight claim and bounded claim deadline prevent stalled-window abuse",
+      "setup": "claim then second claim; advance clock beyond 60s claim deadline; confirm then reclaim"
+    },
+    {
+      "actual": "concurrent_claims=4; barrier_synchronized=true; successes=1",
+      "expected": "exactly one claim succeeds",
+      "group": "C",
+      "id": "C8",
+      "limitation": "Atomicity is provided by the harness mutex; production must enforce equivalent storage/state atomicity",
+      "passed": true,
+      "property": "Concurrent pairing claims: atomic single winner",
+      "setup": "four threads race the same QR claim against a mutex-guarded host state"
+    },
+    {
+      "actual": "granted=[\"chat\"]; host_admin_not_granted=true; duplicate_active_device_rejected=Ok(true); invalid_scope_rejected=true; pairing_disabled_error=Some(\"pairing_unavailable\"); no_window_claim=Some(\"pairing_failed\"); device_id=dev_d2aa169bb1b9deb1ff94c49a1c05f71d",
+      "expected": "granted=[chat]; host.admin absent; duplicate rejected; invalid scope rejected; PairingUnavailable only for disabled subsystem; no window → PairingFailed",
+      "group": "C",
+      "id": "C9",
+      "limitation": "Scope set and error mapping are proposed pending D-06; no HTTP status code emitted in model",
+      "passed": true,
+      "property": "Scope intersection, no default admin escalation, duplicate device rejection and pairing error taxonomy",
+      "setup": "allowed=[chat], request=[chat,host.admin]; duplicate active device; invalid scope; pairing disabled; no window"
+    },
+    {
+      "actual": "headers_ok=true; token_format_ok=true; actor=Device { device_id: \"dev_d2aa169bb1b9deb1ff94c49a1c05f71d\" }; expires_at=1767227400; idle=600; scopes=[\"chat\", \"models.read\"]",
+      "expected": "challenge fields valid; token format/TTL/scopes valid; authorized as that device",
+      "group": "E",
+      "id": "E1",
+      "limitation": "Model only; no HTTP endpoint; bearer token issued after pairing is distinct from pairing flow",
+      "passed": true,
+      "property": "Valid device-key challenge → token → authorized request sequence",
+      "setup": "paired device signs host_id/device_id/challenge_id/nonce/protocol_version"
+    },
+    {
+      "actual": "unknown_challenge_shape_same=true; bad_signature_rejected=true; unknown_device_generic_rejected=true; wrong_device_rejected=true",
+      "expected": "bad signature/unknown device rejected; challenge shape identical for unknown device",
+      "group": "E",
+      "id": "E2",
+      "limitation": "Timing side-channel of dummy vs real Ed25519 verification is not measured in harness",
+      "passed": true,
+      "property": "Invalid auth attempts return generic failures and unknown-device challenge is non-enumerating",
+      "setup": "bad signature, unknown device, wrong device binding"
+    },
+    {
+      "actual": "expired_rejected=true; first_use_ok=true; replay_rejected=true; concurrent_successes=1; expired_challenge_not_consumed=true",
+      "expected": "expired rejected; first use succeeds; replay rejected; exactly one concurrent winner",
+      "group": "E",
+      "id": "E3",
+      "limitation": "Model mutex supplies atomicity; production needs DB/in-memory atomic consume semantics",
+      "passed": true,
+      "property": "Challenge TTL, single-use replay resistance and atomic concurrent exchange",
+      "setup": "expired challenge; reuse; four threads race one challenge"
+    },
+    {
+      "actual": "ttl0=60; ttl59=60; ttl601=600; old_start_invalidated=true; malformed_validation=true; malformed_no_attempt=true ; wrong_proof_generic=true; attempts_before=0; after_malformed=0; after_wrong=1",
+      "expected": "TTL clamps 60/60/600; new start invalidates old window; malformed → validation_failed without attempt; wrong proof → pairing_failed with +1 attempt",
+      "group": "C",
+      "id": "C10",
+      "limitation": "State-model enum equality; no HTTP status/body/header equality tested here",
+      "passed": true,
+      "property": "TTL boundaries, new-start invalidation, generic pairing failure and malformed-vs-attempt accounting",
+      "setup": "start ttl 0/59/601; old pairing_id; malformed v=2; wrong QR proof"
+    },
+    {
+      "actual": "claim_and_confirm_mutations_rejected=15/15; failures=[]; claim_req_id=pair_cb699230db1d9dd0a32d12bf81a44861; device_confirm_id=dev_d2aa169bb1b9deb1ff94c49a1c05f71d",
+      "expected": "all 15 mutated responses rejected; combined with earlier tests this covers client checklist hard-fail",
+      "group": "C",
+      "id": "C11",
+      "limitation": "Client-verification logic is modeled in harness; no TOFU/auto-repin UI or persisted client pin exists",
+      "passed": true,
+      "property": "Client verification rejects mutated host/claim/confirm fields (host-first confirmation)",
+      "setup": "mutate host_confirm/host_name/host_pub/spki/host_id/host_nonce/protocol_version/host_signature/granted_scopes in claim; device_id/credential_signature/scopes/device_name/host_id/protocol_version in confirm"
+    },
+    {
+      "actual": "short_code_absent_from_audit=true; pairing_secret_absent_from_audit=true; no_tokens_in_audit=true; code_and_secret_present_only_in_memory_window=true; audit_events=1",
+      "expected": "short code/pairing secret/tokens absent from audit; secrets held in in-memory window",
+      "group": "C",
+      "id": "C12",
+      "limitation": "Model only; existing schema v1 still has pairing_session.short_code_hash column (currently unused) and must not be populated/removed before freeze; no DB/WAL/log/export scan in harness",
+      "passed": true,
+      "property": "Short code and pairing secret remain memory-only; audit/log canary",
+      "setup": "fresh pairing window; inspect audit events; note schema inspection separately"
+    },
+    {
+      "actual": "expired_confirm_rejected=true; state_after_timeout=Some(Open); fresh_host_nonce_per_claim=true; confirm_binds_host_nonce=true; stale_confirm_rejected=true; state_after_stale=Some(Claimed); pending_claim_preserved=true; valid_confirm_after_stale_ok=true",
+      "expected": "stale confirm1 rejected without state change; claim2 remains Claimed; valid confirm2 succeeds; host_nonce fresh across claims",
+      "group": "C",
+      "id": "C13",
+      "limitation": "State model only; confirms binding is additive host_nonce field proposal; production atomicity/DB transaction required",
+      "passed": true,
+      "property": "Stale confirm cannot abort a newer pending claim; confirm binds host_nonce",
+      "setup": "claim1 expires; claim2 starts with fresh host_nonce; stale confirm1 sent during claim2; then valid confirm2"
+    },
+    {
+      "actual": "idle_rejected=true; refreshed_ok=true; absolute_rejected=true; missing_scope_rejected=true; origin_other=Err(OriginDeviceMismatch); origin_same=Ok(()); origin_admin=Ok(()); live_scope_update_effective=true; session_hash_only=true; token_in_audit=false",
+      "expected": "expiry enforced; live scopes; origin mismatch rejected; local admin allowed; no plaintext token stored/audited",
+      "group": "E",
+      "id": "E4",
+      "limitation": "Server-authoritative clock; no client timestamp; bearer token theft remains residual until TTL/revocation",
+      "passed": true,
+      "property": "Token absolute/idle TTL, live scope checks, origin-device binding and hash-only session storage",
+      "setup": "two tokens; idle expiry and refresh; absolute expiry; scope addition; origin mismatch; local admin origin"
+    },
+    {
+      "actual": "revoke_ok=true; token_rejected=true; challenge_rejected=true; sse_closed=true; audit=true; device_revoked=true; revoked_key_repair_rejected=true; explicit_repair_fresh_key_new_device_id=true; new_auth_ok=true",
+      "expected": "token/challenge rejected; SSE closed; audit; old device revoked; revoked key re-pair rejected; fresh key yields new device_id and auth works",
+      "group": "E",
+      "id": "E5",
+      "limitation": "Fresh-device-key policy proposed pending owner confirmation; permission grants not modeled as rows; no SSE implementation",
+      "passed": true,
+      "property": "Device revocation invalidates tokens/challenges/SSE; re-pair requires fresh device key",
+      "setup": "paired device with token and pending challenge; revoke; attempt same-key re-pair; explicit pairing with fresh key"
+    },
+    {
+      "actual": "peer_policy=[LoopbackV4:true,LoopbackV6:true,LoopbackMappedV4:true,Lan:false,OtherLocal:false]; lan_start_rejected=true; wrong_token_rejected=true; missing_token_rejected=true; device_token_as_local_admin_rejected=true; failures_audited=true; local_admin_start_allowed=true; device_id=dev_d2aa169bb1b9deb1ff94c49a1c05f71d",
+      "expected": "only loopback + correct 32-byte local-admin token accepted; LAN/missing/wrong/device token rejected; failures audited",
+      "group": "E",
+      "id": "E6",
+      "limitation": "D-21 remains OPEN; model does not verify OS user identity, token delivery/rotation/reauth or same-user malware; 32-byte raw token comparison",
+      "passed": true,
+      "property": "Local-admin authentication: loopback-only, explicit credential, device-token separation, audit",
+      "setup": "loopback v4/v6/mapped vs LAN/OtherLocal; missing/wrong token; device token hash; failed audits"
+    },
+    {
+      "actual": "per_device_challenge_cap=true; expiry_cleanup_allows_new=true; pairing_secret_short_code_tokens_not_in_audit=true; session_hashes_only=true; audit_events=1",
+      "expected": "per-device cap enforced; expired challenges purged; no pairing secret/token/short code in audit",
+      "group": "E",
+      "id": "E7",
+      "limitation": "Global cap/rate limits not fully exercised; audit canary is model-level, not log redaction tests",
+      "passed": true,
+      "property": "Bounded challenge table and audit/log secret canary",
+      "setup": "8 challenges for one device; ninth rejected; advance beyond TTL; inspect audit for pairing secret"
+    },
+    {
+      "actual": "cross_host_rejected=true; wrong_device_key_rejected=true; legacy_signed_input_rejected=true; tampered_token_rejected=true; unknown_token_rejected=true; revoked_unknown_shape_parity=true; revoked_rejected=true; unknown_rejected=true; old_token_rejected_after_restart=true; device_rejected_after_restart=true",
+      "expected": "all rejected; challenge response shape indistinguishable for revoked/unknown; restart invalidates old token/device until re-pair/persistence design",
+      "group": "E",
+      "id": "E8",
+      "limitation": "Model-level auth; no HTTP status/headers/body equivalence; host persistence/restart behavior assumes in-memory session/device store pending M6",
+      "passed": true,
+      "property": "Auth contract binding negatives: cross-host/device, legacy input, tampered token, unknown/revoked parity, restart",
+      "setup": "wrong host_id signature; device B key for device A; S-2 legacy signed input; mutated token; revoked/unknown challenge; fresh host model"
+    },
+    {
+      "actual": "unauthorized_reset_rejected=true; identity_unchanged_when_unauthorized=true; new_host_id_differs=true; new_spki_differs=true; old_token_rejected=true; old_device_revoked=true; old_device_rejected=true; mandatory_repair_success=true; new_auth_ok=true; audit=true",
+      "expected": "unauthorized reset fails closed; new HostId/SPKI; old token/device rejected; new device pairs and authenticates",
+      "group": "F",
+      "id": "F1",
+      "limitation": "D-22 implementation is a model only; no OS key store/Database transaction; no central escrow or recovery path exists in model",
+      "passed": true,
+      "property": "Explicit local-admin host identity reset creates new key/HostId/SPKI, revokes devices and mandates re-pair",
+      "setup": "paired device/token; unauthorized LAN reset rejected; explicit loopback reset; old token/device; new pairing"
+    },
+    {
+      "actual": "missing_key_with_row=FailClosedMissingKeyWithRow; key_without_row=RebuildMetadataOnly; fresh=Ready; ready=Ready; spki_from_key_stable=true",
+      "expected": "missing key with existing row → FailClosedMissingKeyWithRow; key without row → RebuildMetadataOnly; fresh → Ready; SPKI stable",
+      "group": "F",
+      "id": "F2",
+      "limitation": "Model-level outcomes; no actual OS SecretStore/DB integration in harness",
+      "passed": true,
+      "property": "Host key loss fails closed; key-without-row rebuilds metadata; fresh host starts new identity",
+      "setup": "load_host_identity combinations; deterministic SPKI derivation from host key"
+    },
+    {
+      "actual": "interrupted_response_loss_device_registered=true;\n\nwindow_consumed=true;\n\nrecovery_auth_after_lost_response=true;\n\nhost_identity_change_detected_by_pin=true;\n\nhost_id_changes=true;\n\nconfirm_device_id_matches_derived=true",
+      "expected": "window consumed and device exists; client re-authenticates via device key; host identity change fails old pin",
+      "group": "F",
+      "id": "F3",
+      "limitation": "Interrupted recovery uses deterministic device_id derivation; production UX must present this clearly and local admin can revoke; no client implementation",
+      "passed": true,
+      "property": "Interrupted pairing commit recovery and host identity mismatch fail-closed semantics",
+      "setup": "host commits device then simulated lost confirm response; deterministic device_id allows normal re-auth; new key gives new pin/HostId"
+    },
+    {
+      "actual": "old_pairing_window_cleared=true; old_pairing_id=pair_cb699230db1d9dd0a32d12bf81a44861; new_host_id=host_da341e9de0994011da0c2b99ded17bab; reset_without_admin_rejected=true; host_identity_changed_events=1",
+      "expected": "old pairing window removed; reset without credential rejected; audit records reset",
+      "group": "F",
+      "id": "F4",
+      "limitation": "D-22 policy-level only; optional encrypted identity backup is future work and not modeled",
+      "passed": true,
+      "property": "No automated/backdoor host key recovery; reset requires explicit local-admin auth and clears pairing state",
+      "setup": "reset with valid admin; second reset without credential"
+    },
+    {
+      "actual": "consistent_ok=true; wrong_public_key_rejected=true; wrong_host_id_rejected=true; wrong_spki_rejected=true; missing_key_with_row_rejected=true; first_run_allowed=true",
+      "expected": "consistent record accepted; mismatches and missing-key-with-row rejected; first run allowed",
+      "group": "F",
+      "id": "F5",
+      "limitation": "Consistency logic modeled in harness; production must load key from SecretStore and compare DB metadata before listener startup",
+      "passed": true,
+      "property": "Startup host identity consistency validation fails closed on key/public/HostId/SPKI mismatch",
+      "setup": "loaded key derived public/HostId/SPKI compared with host_identity row metadata; each mismatch mutated"
+    }
+  ],
+  "vectors": {
+    "auth_contract": {
+      "challenge_id": "chl_341afd5b2e747d8be59efdc3157959df",
+      "device_id": "dev_d2aa169bb1b9deb1ff94c49a1c05f71d",
+      "example_token": "vst_DzGRIqdpRkV8qEKjoFDGsrJjjgJ7m7Nu8Ia4uXWAQG0",
+      "nonce_hex": "fb85edd9dd8e418baa10fb7373acfa296a13e45618d9a67daaff7875a3856e55",
+      "signature_hex": "ecce90a18c37a013ae09be6f630e8cc4cb9690872580b07ec6b75d797e4c8f72bdcc82077ec1cee015d3586ad394d85420a8980de3e083b111f225009bf40609",
+      "signing_input_hex": "000d76657972612d617574682d76310025686f73745f336138373435663932623137393662386137386238363935643565643162653000246465765f6432616131363962623162396465623166663934633439613163303566373164002463686c5f33343161666435623265373437643862653539656664633331353739353964660020fb85edd9dd8e418baa10fb7373acfa296a13e45618d9a67daaff7875a3856e550003312e30",
+      "token_sha256_hex": "e76a1ca0d0b6d91edc0b6b562f52ea7514f33ae4f71c4607ffaf884ed0085d5f"
+    },
+    "code_transcript": {
+      "client_confirm_hex": "33370c5f7ef9d43b0200b741e6476739dbccf396cbed5dd77be2f1f7336bf6cb",
+      "client_rng_seed_hex": "3ec26ee93c33a3e229efa31c85f8d71cfcc436a34578655691fd821f3f7aa65d",
+      "device_signature_hex": "f828dd9b139b653e160186a517643da048563d95cc8b8e3035674a7d7c1c89bc72e3dc133ba61487394e4015a54ab67f458ccbd8b154ed0a463ad1b4ffe88906",
+      "host_confirm_hex": "a8d4159b80fd076ca7e7ba17299606a244a135a5ecac27db2d9ca9fb70634782",
+      "host_rng_seed_hex": "576eff7bbbab94ce8449ff9c139c07e02641780c9745777c56ea02c4c9ca15a5",
+      "host_signature_hex": "0627b833115af3fb96758d5bef5c69a5cfe0503980ebef92050871bf5eb4269c5cbbe673bc4bdb91b6808480010b007660c0a7f2ac5e4d44eed20ea9e0124b00",
+      "password_hex": "76657972612d706169722d636f64652d76313a343832393133",
+      "shared_key_hex": "601f91ecb2e5133d65226270e37855a1d596e4cc6284e0063fb42984538594c0",
+      "short_code": "482913",
+      "spake2_msg_a_b64u": "Qax88MHT4CxYVByEKAMg5BXWoKeZKue7GGFy7ULHPLhq",
+      "spake2_msg_a_hex": "41ac7cf0c1d3e02c58541c84280320e415d6a0a7992ae7bb186172ed42c73cb86a",
+      "spake2_msg_b_b64u": "QsZvV7U7dgjN0SyOt1mfF9fD3S2htmmcP4m-AgzaRmC9",
+      "spake2_msg_b_hex": "42c66f57b53b7608cdd12c8eb7599f17d7c3dd2da1b6699c3f89be020cda4660bd",
+      "t_hex": "cfe07e0e914db764c54f21c5659319ab0979d46a150972d56aeb15d41af17b6e"
+    },
+    "identities": {
+      "device_id": "dev_d2aa169bb1b9deb1ff94c49a1c05f71d",
+      "device_pub_hex": "dec5bc04c1ff7606309082110ed3882e7197623b9b5980244fde1a579a9ae930",
+      "device_seed_hex": "2af6b597a631c2f93295c146999323be72e0fe6849f624d20b8341628eb25db7",
+      "host_id": "host_3a8745f92b1796b8a78b8695d5ed1be0",
+      "host_pub_hex": "3872a4ecacf2e2ffbc86d5d38a1fcc32847e5119c30008a5f59dc23a3ece1669",
+      "host_seed_hex": "e9ec918d07894105b23f5bbed4753bf80e5cac6e29d710ae89b2160d98668ffb",
+      "spki_der_hex": "302a300506032b65700321003872a4ecacf2e2ffbc86d5d38a1fcc32847e5119c30008a5f59dc23a3ece1669",
+      "spki_sha256_hex": "7827c21bbfeac9fb1b6fab69db2989062496ca6a3eb896ae46d6d3934349db7f"
+    },
+    "qr_transcript": {
+      "base64url_examples": {
+        "client_proof": "gp_7oNkBPxFTVYu4qcdJDXDO-GSrB_G6gliabcp2e28",
+        "host_signature": "jdtU8Sf2Q5-NLhkw_VeBXzjdDj60wcj6u0BGWhBBFmfqu8sO5V6PGOX7N2C3g4w3nkoEYoywB1aAupOuHawrDA",
+        "pairing_secret": "EU2R4lNGbk0pLaz008lT5nQCl0OwM6kiziTWGFPKbKQ"
+      },
+      "client_confirm_hex": "cbd7126b0f2bf6e872e66563c23c31e6aa237a74e07f3552da4c977bed05e5eb",
+      "client_nonce_hex": "24fcfc845c36397efbeb60f6f6520760913e1fdd3d158fe290ceeda252a86cec",
+      "client_proof_hex": "829ffba0d9013f1153558bb8a9c7490d70cef864ab07f1ba82589a6dca767b6f",
+      "credential_signature_hex": "5f2ef8156bd373367228727f4dbe128792059b2a3aa02be28d74026c1f0ffb4f92d7c35af31aead7e5578c72722e9340df702d257378eb7b76bd26c42ccf0c02",
+      "device_name": "Alice's phone",
+      "device_signature_hex": "7152c23365e9f53435d88ffab3021d2a882208cbb73d6c8094f19592c5a91b2355a35ea729706d334520659823858bc05a49d5f5664490047d137e72703fc60b",
+      "host_confirm_hex": "8b5281345cdad0aa540e851bc4383c13df2f3ef3f18d4dd4fd6c598562644cdd",
+      "host_name": "Living Room PC",
+      "host_nonce_hex": "caf0fe21754ae1011a3517042cb3c1930fe23bb7923661b35599003e904d41c7",
+      "host_signature_hex": "8ddb54f127f6439f8d2e1930fd57815f38dd0e3eb4c1c8fabb40465a10411667eabbcb0ee55e8f18e5fb3760b7838c379e4a04628cb0075680ba93ae1dac2b0c",
+      "pairing_id": "pair_9dec2ef7253431a9e77dfafa98d92b39",
+      "pairing_secret_hex": "114d91e253466e4d292dacf4d3c953e674029743b033a922ce24d61853ca6ca4",
+      "scopes": [
+        "chat",
+        "models.read"
+      ],
+      "t0_hex": "fc5de2b8b6388487c05a1c83a7e80b3069e02e8d60157067c5786e9a0584c988",
+      "t_hex": "01f9e80e20b47d89cd5bf9aef75e8e6dfee16f91b4c4520793cb116f67661b08"
+    },
+    "spake2_valid_agreement": {
+      "key_hex": "601f91ecb2e5133d65226270e37855a1d596e4cc6284e0063fb42984538594c0",
+      "msg_a_hex": "41ac7cf0c1d3e02c58541c84280320e415d6a0a7992ae7bb186172ed42c73cb86a",
+      "msg_b_hex": "42c66f57b53b7608cdd12c8eb7599f17d7c3dd2da1b6699c3f89be020cda4660bd"
+    }
+  }
+}

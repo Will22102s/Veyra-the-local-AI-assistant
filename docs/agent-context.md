@@ -4,13 +4,18 @@
 > Keep this file current at the end of every phase and after major decisions.
 > Instructions are model-independent; do not assume a particular coding model.
 
-## 0. Resume snapshot (2026-12-25)
+## 0. Resume snapshot (2026-12-26)
 
 - **Phase 1 Wave 1A in progress — M0 COMPLETE (2026-12-24; external CI closure
   2026-12-25); WP-R1 (P1-M2-01) COMPLETE (2026-12-25); WP-R2 (P1-M1-04/P1-M1-05 storage
-  baseline + docs reconciliation) COMPLETE (2026-12-25); owner decisions recorded 2026-12-25
-  — D-15 approved, D-22 approved, D-07 conditionally approved (Option A SQLCipher direction;
-  NOT closed; ADR-0011 remains Proposed).** The Cargo workspace exists: ten library crates +
+  baseline + docs reconciliation) COMPLETE (2026-12-25); S-2/WP-R3B pairing/TLS/local-admin
+  investigation COMPLETE (2026-12-26) — CONDITIONAL GO (55/55 isolated harness tests +
+  38/38 independent Python reference checks; host-first confirmation retained/offline-
+  enumeration hypothesis retracted; ADR-0010 remains Proposed; D-06 and D-21 remain OPEN;
+  spake2 RUSTSEC-2026-0620/provider/schema/contract/native conditions; no production
+  pairing/TLS/auth code); owner decisions recorded 2026-12-25 — D-15 approved, D-22
+  approved, D-07 conditionally approved (Option A SQLCipher direction; NOT closed;
+  ADR-0011 remains Proposed).** The Cargo workspace exists: ten library crates +
   two binaries (ADR-0001), `Cargo.lock`, `rust-toolchain.toml` (MSRV 1.95.0), `deny.toml`,
   `clippy.toml`, `LICENSE`, `NOTICE`, `THIRD_PARTY_NOTICES.md`, `licenses/` verbatim upstream
   texts, architecture guard tests, CI/release workflows, the M0 report
@@ -36,9 +41,13 @@
   testing-only `MockBackend` and shared contract suite passing on mock (19 inference tests
   [reviews/PHASE_1_WP_R1_M2_RECOVERY_REPORT.md](reviews/PHASE_1_WP_R1_M2_RECOVERY_REPORT.md)).
   **S-1/S-3 spike reports complete** (conditional GO/recommendation; ADR-0009/0011 remain
-  Proposed; D-05 open; D-07 conditionally approved but not closed); **S-2 research findings
-  partial** (no executed test vectors, no go/no-go; ADR-0010/D-06/D-21 open; D-22 approved
-  2026-12-25 with implementation pending). **M1 and M2 are not complete**; no production
+  Proposed; D-05 open; D-07 conditionally approved but not closed); **S-2/WP-R3B
+  investigation complete (2026-12-26) — CONDITIONAL GO** ([reviews/WP_R3B report](reviews/WP_R3B_S2_PAIRING_TLS_COMPLETION_REPORT.md);
+  isolated harness 55/55 + independent Python reference 38/38; fixtures under
+  `docs/reviews/fixtures/`; host-first confirmation retained; `spake2 0.4.0` fails cargo-deny
+  advisories `RUSTSEC-2026-0620`/curve25519-dalek 4.1.3; provider `aws-lc-rs` unvalidated;
+  D-06/D-21 OPEN; ADR-0010 Proposed; D-22 approved 2026-12-25 implementation pending; no
+  production pairing/TLS/auth code). **M1 and M2 are not complete**; no production
   llama.cpp adapter, pairing implementation, `StorageCipher`/database encryption, engine, host
   service, CLI commands or UI exist. Remote M0 CI run #1 (`51626324679`) on commit `8ffe06c`
   concluded `success` (attempt 4; six executed jobs succeeded, two skipped by design);
@@ -49,7 +58,8 @@
   successful (owner-confirmed) — see
   [reviews/CI_CLIPPY_REMEDIATION.md](reviews/CI_CLIPPY_REMEDIATION.md).** M1-06 local
   implementation/verification is complete with conditions; its commit is not yet pushed and
-  remote CI for M1-06 is not yet verified. See the owner decision record
+  remote CI for M1-06 is not yet verified. WP-R3B report/fixture commit is local, not pushed;
+  remote CI pending. See the owner decision record
   [reviews/SECURITY_DECISIONS_APPROVAL_RECORD.md](reviews/SECURITY_DECISIONS_APPROVAL_RECORD.md)
   and pre-approval brief
   [reviews/SECURITY_OWNER_DECISION_BRIEF.md](reviews/SECURITY_OWNER_DECISION_BRIEF.md).
@@ -99,9 +109,10 @@
   **Wave 1B (M3) is NOT YET
   authorized** — starts after M2 and M1 schema freeze (S-3 complete; D-07 conditions closed
   and ADR-0011 accepted), with D-18 provisional constants before M3-08. **Milestones M4–M7
-  remain gated** by their listed spikes/decisions (S-1 + D-05 before M4; S-2 + D-06 + D-21
-  before M6; M1-06 conditions and D-22 implementation at M6/M7; D-09 before M5-07). **Phase 1
-  completion is NOT YET authorized.** See [PHASE_0_READINESS.md](PHASE_0_READINESS.md) §5
+  remain gated** by their listed spikes/decisions (S-1 + D-05 before M4; **S-2/WP-R3B
+  evidence complete with CONDITIONAL GO (2026-12-26), D-06 + D-21 still OPEN and ADR-0010
+  Proposed before M6**, plus WP-R3B conditions; M1-06 conditions and D-22 implementation at
+  M6/M7; D-09 before M5-07). **Phase 1 completion is NOT YET authorized.** See [PHASE_0_READINESS.md](PHASE_0_READINESS.md) §5
   and [PHASE_1_BACKLOG.md](PHASE_1_BACKLOG.md) for gates.
 - **Remaining gates:** **D-07 conditionally approved 2026-12-25 but NOT closed — mandatory
   conditions (exact licensing/notice/deny verification, activation/lockfile pin, key-check/
@@ -110,8 +121,12 @@
   D-15 approved and D-22 approved 2026-12-25; M1-06 D-15 storage implementation complete
   with conditions (Windows ACL-hardened fallback, macOS ACL check, native Windows/macOS
   keychain evidence, M6-02 unlock UX outstanding); D-22 implementation remains M6/M7;
-  S-1 + D-05 before M4 (+ D-04 packaging); S-2 + D-06 + D-21 before M6; D-09 before M5-07;
-  D-18 before M3-08. Phase 2 decisions D-08, D-10, D-12, D-16…D-20, D-24 remain open. See
+  S-1 + D-05 before M4 (+ D-04 packaging); **S-2/WP-R3B complete CONDITIONAL GO (2026-12-26),
+  D-06 + D-21 still OPEN; WP-R3B conditions (spake2 RUSTSEC-2026-0620/PAKE audit, aws-lc-rs/
+  provider validation, memory-only pairing schema, contract/DTO alignment, secret DTO/
+  zeroization, local-admin host pinning/reset bootstrap, client one-shot/no-retry, native
+  evidence) before M6**; D-09 before M5-07; D-18 before M3-08. Phase 2 decisions D-08, D-10,
+  D-12, D-16…D-20, D-24 remain open. See
   [OPEN_DECISIONS.md](OPEN_DECISIONS.md) (D-01…D-24). P1-DEC-04 resolved in M0 (edition
   2024, MSRV 1.95, toolchain 1.95.0, stable 1.100.1 CI).
 - **Addendum + closure review + owner approvals complete (2026-12-24):** [MODEL_SELECTION_AND_ONBOARDING.md](MODEL_SELECTION_AND_ONBOARDING.md)
@@ -125,9 +140,10 @@
   pairing/TLS crypto + local-admin auth prototype (before M6), S-3 SQLCipher vs AEAD
   (**before M1-04 schema v1 freeze** / M7 / real user data). S-1 and S-3 spike reports are
   complete (2026-12-25; ADR-0009/0011 remain Proposed — D-05 open; D-07 conditionally
-  approved Option A direction but NOT closed; mandatory conditions outstanding); S-2 research
-  findings are partial (no executed test vectors, no go/no-go; D-06/D-21 open; D-22 approved
-  2026-12-25, implementation pending).
+  approved Option A direction but NOT closed; mandatory conditions outstanding); **S-2/WP-R3B
+  investigation complete (2026-12-26) — CONDITIONAL GO** (55/55 isolated harness + 38/38
+  independent Python reference; conditions listed; D-06/D-21 OPEN; ADR-0010 Proposed; D-22
+  approved 2026-12-25, implementation pending).
 - **Phase 1 task list:** [PHASE_1_BACKLOG.md](PHASE_1_BACKLOG.md) (M0–M7).
 - **Environment observed at M0:** Linux x86_64 (Ubuntu 26.04.1 local; CI baseline Ubuntu
   24.04), 8 logical CPUs, 18 GiB RAM, NVIDIA GeForce MX250 (2 GiB VRAM), Rust 1.95.0 pinned
@@ -260,9 +276,11 @@ provisional, unfrozen, plaintext-at-rest baseline (2026-12-25); **M1-06 D-15 sec
 implementation is complete with conditions (2026-12-25)** — see
 [reviews/PHASE_1_M1_06_PLATFORM_SECRET_STORAGE_REPORT.md](reviews/PHASE_1_M1_06_PLATFORM_SECRET_STORAGE_REPORT.md).
 **M1 and M2 are not complete** (M1 remains blocked on the D-07/schema-freeze gate and M1-06
-conditions; M2 S-2 partial; ADR-0009/0010/0011 remain Proposed; D-07 conditionally approved
-but NOT closed). Owner decisions were recorded 2026-12-25: **D-15 approved, D-22 approved,
-D-07 conditionally approved** — see
+conditions; **S-2/WP-R3B investigation is complete (2026-12-26) with CONDITIONAL GO —
+see [reviews/WP_R3B report](reviews/WP_R3B_S2_PAIRING_TLS_COMPLETION_REPORT.md)**; ADR-0009/
+0010/0011 remain Proposed; D-06 and D-21 remain OPEN; D-07 conditionally approved but NOT
+closed). Owner decisions were recorded 2026-12-25: **D-15 approved, D-22 approved, D-07
+conditionally approved** — see
 [reviews/SECURITY_DECISIONS_APPROVAL_RECORD.md](reviews/SECURITY_DECISIONS_APPROVAL_RECORD.md);
 no database encryption/recovery implementation is authorized by that record.
 
@@ -272,10 +290,12 @@ enabling Windows file fallback (currently fail-closed) and native Windows 11 mac
 keychain/fallback evidence (M7-06); macOS extended-ACL checking; M6-02 passphrase-strength
 and unlock UX; D-22 host-key reset/revocation/re-pair/recovery implementation remains M6/M7;
 resolve the schema-visible `host_identity.key_storage` label/key-metadata question before
-schema v1 freeze. **Recommended next work package (requires a separate authorized prompt; do
-not begin without it): executed S-2/WP-R3 pairing/TLS/local-admin spike evidence**, which
-remains required before M6 and D-06/D-21 closure; or a separate owner-approved task to close
-the M1-06 Windows ACL/hardening and native evidence conditions. Before any SQLCipher/M7-01
+schema v1 freeze. **S-2/WP-R3B is now complete (2026-12-26) with CONDITIONAL GO** — next
+owner actions: push M1-06 and WP-R3B commits + verify remote CI (owner handles all pushes);
+review report/conditions and decide D-06/D-21; resolve the `spake2` RUSTSEC-2026-0620 advisory
+and TLS `aws-lc-rs` provider/build validation; reconcile memory-only pairing schema and
+contract/DTO additions; close WP-R3B and M1-06 conditions before M6. **No M6/Wave 1B/M4–M7
+work is authorized.** Before any SQLCipher/M7-01
 activation, complete D-07 condition 7 (key-check and cryptographic hardening design),
 activate/pin the dependency, run `cargo-deny` (WP-R3A local 0.22.2 check passed; remote CI
 must verify), verify `sqlcipher-src 422.0.0` is not graphed by default-feature CI, and
@@ -285,7 +305,9 @@ until D-07 is closed and ADR-0011 accepted. D-06/D-21 remain open.
 Gates: D-07 conditionally approved but NOT closed — mandatory conditions + ADR-0011
 acceptance before schema v1 freeze / real user data / M7 (current live database is plaintext
 at rest and stores no real user data; no `StorageCipher` exists); S-1 + D-05 before M4;
-S-2 + D-06 + D-21 before M6; D-15/D-22 approved 2026-12-25 — M1-06 storage implementation
+**S-2/WP-R3B complete CONDITIONAL GO (2026-12-26), but D-06 + D-21 remain OPEN and WP-R3B
+conditions (PAKE advisory/provider/schema/contract/UX/native evidence) must close before
+M6**; D-15/D-22 approved 2026-12-25 — M1-06 storage implementation
 complete with conditions, D-22 and M6-02/M6/M7 remain; D-09 before M5-07; D-18 before M3-08.
 Read
 [PHASE_1_BACKLOG.md](PHASE_1_BACKLOG.md),

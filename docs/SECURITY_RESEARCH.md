@@ -79,7 +79,7 @@ Cascading Failures · ASI09 Human-Agent Trust Exploitation · ASI10 Rogue Agents
 An attacker on the same LAN (passive sniffing, ARP spoofing, rogue mDNS responder, malicious
 client) or a device that was paired and later lost/stolen.
 
-### 3.2 Design (proposed, spike S-2 to finalize)
+### 3.2 Design (proposed; S-2 findings + WP-R3B completion evidence 2026-12-26)
 
 - **Transport:** TLS 1.3 via `rustls` (the TLS stack does not use OpenSSL; however the
   conditionally approved D-07 Option A SQLCipher direction links OpenSSL/`libcrypto` on
@@ -126,11 +126,62 @@ client) or a device that was paired and later lost/stolen.
 - **Remote access:** not enabled. If ever added, it must be explicit, separately designed
   (relay/Tunnel with end-to-end keys) and never default.
 
+**WP-R3B S-2 completion update (2026-12-26; [report](reviews/WP_R3B_S2_PAIRING_TLS_COMPLETION_REPORT.md); D-06/D-21 remain OPEN, ADR-0010 Proposed):**
+
+- **Host-first confirmation retained:** `host_confirm` stays in the claim response; the
+  client verifies host signature and host confirmation before sending client confirmation/
+  device signature. The draft hypothesis that early `host_confirm` enabled offline 10^6-code
+  enumeration was disproven (SPAKE2 binds the claimant's blinded guess; one online guess per
+  claim; harness A8 + independent 10^6 sweeps). Atomic per-claim attempt accounting (≤5
+  evaluated claims, lock on fifth failure, sixth rejected) is the controlling bound.
+- **Code-mode `shared_ctx` excludes `pairing_id`** (client does not know it before claim);
+  T/signatures/confirmations bind it. Confirm request binds pending claim with `host_nonce`
+  (stale confirms rejected without aborting a newer claim); claim response exposes
+  `protocol_version`; fresh host nonce/SPAKE2 scalar per claim; strict canonical
+  LP/LPList/UTF-8/base64url/hex validation; credential signature binds v/protocol/host/
+  device/name/scopes/paired_at.
+- **Client checks:** verify all echoed fields, QR equality, host_id/SPKI relations, granted
+  scopes subset of requested, host signature/confirmation, credential signature and derived device_id
+  before persistence; one-shot code entry/no auto-retry against rogue-host one-guess-per-
+  execution; code-mode provisional TLS scoped to pairing and no auto-pin after response loss;
+  pin/host_id mismatch hard-fails with no TOFU.
+- **Recovery/identity (D-22):** startup compares key-derived public/HostId/SPKI against
+  `host_identity` row and fails closed on mismatch/rollback (no upsert overwrite or silent
+  keygen); key-without-row rebuilds metadata; cert repair preserves SPKI; explicit OS-local
+  authenticated reset (bootstrap when key/local-admin credential unavailable remains an owner
+  decision) creates new key/HostId/SPKI, revokes devices/sessions/grants/challenges/windows,
+  rotates local-admin state, requires fresh device key re-pair; no central escrow/backdoor;
+  optional encrypted identity backup future; keys separate; data vs identity restoration
+  distinct.
+- **Memory-only/schema:** pairing secret/short code/K/proofs/MACs remain memory-only; schema
+  v1 `pairing_session.secret_hash`/`short_code_hash` conflicts with D-15 and must not be
+  populated; reconcile before schema freeze/M6 (schema v1 unfrozen; D-07 not closed).
+  Secret-bearing DTOs need redaction/no Debug leakage/zeroization; M6 requirements.
+- **Dependencies/provider:** `spake2 0.4.0` is unaudited/non-constant-time, accepts
+  degenerate compressed points without subgroup checks (wrapper needed), has no password
+  zeroization/state serialization, and pulls `curve25519-dalek 4.1.3` which fails cargo-deny
+  with RUSTSEC-2026-0620 (AVX-512 backend; affected 1.1.0–5.0.0); `spake2 0.5.0-pre.0`
+  resolves 5.1.0 but is a prerelease needing RNG adaptation. TLS tests executed on Linux
+  loopback rustls 0.23.49 with `ring`; `aws-lc-rs`/CMake/PQ unvalidated. D-06 must select
+  resolved PAKE/provider dependencies before M6; no production dependency added.
+- **Local admin (D-21 open):** loopback alone rejected; Option A token must only be sent
+  after client pins host SPKI/host_id (loopback port squatting); 32-byte CSPRNG token,
+  SecretStore/D-15 fallback, rotation/revocation/recovery, never logs/argv/WebView/SQLite;
+  UDS/named-pipe options need squatting/ACL/peer/server-identity protections; same-user
+  malware residual; reset bootstrap/recovery owner decision. E6/E7 are provisional policy
+  model tests, not D-21 validation.
+- **Evidence/limits:** isolated harness 55/55 tests, Python reference 38/38 checks; no
+  native Windows/macOS/mobile, no real HTTP/body/timing/DB/keychain/LAN tests, no formal
+  crypto audit; TLS1.2 feature enabled only for negative client in harness; production must
+  compile out; no production pairing/TLS/auth code exists.
+
 ### 3.3 Open items
 
-- Final TLS/SPAKE2 transcript and certificate format (spike S-2, ADR-0010), including
-  SPKI-in-transcript binding, nonce/TTL/clock-skew values, token vs mTLS/DPoP, and
-  certificate rotation/repair.
+- Final TLS/SPAKE2 transcript and certificate format (S-2 + WP-R3B evidence; ADR-0010
+  Proposed; D-06 OPEN), including SPKI-in-transcript binding, canonical encoding/transcript,
+  host-first confirmation, additive claim/confirm fields, nonce/TTL/clock-skew/token vs
+  mTLS/DPoP, certificate rotation/repair, PAKE/provider dependency resolution (spake2
+  advisory/audit), and client/host-local-admin UX; see WP-R3B completion report.
 - **Local-admin authentication (D-21):** pairing start, delete-all, host.admin, local-path
   import and security-sensitive settings require an explicit OS-user-bound credential
   (SecretStore/Unix peer credential/named-pipe ACL); loopback alone is not authentication.

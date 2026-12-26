@@ -99,12 +99,82 @@ after planned Phase 1–2 controls.
 | ID | Threat | Vector | Impact | Mitigations | Residual |
 |---|---|---|---|---|---|
 | T-01 | Unauthorized client connects to host | LAN scan of open port; weak/missing auth | Critical | Loopback default; LAN opt-in; TLS; device keys; per-request scope checks; no default password | Low after controls; port is reachable on LAN when enabled |
-| T-02 | Pairing hijack / MITM | Rogue mDNS/host, intercept pairing, guess short code | Critical | QR carries host SPKI + high-entropy secret; pinned TLS; SPAKE2 for short codes; 5-min single-use window; ≤5 attempts; user confirms device on host | Low–Medium (user may scan wrong QR; UI must show host name/fingerprint) |
-| T-03 | Replay of captured requests/tokens | Sniffing LAN, stolen token | High | TLS 1.3; short-lived session tokens; device challenge-response; revocation | Low |
+| T-02 | Pairing hijack / MITM | Rogue mDNS/host, intercept pairing, guess short code | Critical | QR carries host SPKI + high-entropy secret; pinned TLS before proof; SPAKE2 for short codes with host-first `host_confirm`; atomic per-claim ≤5 attempts/single-use window; host_name/SPKI display; one-shot client code entry/no auto-retry; no offline 10^6 oracle (WP-R3B verified SPAKE2 binds the claimant's blinded guess; see §5.1.1) | Low–Medium (user may scan wrong QR; rogue host gets one online guess per client attempt; window lockout DoS; UI must show host name/fingerprint; host-side confirmation decision pending) |
+| T-03 | Replay of captured requests/tokens | Sniffing LAN, stolen token | High | TLS 1.3; single-use pairing window with `host_nonce` pending-claim binding; single-use 60 s challenge; 30 min absolute/10 min idle tokens; server-authoritative monotonic TTLs; immediate revocation/SSE close; no client timestamps | Low–Medium (bearer token theft usable until TTL/revocation; SSE must revalidate; clock rollback must not extend TTLs) |
 | T-04 | Malicious paired device abuses scopes | Compromised client, over-broad default scopes | High | Least-privilege default scopes; per-device revocation; host admin actions restricted to local admin; audit | Medium (paired device is semi-trusted by design) |
-| T-05 | DoS against host (flood, huge bodies, many turns) | LAN client, malformed requests | Medium | Body limits, timeouts, rate limits, bounded queues, per-device quotas, cancellation | Medium |
+| T-05 | DoS against host (flood, huge bodies, many turns) | LAN client, malformed requests | Medium | Body limits, timeouts, rate limits, bounded queues, per-device quotas, cancellation; WP-R3B: bounded pairing/challenge/session tables, claim deadline, 5-attempt lockout, malformed flood rate-limited without consuming attempts, loopback soft limits/backoff to avoid admin lockout | Medium (attacker can lock a pairing window; rate-limit/body numbers tunable; audit flood) |
 | T-06 | mDNS information leak / spoofing | Passive sniffing, rogue responder | Low–Medium | Minimal TXT data; discovery never grants trust; pinning/QR verification | Low |
 | T-07 | Accidental internet exposure | User enables port forwarding/UPnP; misconfig | High | No UPnP; LAN bind only; remote exposure not implemented; docs warn; bind display in status | Low–Medium (user-controlled network) |
+
+### 5.1.1 WP-R3B S-2 pairing/TLS/auth findings (2026-12-26)
+
+Reference: [WP-R3B completion report](reviews/WP_R3B_S2_PAIRING_TLS_COMPLETION_REPORT.md).
+ADR-0010 remains Proposed; D-06/D-21 remain OPEN; D-22 approved policy/implementation pending;
+D-15/M1-06 conditions unchanged.
+
+- **Retracted hypothesis:** early `host_confirm` in the claim response is **not** an offline
+  6-digit enumeration oracle for `spake2 0.4.0`; one claim tests at most the candidate used
+  to blind the claimant's `X`, so the ≤5 atomic attempt rule is the controlling online bound
+  (harness A8; independent A1/A2 10^6 sweeps). Host-first confirmation is retained; deferral
+  is rejected because it would reverse client/host assurance and let a rogue host collect
+  client confirmations/device signatures before proving code knowledge.
+- **Client-side rogue-host amplification:** a fake code-mode host can spend one online guess
+  per SPAKE2 execution because the client has no pre-shared pin. Client must treat the code
+  as one-shot, destroy it on failed host confirmation, disable automatic retry/cached-code
+  reuse, show host name/SPKI fingerprint, and re-enter/re-scan only on explicit user action.
+- **Code-mode provisional TLS and response loss:** provisional cert acceptance must still
+  strictly validate a single Ed25519 certificate, exact RFC 8410 SPKI DER, TLS 1.3
+  CertificateVerify and SPKI/response/host-key equality; it is scoped only to pairing
+  claim/confirm and must never be reused for normal API/auth. Code-mode loss of the confirm
+  response before host_confirm/credential verification requires a fresh pairing window (no
+  auto-pin of observed SPKI); QR response-loss recovery may use deterministic `device_id`
+  re-auth only after host pin verification.
+- **Attempt/state atomicity:** `confirm` must carry pending-claim binding (`host_nonce`);
+  stale/cross-claim confirm must not abort a newer claim; fresh host nonce and SPAKE2 scalar
+  per claim; malformed syntax does not consume attempts; one attempt per evaluated claim;
+  failed/timed-out confirm does not double-count; fifth failure locks, sixth rejects;
+  generic errors; `pairing_unavailable` only host-level; atomic consume/register/audit.
+- **Secret handling:** pairing secret/short code/K/proofs/MACs/device-signature are memory-
+  only; current schema `pairing_session.secret_hash NOT NULL`/`short_code_hash` conflicts
+  with D-15 and is a real offline 10^6-code verifier risk until reconciled/left unpopulated;
+  secret-bearing DTOs currently derive `Debug`/`Clone` and plain `String` — custom redaction,
+  no cloning/serialization to generic values, no request/response body logging, zeroization
+  on every transition, and `spake2` password-buffer zeroization limitations must be addressed
+  before M6. Audit/log canary tests are required (WP-R3B model canary passed but is not a
+  full DB/WAL/log scan).
+- **Dependency/PAKE risk:** `spake2 0.4.0` is unaudited, documented non-constant-time,
+  accepts arbitrary decompressible points without subgroup/identity checks, has no state
+  serialization/zeroization, and pulls `curve25519-dalek 4.1.3` which fails `cargo deny`
+  with **RUSTSEC-2026-0620** (AVX-512 backend arithmetic bug; affected 1.1.0–5.0.0). The
+  harness's protocol wrapper unblinds/rejects identity/torsion points but is not production
+  code. `spake2 0.5.0-pre.0` resolves 5.1.0 but is a prerelease requiring `rand_core 0.10`
+  adaptation. Resolve D-06 PAKE/provider dependencies before M6; do not waive silently.
+- **Provider evidence:** actual TLS tests are Linux loopback rustls 0.23.49 with `ring`;
+  `aws-lc-rs`/CMake/PQ hybrid not built locally. Production provider must be chosen,
+  `tls12` compiled out/verified in feature graph, no key log/tickets/0-RTT, ALPN `http/1.1`,
+  strict due SPKI verifier; `ring::default_provider()` deprecated/no PQ is a documented
+  trade-off if chosen.
+- **Host identity/startup (D-22):** missing key with row, or key/public/HostId/SPKI mismatch
+  against `host_identity` (including rollback), fails closed; no upsert overwrite/silent
+  keygen. Key-without-row rebuilds metadata all devices re-pair; cert repair same key/SPKI;
+  explicit OS-local authenticated reset when key/local-admin credential unavailable (must
+  not create loopback/remote reset backdoor); fresh device key required on re-pair (proposed
+  owner confirmation); no central escrow; optional encrypted identity backup future; keys
+  separate; data vs identity restoration distinct.
+- **Local-admin loopback squatting:** Option A token must only be sent after client verifies/
+  pins host SPKI/`host_id`; otherwise a different local user/process can bind the loopback
+  port/take `vla_` token. UDS/named-pipe options need path/symlink/first-instance/ACL/peer-
+  credential/server-identity protections. D-21 remains OPEN; loopback alone rejected;
+  same-OS-user malware remains T-40 residual.
+- **Auth contract:** challenge/token separated from pairing, challenge_id+nonce+host+device+
+  protocol bound, generic 401, hash-only tokens, SSE revalidation/revocation, scope/live
+  checks, clock rollback/monotonic timers, bounded challenge/session tables, token never in
+  URLs/logs; contract DTO changes pending D-06/M6.
+- **Cross-protocol/domain separation:** host key signs TLS CertificateVerify, pairing
+  host_signature, and credential with distinct labels; auth signature uses direct
+  domain-prefixed input; host/device ID derivations domain-separated; test B7 mutates 15 T
+  fields, B5b rejects small-order keys, B6 covers credential/auth/domain separation. No
+  custom primitive invented; no formal proof/constant-time claim.
 
 ### 5.2 Model supply chain and ingestion
 
@@ -165,9 +235,9 @@ after planned Phase 1–2 controls.
 | T-56 | Voice transcript leakage | Transcripts stored/logged like text; audio exported unintentionally | High | Transcripts follow conversation storage/encryption/export rules; audio excluded from export/logs by default; redaction tests; explicit retention | Low–Medium |
 | T-57 | Download resume/integrity tampering or partial registration | Manipulated `.part` file/validator; crash mid-install | High | Pinned revision + expected size + SHA-256/LFS OID verification after resume (ETag only an optimization); staging path containment; atomic registration only after verification; no auto-retry on hash mismatch; redirect Authorization stripping | Low |
 | T-58 | Selection UI accessibility/social engineering: confusing rating or confirmation | Misleading "Best match", dark-pattern confirm, swipe-only on mobile | Medium | Relative ratings + reasons/confidence; explicit confirm with model/license/size/estimates; accessible list view and keyboard/arrow alternatives; no pre-checked license acceptance | Low–Medium |
-| T-59 | Local-process loopback abuse of admin endpoints | Any local process/user connects to 127.0.0.1 and calls pairing start, delete-all, host.admin, local import or security-sensitive settings | High | Explicit local-admin authentication (D-21: OS-user-bound credential/peer cred/named-pipe ACL), never loopback alone; negative tests for non-admin loopback refusal; threat-modeled local-process actor; D-22 local-admin reset must require local-admin authentication | Low–Medium (same-user malware remains OS-level risk) |
-| T-60 | QR/pairing-secret exposure or over-broad pairing scopes | Shoulder-surf/screenshot of QR during 5-min window; device granted too many scopes | Medium | Single-use short-lived local-admin-gated window; host-side confirmation; QR not logged; scope selection at pairing with least-privilege defaults; audit | Low |
-| T-61 | Host/device key loss, keychain wipe, key compromise or certificate expiry | OS keychain reset, disk reinstall, lost device, rotation not implemented | High | **D-22 approved 2026-12-25:** no central escrow/undocumented backdoor; host key mismatch fails closed; explicit local-admin reset creates a new key, HostId and SPKI; paired devices revoked and must re-pair; optional user-controlled encrypted identity backup future; keep data/host/device/backup keys separate; distinguish data restoration from host identity restoration; implementation/tests pending M6/M7 | Medium (loss can force re-pair; encrypted data may be unrecoverable; implementation pending) |
+| T-59 | Local-process loopback abuse of admin endpoints | Any local process/user connects to 127.0.0.1 and calls pairing start, delete-all, host.admin, local import or security-sensitive settings | High | Explicit local-admin authentication (D-21: OS-user-bound credential/peer cred/named-pipe ACL), never loopback alone; WP-R3B: Option A requires client host SPKI/`host_id` pinning before sending token (loopback port-squatting defense), 32-byte CSPRNG token/host binding/rotation, never logs/argv/WebView/SQLite; UDS/named-pipe squatting/ACL/server-identity protections; negative tests; D-22 reset requires OS-local auth; D-21 still OPEN | Low–Medium (same-user malware/OS compromise remains; native OS peer-credential/token delivery not verified) |
+| T-60 | QR/pairing-secret exposure or over-broad pairing scopes | Shoulder-surf/screenshot of QR during 5-min window; device granted too many scopes | Medium | Single-use short-lived local-admin-gated window; host-side confirmation decision pending; QR/secret/code memory-only, not logged/persisted; scope selection at pairing with least-privilege defaults; strict host_name/address validation/sanitization; audit | Low–Medium (QR bearer secret until expiry; shared-screen risk; host-side confirm UX unresolved) |
+| T-61 | Host/device key loss, keychain wipe, key compromise or certificate expiry | OS keychain reset, disk reinstall, lost device, rotation not implemented | High | **D-22 approved 2026-12-25:** no central escrow/undocumented backdoor; host key mismatch/missing-key-with-row fails closed (WP-R3B startup consistency/no upsert); explicit OS-local authenticated reset creates a new key, HostId and SPKI; paired devices revoked and require fresh-key re-pair; cert repair same key/SPKI; local-admin token rotation; optional user-controlled encrypted identity backup future; data/host/device/backup keys separate; data vs identity restoration distinct; `VYRKEY01` rollback residual; implementation/tests pending M6/M7 | Medium (loss can force re-pair; data may be unrecoverable; implementation pending; reset bootstrap UX open) |
 | T-62 | Local import path abuse / arbitrary host file read | Remote `models.manage` client asks host to import an arbitrary local path | High | Local-path import restricted to local admin or configured import directory; remote clients upload to staging only; canonicalize/contain paths; audit; tests | Low |
 
 ### Owner decision update (2026-12-25)
@@ -233,6 +303,24 @@ after planned Phase 1–2 controls.
    approving a harmful action.
 10. Local network infrastructure (router, Wi-Fi) is not actively hostile beyond what TLS and
     pinning defend against.
+11. The host OS user owns and protects the local-admin credential and host pin; local-admin
+    clients verify/pin the host SPKI and `host_id` before sending a token or device proof
+    (WP-R3B; D-21 mechanism still open).
+12. The user verifies the host name/SPKI fingerprint/QR from the real host; code entry is
+    one-shot, user-entered, and not auto-retried/reused by the client (rogue-host retry
+    amplification mitigation).
+13. Server-authoritative TTLs/idle timeouts use monotonic elapsed timers (wall-clock rollback
+    must not extend pairing/challenge/token lifetimes); host and clients have working clocks
+    for display/audit.
+14. Pairing secrets, short code, SPAKE2 state/`K`, proofs and confirmation MACs are never
+    persisted; DB schema/log/export/backup separation is enforced by implementation tests
+    before real user data (D-07 not closed; schema v1 unfrozen).
+15. `spake2`/TLS provider and new crypto dependencies are reviewed, advisory-clean and
+    license-approved for the selected production versions before M6; no audit/timing/
+    zeroization claims are inferred from spike tests.
+16. OS-local host-identity reset/bootstrap can be authenticated without a loopback/remote
+    backdoor when the host key or local-admin credential is missing/unavailable (owner
+    decision required).
 
 ## 7. Out of scope (for this preliminary model)
 

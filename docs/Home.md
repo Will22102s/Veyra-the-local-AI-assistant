@@ -93,6 +93,8 @@ inference, user-controlled data, hardware-aware model recommendations and intero
 - [[reviews/SECURITY_DECISIONS_APPROVAL_RECORD|Security decisions approval record]] — 2026-12-25: **D-15 approved, D-22 approved, D-07 conditionally approved (Option A SQLCipher direction; NOT closed; ADR-0011 remains Proposed; schema v1 unfrozen)**; SQLCipher candidate licensing audit (SQLCipher/SQLite/LibTomCrypt/wrapper/OpenSSL), verbatim notice structure (`THIRD_PARTY_NOTICES.md`, `licenses/`), narrow `deny.toml` exception, remaining technical/licensing gates, risks and readiness assessment
 - [[reviews/CI_CLIPPY_REMEDIATION|CI Clippy remediation report]] — 2026-12-25: Rust 1.100.1 Clippy failures remediated (`testing.rs` redundant borrow + `assert_is_empty` test assertions across 13 files); fmt/Clippy/193 tests/docs/cargo-deny passed on Rust 1.100.1 and 1.95.0; remediation commit `4c5bd3d` pushed by owner and remote CI verified successful (owner-confirmed)
 - [[reviews/PHASE_1_M1_06_PLATFORM_SECRET_STORAGE_REPORT|Phase 1 M1-06 platform secret storage report]] — 2026-12-25: **M1-06 complete with conditions** — OS keychain adapters (Windows Credential Manager/macOS Keychain/Linux Secret Service), explicit `VYRSMET1`/`VYRKEY01` Argon2id + XChaCha20-Poly1305 wrapped fallback, fail-closed selection, capability reporting, tests (including real Linux Secret Service round-trip); dependencies/notices updated; Windows file fallback ACL hardening, macOS ACL check, native Windows/macOS evidence and M6-02 UX remain conditions; D-07 unchanged/not closed
+- [[reviews/S-2_DEVICE_PAIRING_TLS_SPIKE|S-2 device pairing/TLS spike report]] — 2026-12-25 original findings + 2026-12-26 WP-R3B errata (host-first confirmation retained; offline-enumeration hypothesis retracted; shared_ctx excludes pairing_id; confirm binds host_nonce; auth/contract proposals; ADR-0010 Proposed; D-06/D-21 Open)
+- [[reviews/WP_R3B_S2_PAIRING_TLS_COMPLETION_REPORT|WP-R3B S-2 pairing/TLS completion report]] — 2026-12-26: **S-2 investigation complete — CONDITIONAL GO**; 55/55 isolated protocol/TLS harness tests + 38/38 independent Python reference checks; fixture JSON + manifest; independent A1/A2/A3 reviews; host-first SPAKE2 confirmation; host_nonce claim binding; canonical/credential/auth/client checks; TLS1.3/SPKI Linux ring evidence; conditions: spake2 RUSTSEC-2026-0620/PAKE audit, aws-lc-rs/provider validation, memory-only pairing schema reconciliation, secret DTO/zeroization, local-admin host pinning/reset bootstrap, client one-shot/no-retry, native platform evidence; D-06/D-21 OPEN; ADR-0010 Proposed; no production pairing code
 
 - [[phases/PHASE_0_FOUNDATION|Phase 0 — Foundation, Research & Architectural Blueprint]] — complete 2026-12-24
 
@@ -134,19 +136,25 @@ No paid API, Graphify Cloud or external upload is enabled.
   closure review and owner approvals.** All required documents, research notes, ADRs (20 files:
   14 accepted, 6 proposed) and governance registers exist; verification performed (see
   [[status/CURRENT_STATUS]]).
-- **Wave 1A in progress (2026-12-25): M0 complete; WP-R1 and WP-R2 complete; M1-06 complete
-  with conditions; M1 and M2 not complete.** M1-04/M1-05 provisional storage baseline is
+- **Wave 1A in progress (2026-12-26): M0 complete; WP-R1 and WP-R2 complete; M1-06 complete
+  with conditions; S-2/WP-R3B investigation complete with CONDITIONAL GO; M1 and M2 not
+  complete.** M1-04/M1-05 provisional storage baseline is
   unfrozen and plaintext at rest; M1-06 D-15 secret-storage implementation is complete with
   conditions (OS adapters, explicit wrapped fallback, fail-closed selection, tests; Windows
   file fallback ACL hardening, macOS ACL check, native Windows/macOS evidence and M6-02 UX
   remain). **Owner decisions recorded 2026-12-25: D-15 approved, D-22 approved, D-07
   conditionally approved (Option A SQLCipher direction; NOT closed; ADR-0011 remains
-  Proposed; schema v1 unfrozen).** Wave 1B (M3) starts after M2 and the M1 schema freeze
+  Proposed; schema v1 unfrozen).** **WP-R3B (2026-12-26):** S-2 investigation complete
+  (CONDITIONAL GO; 55/55 harness tests, 38/38 independent Python reference; host-first
+  confirmation; PAKE advisory `RUSTSEC-2026-0620`, provider/schema/contract/UX/native
+  conditions; **D-06/D-21 remain OPEN; ADR-0010 Proposed; no pairing implementation**).
+  Wave 1B (M3) starts after M2 and the M1 schema freeze
   (S-3 complete; D-07 mandatory conditions resolved and ADR-0011 accepted) and D-18
   provisional constants; M4/M5/M6/M7 and Phase 1 completion remain gated by S-1/D-05 (M4),
-  S-2/D-06/D-21 (M6), D-07 conditions + ADR-0011 acceptance (schema freeze/M7), and M1-06
-  conditions/D-22 M6/M7 work. See [[reviews/SECURITY_DECISIONS_APPROVAL_RECORD]] and
-  [[reviews/PHASE_1_M1_06_PLATFORM_SECRET_STORAGE_REPORT]].
+  S-2/WP-R3B/D-06/D-21 (M6), D-07 conditions + ADR-0011 acceptance (schema freeze/M7), and M1-06
+  conditions/D-22 M6/M7 work. See [[reviews/SECURITY_DECISIONS_APPROVAL_RECORD]],
+  [[reviews/PHASE_1_M1_06_PLATFORM_SECRET_STORAGE_REPORT]] and
+  [[reviews/WP_R3B_S2_PAIRING_TLS_COMPLETION_REPORT]].
 - **Verdict: PHASE 0 FINALIZED — PHASE 1 PARTIALLY AUTHORIZED** (M0 now complete with
   conditions). See [[PHASE_0_READINESS]] §5, [[reviews/PHASE_0_FINALIZATION_REPORT]] and
   [[reviews/PHASE_1_M0_COMPLETION_REPORT]].

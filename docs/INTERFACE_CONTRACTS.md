@@ -796,8 +796,13 @@ request; the mechanism is finalized in D-21/M6. Paired LAN devices never receive
 authority. Spike S-2 ([S-2_DEVICE_PAIRING_TLS_SPIKE.md](reviews/S-2_DEVICE_PAIRING_TLS_SPIKE.md))
 proposes a loopback-only local-admin token kept in `SecretStore` with constant-time compare
 and a future Unix-socket/named-pipe peer-credential option; this is a recommendation only,
-not an accepted decision. The `POST /v1/auth/*` session bootstrap endpoints above are
-tracked from S-2 and must be finalized under D-06/M6 before pairing/session code is written.
+not an accepted decision. **WP-R3B (2026-12-26):** D-21 remains OPEN; any local-admin client
+using a token MUST verify/pin the host SPKI and `host_id` before sending it (loopback port
+squatting/MITM mitigation); OS peer-credential IPC options must also protect against
+socket/pipe squatting and verify server identity; reset/recovery and token lifecycle remain
+owner decisions. The `POST /v1/auth/*` session bootstrap endpoints above are tracked from
+S-2 and must be finalized under D-06/M6 before pairing/session code is written; WP-R3B
+proposes concrete shapes in §5.5.2 (pending D-06/D-21).
 
 **Security-sensitive settings:** changing LAN exposure, bind address/interface, retention or
 logging policy requires `host.admin` or local-admin authentication, not a default paired
@@ -919,7 +924,12 @@ Stable codes (all 43):
   `integrity_mismatch`, `runtime_load_failed`, `voice_model_missing`, `selection_stale`,
   `storage_path_invalid`, `local_admin_required`, `origin_device_mismatch`,
   `hash_source_unavailable`.
-- Pairing (additive, S-2 gap; pending D-06): `pairing_failed`, `pairing_unavailable`.
+- Pairing (additive, S-2/WP-R3B; pending D-06): `pairing_failed`, `pairing_unavailable`.
+  `pairing_failed` (403) is the generic failure for window/claim/confirm rejection (unknown/
+  expired/locked/consumed/wrong proof/wrong code/duplicate/replay) with no details; malformed
+  syntax is 422 `validation_failed` before window lookup; `pairing_unavailable` (403) is
+  reserved for host-level pairing disabled/unavailable, not a window-state oracle. Exact
+  error-body/header equality and rate-limit semantics remain M6 tests.
 
 HTTP status mapping (`ErrorCode::http_status`): 422 for validation and most
 selection/format/license/preflight/integrity/path/stale/hash-source/no-candidate errors plus
@@ -938,10 +948,15 @@ selection/format/license/preflight/integrity/path/stale/hash-source/no-candidate
 ### 5.5 Pairing messages (shape)
 
 These are the v1 shapes implemented in `veyra-protocol/src/pairing.rs` (format/length
-validation only; no pairing cryptography exists yet). Pairing window lifecycle, TLS suite,
-SPAKE2 group and canonical transcript are proposed by spike S-2
-([S-2_DEVICE_PAIRING_TLS_SPIKE.md](reviews/S-2_DEVICE_PAIRING_TLS_SPIKE.md)) and remain
-subject to D-06 / ADR-0010 before M6 pairing code is written.
+validation only; no pairing cryptography or endpoints exist yet). Pairing window lifecycle,
+TLS suite, SPAKE2 group and canonical transcript are proposed by spike S-2
+([S-2_DEVICE_PAIRING_TLS_SPIKE.md](reviews/S-2_DEVICE_PAIRING_TLS_SPIKE.md)) with WP-R3B
+completion evidence ([WP_R3B_S2_PAIRING_TLS_COMPLETION_REPORT.md](reviews/WP_R3B_S2_PAIRING_TLS_COMPLETION_REPORT.md));
+they remain subject to D-06 / ADR-0010 before M6 pairing code is written. **WP-R3B retains
+host-first confirmation (`host_confirm` stays in the claim response)** and adds proposed
+additive fields/validation in §5.5.3; no non-additive relocation is proposed. Existing
+`pairing.rs` validation is charset/length-only and must be tightened with strict canonical
+decoding before M6.
 
 ```json
 // POST /v1/pairing/start request (local admin only)
@@ -1045,6 +1060,129 @@ subject to D-06 / ADR-0010 before M6 pairing code is written.
   at most five attempts, single-use pairing state, and immediate revocation. All of these
   remain proposals until D-06/ADR-0010; `pairing_failed` and `pairing_unavailable` are the
   additive wire codes reserved for these flows.
+
+### 5.5.2 Session bootstrap authentication contract (WP-R3B proposal; pending D-06)
+
+**Status:** proposal only; endpoints are not implemented. D-06/D-21 remain open. Pairing
+claim/confirm and routine device auth are distinct: pairing uses the short-lived window
+secret/SPAKE2 and issues only a non-secret signed device credential; routine auth requires an
+already-paired device key and issues a short-lived bearer session token.
+
+`POST /v1/auth/challenge` (TLS-only; no bearer/device session required):
+
+```json
+// request
+{ "v": 1, "device_id": "dev_<32 lowercase hex>" }
+
+// response 200
+{
+  "v": 1,
+  "challenge_id": "chl_<32 lowercase hex>",
+  "nonce": "<43-char unpadded base64url: 32 bytes>",
+  "expires_at": "2026-12-26T12:00:00.000Z",
+  "host_id": "host_<32 lowercase hex>",
+  "protocol_version": "1.0"
+}
+```
+
+- Challenge nonce is 32 CSPRNG bytes; single-use; TTL 60 s; stored in memory with
+  `device_id`; bounded per device/global; rate-limited. Unknown and revoked devices receive
+  an indistinguishable nonce-shaped response; token exchange returns generic `unauthenticated`.
+- Device-origin binding: signed input below binds host, device, challenge, nonce and version.
+
+`POST /v1/auth/token` (TLS-only):
+
+```json
+// request
+{
+  "v": 1,
+  "device_id": "dev_<32 lowercase hex>",
+  "challenge_id": "chl_<32 lowercase hex>",
+  "signature": "<86-char unpadded base64url: 64-byte Ed25519 signature>"
+}
+
+// response 200
+{
+  "v": 1,
+  "token": "vst_<43-char unpadded base64url: 32 random bytes>",
+  "token_type": "Bearer",
+  "expires_at": "2026-12-26T12:30:00.000Z",
+  "idle_timeout_seconds": 600,
+  "scopes": ["chat", "models.read"],
+  "host_id": "host_<32 lowercase hex>",
+  "protocol_version": "1.0"
+}
+```
+
+- Signed bytes (WP-R3B correction; direct Ed25519 over the canonical input, no extra label):
+  `LP("veyra-auth-v1") || LP(host_id) || LP(device_id) || LP(challenge_id) || LP(nonce32) ||
+  LP(protocol_version)`. `LP(x) = u16_be(len(x)) || x`; `LP([1])` for `v=1` if included.
+- Challenge is consumed atomically; expired/replayed/revoked/unknown/wrong-signature all
+  yield generic 401 `unauthenticated` (no enumeration/details); malformed input 422
+  `validation_failed`; rate limits 429 `rate_limited`.
+- Token is opaque 32-byte `vst_`; server stores only `SHA-256(token)`; absolute TTL 30 min,
+  idle 10 min (server-authoritative; monotonic timers recommended; wall clock display/audit
+  only); live device/scope check per request; scope changes/revocation invalidate immediately;
+  device revocation also invalidates pending challenges/sessions, revokes permission grants
+  and closes SSE streams (SSE must revalidate periodically); host restart invalidates
+  in-memory sessions/challenges; tokens only in `Authorization` header, never URLs/logs;
+  `Cache-Control: no-store` recommended. Pairing never issues a bearer token.
+- Idempotency/retry: challenge/token are single-use non-idempotent state transitions; a retry
+  after consumption returns generic 401 and requires a new challenge (and a new pairing window
+  for claim/confirm). POST bodies are bounded; rate limits/body caps are M6-tunable.
+
+### 5.5.3 WP-R3B pairing/TLS/auth errata and proposed refinements (pending D-06)
+
+These remain **proposals for D-06**; no production DTO/endpoint code was changed in WP-R3B.
+See [the WP-R3B report](reviews/WP_R3B_S2_PAIRING_TLS_COMPLETION_REPORT.md) §3–§9 for the
+byte-exact grammar, test evidence and conditions.
+
+1. **Host-first confirmation retained:** `host_confirm` stays in `PairingClaimResponse`;
+   the client verifies `host_signature` and `host_confirm` before sending `confirm`. The
+   WP-R3B draft's offline-enumeration hypothesis was disproven by SPAKE2 algebra, A8,
+   A1/A2 10^6-candidate sweeps and crate source; do not relocate `host_confirm` (no
+   non-additive v1 change).
+2. **Additive fields (proposed):** claim response adds `protocol_version` (`"1.0"`, and
+   `host_nonce` is fresh per evaluated claim); confirm request adds `host_nonce` (32 bytes)
+   binding the pending claim so a stale/cross-claim confirm is rejected without aborting the
+   current claim. `PairingClaimResponse` currently requires `host_confirm`; `PairingConfirmResponse`
+   currently has no `host_confirm`; keep that shape, add the fields above, and validate all
+   fields strictly.
+3. **SPAKE2 shared context:** excludes `pairing_id` (a code-mode client does not know it
+   before claim); includes `v`, protocol version, mode, SPKI hash, client nonce, device pub,
+   device name and requested scopes. `T` binds pairing id, host id/public key/SPKI/host name,
+   host/client nonces, device key/name, requested/granted scopes and both 33-byte SPAKE2
+   messages; absent mode messages are `LP(empty)`. Use domain-separated LP labels and
+   strict canonical base64url/hex/UTF-8/list encoding.
+4. **Credential signature:** bind `v` (`LP([1])`), `protocol_version`, `host_id`, `device_id`,
+   `device_pub`, `device_name`, canonical scopes and canonical RFC 3339 `paired_at`; verify
+   all fields/derived `device_id` before client persistence. Credential remains non-secret;
+   host DB is authority.
+5. **State/attempt policy:** one active window; TTL 60–600 s default 300; one pending claim
+   with 60 s claim deadline; each evaluated claim consumes one attempt; QR wrong proof/code
+   claim each consume one; failed/timed-out confirm consumes no second attempt and reopens
+   if attempts remain; lock at 5 failed attempts; 6th rejected; malformed syntax is 422
+   before window lookup and consumes no attempt; new start/admin cancel/restart closes/zeroizes;
+   generic `pairing_failed` for window failures; `pairing_unavailable` only host-level
+   disabled/unavailable.
+6. **Identity/recovery:** verify startup key-derived public key, `HostId` and SPKI against
+   `host_identity` row; fail closed on missing key+row or mismatch/rollback (no upsert
+   overwrite); regenerate cert from same key for repair; explicit local-admin reset creates
+   new key/HostId/SPKI, revokes devices/sessions/grants/challenges/windows, audits, requires
+   re-pair; client pin mismatch hard-fails (no TOFU/auto-repin); re-pair requires a **fresh
+   device key** (reject a key matching any active or revoked device; owner confirm); QR
+   response-loss may re-auth only after host pin verification; code-mode response loss
+   requires a fresh window; pairing secrets/code/`K` remain memory-only (do not populate
+   `pairing_session.secret_hash`/`short_code_hash`).
+7. **Local-admin host pinning:** any local-admin client must verify/pin host SPKI and
+   `host_id` before sending `vla_`; loopback alone is never authentication; D-21 mechanism
+   remains open.
+8. **TLS/verification:** TLS 1.3-only (production compile out TLS1.2), ALPN `http/1.1`, no
+   tickets/0-RTT/keylog, no plaintext listener; strict one-cert Ed25519 SPKI pin verifier with
+   `verify_tls12_signature` fail-closed; provisional code-mode cert acceptance only for
+   pairing bootstrap and strict certificate/key checks apply; `aws-lc-rs` provider/build and
+   SPAKE2 dependency (`spake2 0.4.0` RUSTSEC-2026-0620; unaudited/non-constant-time)
+   remain D-06 conditions. No production implementation is claimed.
 
 ### 5.6 Versioning rules
 

@@ -347,16 +347,25 @@ Key boundaries:
 - **Discovery:** mDNS/DNS-SD service `_veyra._tcp.local` advertising host ID, protocol major
   version, pairing-required flag and capabilities. Manual `host:port` entry is always
   available. TXT records contain no personal data.
-- **Pairing:** host opens a 5-minute, single-use pairing window (requires local-admin auth);
-  displays QR (addresses, host ID, SPKI fingerprint, high-entropy pairing secret) and a short
-  code. Client proves possession of the secret (QR) or runs SPAKE2 (code; SPKI/cert
-  fingerprint bound into transcript); both exchange long-term device public keys and issue a
-  device credential bound to the host identity. Scopes are granted at pairing (defaults
-  exclude admin/device management/data export).
-- **Sessions:** short-lived session tokens bound to the device identity (single-use nonce,
-  server-authoritative TTL/idle timeout, clock-skew tolerance; scope changes and revocation
-  take effect immediately); capability negotiation on connect; explicit disconnect;
-  revocation removes the device, its grants and its sessions.
+- **Pairing (WP-R3B S-2 completion 2026-12-26 — pending D-06/D-21 owner decisions):** host
+  opens a single-use 60–600 s (default 300 s) window requiring LocalAdmin auth and displays
+  QR (addresses, host ID, SPKI fingerprint, 256-bit pairing secret) and a 6-digit code; QR
+  client pins host SPKI before proving the secret; code client runs SPAKE2 with SPKI/identity/
+  transcript binding and host-first confirmation (`host_confirm` in claim, verified before
+  client confirm). A fresh `host_nonce` binds the pending claim/confirm; stale confirms are
+  rejected. Both paths exchange long-term device public keys (fresh device key on re-pair),
+  grant least-privilege scopes and issue a host-signed non-secret device credential. Pairing
+  secrets/short code/K/pending state are memory-only (schema `short_code_hash` conflict must
+  be reconciled before freeze); no bearer token is issued by pairing. See
+  [WP-R3B report](reviews/WP_R3B_S2_PAIRING_TLS_COMPLETION_REPORT.md); ADR-0010 remains
+  Proposed, D-06/D-21 open, no production pairing code exists.
+- **Sessions:** after pairing, device proves possession of its key over a single-use 60 s
+  challenge including host/device/challenge/nonce/protocol binding; short-lived opaque bearer
+  tokens whose SHA-256 only is stored (30 min absolute/10 min idle, server monotonic clock;
+  protocol_version-bound); scope changes and revocation take effect immediately; revocation
+  invalidates challenges/sessions/grants and closes SSE; capability negotiation on connect;
+  explicit disconnect; no tokens in URLs/logs. `/v1/auth/*` shapes are proposed in
+  INTERFACE_CONTRACTS §5.5.2 pending D-06; no endpoint implementation exists.
 - **Streaming:** `POST /v1/conversations/{id}/turns` returns a `turn_id`; client opens
   `GET /v1/turns/{turn_id}/events` (SSE) with `Last-Event-ID` resume (bounded replay buffer +
   `turn_state` fallback). Host-level events use `GET /v1/events`. Cancellation and permission

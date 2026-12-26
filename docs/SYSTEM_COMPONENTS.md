@@ -286,9 +286,17 @@ platform code is where conditional compilation concentrates.
 
 - Compose concrete storage, platform, inference, hardware, models and engine.
 - HTTP/TLS server: routing, request validation, authn/authz middleware, rate limiting,
-  body limits, SSE streaming, error mapping.
-- Pairing subsystem: pairing window, QR payload, SPAKE2/code flow, device credential issue.
-- Device registry and session management: scopes, revocation, audit.
+  body limits, SSE streaming, error mapping. **WP-R3B (2026-12-26, proposal only; no
+  production code):** TLS 1.3-only strict SPKI-pinned listener, `/v1/auth/challenge` and
+  `/v1/auth/token` contract shapes in INTERFACE_CONTRACTS §5.5.2, local-admin separate
+  OS-local channel (D-21 open; host pinning before token), monotonic TTLs/SSE revalidation.
+- Pairing subsystem: host-first confirmation with memory-only window/short-code/SPAKE2
+  state, fresh per-claim `host_nonce`, `host_nonce` pending-claim binding in confirm,
+  strict canonical transcript/client checks, fresh device key re-pair, no bearer token from
+  pairing; D-06/D-21 gates and WP-R3B conditions apply. **Pairing/auth/TLS are not yet
+  implemented.**
+- Device registry and session management: scopes, revocation, audit, hash-only session
+  tokens, live revocation/challenge invalidation; no schema migration changed in WP-R3B.
 - mDNS advertisement and manual address reporting.
 - Turn orchestration glue: create turn, spawn engine task, fan out events to SSE
   subscribers, handle permission decisions from clients, cancel.

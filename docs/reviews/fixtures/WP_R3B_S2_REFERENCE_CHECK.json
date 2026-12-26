@@ -1,0 +1,5 @@
+{
+  "checks": 38,
+  "status": "ok",
+  "note": "Independent Python recomputation of canonical encodings, IDs, SPKI hashes, HMACs, Ed25519 signatures and RFC 8032 vector; SPAKE2 agreement cross-checked in Rust harness only."
+}
