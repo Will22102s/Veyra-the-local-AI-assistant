@@ -1,16 +1,22 @@
 //! OS services and platform abstractions: paths, OS identity, secure random, platform
-//! capability reporting, secret-storage port support and logging.
+//! capability reporting, secret-storage implementations and logging.
 //!
-//! M0 provides the logging initialization scaffold ([`logging::init_logging`]). The
-//! non-gated M1-06 platform foundations live in [`paths`], [`os_info`],
-//! [`secure_random`], [`capabilities`] and [`secret_store`].
+//! M0 provides the logging initialization scaffold ([`logging::init_logging`]).
+//! M1-06 platform services live in [`paths`], [`os_info`], [`secure_random`],
+//! [`capabilities`] and [`secret_store`].
 //!
-//! **D-15 gate:** OS keychain/Secret Service integration, file-based fallback storage and
-//! the headless secure-storage fallback UX are not implemented. [`secret_store`] ships
-//! only the fail-closed [`secret_store::UnavailableSecretStore`], and
-//! [`capabilities::PlatformCapabilities::detect`] honestly reports `SecureStorage` as
-//! `Unsupported` on every OS in this milestone. No keyring or secret-service dependency
-//! is added and no plaintext key files are created.
+//! **D-15 implementation:** [`secret_store`] provides [`secret_store::OsKeychainSecretStore`]
+//! (Windows Credential Manager, macOS Keychain, Linux Secret Service through
+//! `keyring-core` and platform-native store crates behind the default-on `keychain`
+//! feature), the explicit passphrase-protected [`secret_store::FileFallbackSecretStore`]
+//! (Argon2id + XChaCha20-Poly1305, owner-only files outside `SQLite`, Linux/macOS), and
+//! fail-closed selection through [`secret_store::select_platform_secret_store`].
+//! Production storage fails closed with no approved key source; there is no
+//! automatic plaintext fallback or development unencrypted mode. Pairing secrets
+//! remain memory-only. Windows file fallback is intentionally disabled pending
+//! owner-only ACL/reparse-point hardening; Windows uses Credential Manager as its
+//! primary mechanism. D-07 database encryption / `SQLCipher` / schema freeze remain
+//! out of scope, and D-22 reset/recovery flows remain M6/M7 work.
 //!
 //! This crate is the single place for `cfg(target_os)` OS APIs and contains no `unsafe`.
 

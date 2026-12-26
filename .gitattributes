@@ -8,3 +8,8 @@
 # diff --check false positives on their upstream formatting.
 licenses/openssl/AUTHORS.md -whitespace conflict-marker-size=1
 licenses/sqlcipher/LICENSE-libtomcrypt -whitespace
+licenses/keyring-core/* -text -whitespace
+licenses/windows-native-keyring-store/* -text -whitespace
+licenses/apple-native-keyring-store/* -text -whitespace
+licenses/zbus-secret-service-keyring-store/* -text -whitespace
+licenses/rustix/* -text -whitespace

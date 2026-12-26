@@ -126,6 +126,19 @@ impl Paths {
     pub fn models_dir(&self) -> PathBuf {
         self.models.clone()
     }
+
+    /// Returns the default directory for the D-15 passphrase-wrapped secret-store
+    /// fallback.
+    ///
+    /// The directory lives under the application state directory, not under the
+    /// data directory containing the `SQLite` database; `FileFallbackSecretStore`
+    /// creates/verifies the `secrets` directory itself as owner-only `0700`. It
+    /// must be excluded from data exports, standard backups and model exports
+    /// (D-22 identity restoration is distinct from data restoration).
+    #[must_use]
+    pub fn secret_fallback_dir(&self) -> PathBuf {
+        self.state.join("secrets")
+    }
 }
 
 fn resolve_for_family<F>(family: OsFamily, get_env: &F) -> Result<Paths, PlatformError>

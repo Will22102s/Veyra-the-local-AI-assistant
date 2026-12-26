@@ -215,17 +215,21 @@ Feature flags are used for optional capability and build isolation, not for prod
 | `veyra-inference` | `mock` | dev/test | Deterministic mock runtime |
 | `veyra-models` | `huggingface` | on | HF Hub client |
 | `veyra-storage` | `sqlcipher` | off until D-07 | Encrypted database build (pulls OpenSSL/SQLCipher) |
-| `veyra-platform` | `keychain` | on | OS secure storage integration |
+| `veyra-platform` | `keychain` | on | OS secure storage integration (Windows Credential Manager/macOS Keychain/Linux Secret Service via keyring-rs components; M1-06 implemented; `--no-default-features` disables OS store and leaves explicit fallback/fail-closed behavior) |
 
 Rules: features are additive and never change wire formats; mutually exclusive backends use
 runtime configuration, not compile-time exclusivity; CI builds default and
 `--no-default-features` for core crates.
 
-**M0 status:** only `veyra-core`'s non-default `test-util` feature is declared (gates the
-deterministic test fakes so production builds cannot accidentally use them); the remaining
-features in the table are target contracts and enter with their consuming milestone.
-`cargo test --workspace --no-default-features` runs and passes on the skeleton. `sqlcipher`
-remains gated by S-3/D-07 (ADR-0011; ADR-0019).
+**Status (2026-12-25):** `veyra-core`'s non-default `test-util` feature and
+`veyra-platform`'s default-on `keychain` feature (M1-06) are implemented; `keychain` enables
+opt-in `keyring-core` plus target-specific native store crates, while
+`cargo test --workspace --no-default-features` runs across all members, but feature
+unification through `veyra-hostd`'s default `veyra-platform` dependency still enables the
+keychain feature in that workspace-wide build; the **platform-only**
+`cargo test -p veyra-platform --no-default-features` build verifies the keyring-free path
+(59 tests passed, 0 ignored). Remaining features in the table enter with their consuming
+milestone. `sqlcipher` remains gated by S-3/D-07 (ADR-0011; ADR-0019).
 
 ## 6. Async and concurrency conventions
 
@@ -318,8 +322,8 @@ remains gated by S-3/D-07 (ADR-0011; ADR-0019).
 | `futures-core` | 0.3.34 | `veyra-core`, `veyra-inference` | `Stream` trait for normalized inference streams |
 | `futures` | 0.3.34 (dev) | `veyra-core` tests | Stream/executor helpers in fakes and contract tests |
 | `serde` / `serde_json` | 1.0.230 (`derive`) / 1.0.157 | `veyra-core`, `veyra-protocol`, `veyra-platform`, `veyra-inference`, `veyra-storage`; dev `veyra-platform` | Domain/DTO serialization, golden fixtures, JSON tool arguments/selection payloads, storage JSON columns |
-| `sha2` | 0.11.3 | `veyra-core`, `veyra-storage` | Canonical model-identity hashing, dedicated content hashes, migration/archive checksums |
-| `hex` | 0.4.3 | `veyra-core`, `veyra-storage` | Lowercase hex encoding for hashes/IDs |
+| `sha2` | 0.11.3 | `veyra-core`, `veyra-storage`, `veyra-platform` (Linux/macOS fallback) | Canonical model-identity hashing, dedicated content hashes, migration/archive checksums, hashed fallback key filenames |
+| `hex` | 0.4.3 | `veyra-core`, `veyra-storage`, `veyra-platform` (Linux/Unix keyring encoding) | Lowercase hex encoding for hashes/IDs and UTF-8 `veyra-hex-v1:` Secret Service values |
 | `time` | 0.3.55 (`serde`, `formatting`, `parsing`, `macros`) | `veyra-core` | `Timestamp` RFC 3339 values restricted to years 1–9999 |
 | `uuid` | 1.30.0 (`serde`, **no `v7` feature**) | `veyra-core` | Parse/validate canonical UUIDv7 strings; generation goes through the injected `IdGenerator` port (`uuid`'s v7 generator is not used directly) |
 | `unicode-segmentation` | 1.14.0 | `veyra-core` | Grapheme-cluster validation of user-visible display names |
@@ -328,9 +332,26 @@ remains gated by S-3/D-07 (ADR-0011; ADR-0019).
 | `tempfile` | 3.27.0 (runtime in `veyra-storage` backup staging; dev elsewhere) | `veyra-storage` (private snapshot staging dir), `veyra-platform`/`veyra-storage` tests | Isolated temporary directories/databases |
 | `tokio` | 1.55.0 (`rt`, `macros`; dev) | `veyra-inference`, `veyra-storage` tests | Async test runtime only; libraries do not spawn their own runtimes |
 | `rusqlite` | 0.44.0 (`default-features = false`, `bundled`) | `veyra-storage` | SQLite system of record (ADR-0006); no SQLCipher feature before S-3/D-07 |
-| `chacha20poly1305` | 0.11.0 (`zeroize`) | `veyra-storage` | XChaCha20-Poly1305 backup/export archive encryption (M1-05, WP-R2; isolated from D-07 database encryption) |
-| `argon2` | 0.6.0 (`zeroize`) | `veyra-storage` | Argon2id passphrase derivation for backup/export archives (64 MiB/t3/p1 v1 profile) |
-| `zeroize` | 1.9.2 | `veyra-storage` | Zeroizing passphrase/key material in backup crypto |
+| `chacha20poly1305` | 0.11.0 (`zeroize`) | `veyra-storage`, `veyra-platform` (Linux/macOS target) | XChaCha20-Poly1305 backup/export archive encryption (M1-05, WP-R2; isolated from D-07 database encryption) and M1-06 secret-store metadata/envelope encryption |
+| `argon2` | 0.6.0 (`zeroize`) | `veyra-storage`, `veyra-platform` (Linux/macOS target) | Argon2id passphrase derivation for backup/export archives (64 MiB/t3/p1 v1 profile) and M1-06 fallback metadata KEK (64 MiB/t3/p1, Argon2id v0x13) |
+| `zeroize` | 1.9.2 | `veyra-storage`, `veyra-platform` | Zeroizing passphrase/key material in backup crypto, M1-06 fallback keys/DEKs/passphrases and keyring buffers |
+| `keyring-core` | 1.0.0 (`keychain` feature) | `veyra-platform` | Cross-platform keyring API; direct component selection (keyring-rs README recommends this for apps controlling stores) |
+| `windows-native-keyring-store` | 1.1.0 (`keychain` feature; Windows target) | `veyra-platform` | Windows Credential Manager generic credentials; explicit `persistence = "local"` and `/` target delimiter |
+| `apple-native-keyring-store` | 1.0.2 (`keychain` feature; macOS target, `keychain`) | `veyra-platform` | macOS login/User Keychain Services integration |
+| `zbus-secret-service-keyring-store` | 1.0.1 (`keychain` feature; Linux/other Unix target, `crypto-rust`) | `veyra-platform` | Linux Secret Service via D-Bus/zbus; pure-Rust crypto feature, no native libdbus linkage |
+| `rustix` | 1.1.7 (`fs`, `process`; Linux/macOS target) | `veyra-platform` | Safe Unix directory-fd (`openat`/`linkat`/`renameat`/`unlinkat`), `O_NOFOLLOW`/`O_NONBLOCK`, euid and permission checks for M1-06 fallback |
+
+M1-06 adds the keyring-rs component crates directly instead of the `keyring` 4.2.0 wrapper so
+Windows can request local (non-roaming) Credential Manager persistence; the direct components
+are those locked by the audited `keyring` 4.2.0 candidate. The change adds 71 packages to
+`Cargo.lock` (including transitive `zbus 5.19.0`, `secret-service 5.2.0`,
+`security-framework 3.7.0`, crypto/async helpers); all selected license expressions are
+allowlist-compatible (MIT/Apache/ISC; rustix's `Apache-2.0 WITH LLVM-exception` OR branch is
+satisfied by Apache-2.0/MIT), no new `deny.toml` exception was added, and
+`cargo deny check` passed on 2026-12-25. Direct license texts/provenance are in
+`licenses/` and `THIRD_PARTY_NOTICES.md`. MSRVs of the added dependencies are ≤1.95 and
+compile checks passed for Linux, Windows, and macOS targets (native Windows/macOS runtime
+evidence remains open).
 
 `rusqlite`, `chacha20poly1305`, `argon2`, `zeroize`, `tempfile` (runtime) and `getrandom` are now actually consumed by `veyra-storage` and resolved in `Cargo.lock` (WP-R2). No `sqlcipher` feature/dependency and no `StorageCipher` implementation exist (pending D-07/M7-01).
 

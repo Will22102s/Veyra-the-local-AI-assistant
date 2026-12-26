@@ -1,17 +1,16 @@
-//! Public-surface integration tests for the non-gated M1-06 platform foundations.
+//! Public-surface integration tests for M1-06 platform foundations.
 
 use std::ffi::OsString;
 use std::path::Path;
 
 use veyra_core::capabilities::PlatformCapabilityStatus;
 use veyra_core::ports::SecretStore;
-use veyra_platform::capabilities::{
-    PlatformCapabilities, PlatformCapability, detect_platform_capabilities,
-};
+use veyra_platform::capabilities::{PlatformCapabilities, PlatformCapability};
 use veyra_platform::os_info::{OsFamily, detect_os_family, detect_os_info};
 use veyra_platform::paths::Paths;
 use veyra_platform::secret_store::{
-    SECURE_STORAGE_GATED_REASON, SecretStoreCapability, UnavailableSecretStore,
+    FILE_FALLBACK_ACTIVE_REASON, OS_SECURE_STORAGE_UNAVAILABLE_REASON, SecretStoreCapability,
+    UnavailableSecretStore,
 };
 use veyra_platform::secure_random::SecureRandom;
 
@@ -28,6 +27,8 @@ fn paths_from_root_and_injected_environment_are_relative_to_data() {
     assert!(paths.models_dir().is_absolute());
     assert_eq!(paths.models_dir(), paths.data_dir().join("models"));
     assert!(paths.config_dir().starts_with(root));
+    assert!(paths.secret_fallback_dir().starts_with(paths.state_dir()));
+    assert!(!paths.secret_fallback_dir().starts_with(paths.data_dir()));
 
     let base = root.join("injected");
     let env = |key: &str| -> Option<OsString> {
@@ -50,6 +51,16 @@ fn paths_from_root_and_injected_environment_are_relative_to_data() {
             assert!(resolved.data_dir().is_absolute());
             assert_eq!(resolved.models_dir(), resolved.data_dir().join("models"));
             assert!(resolved.models_dir().starts_with(resolved.data_dir()));
+            assert!(
+                resolved
+                    .secret_fallback_dir()
+                    .starts_with(resolved.state_dir())
+            );
+            assert!(
+                !resolved
+                    .secret_fallback_dir()
+                    .starts_with(resolved.data_dir())
+            );
         }
         _ => {
             assert!(matches!(
@@ -104,13 +115,12 @@ fn secure_random_contract_holds() {
 
 #[test]
 fn linux_headless_capability_path_reports_secure_storage_unsupported() {
-    let report = detect_platform_capabilities();
-    assert_eq!(report, PlatformCapabilities::detect());
+    let report = PlatformCapabilities::detect_with_secret_capability(&SecretStoreCapability::None);
     assert_eq!(report.capabilities.len(), 9);
     assert_eq!(
         report.status_of(PlatformCapability::SecureStorage),
         Some(&PlatformCapabilityStatus::Unsupported {
-            reason: SECURE_STORAGE_GATED_REASON.to_owned()
+            reason: OS_SECURE_STORAGE_UNAVAILABLE_REASON.to_owned()
         })
     );
     let secure = report
@@ -121,7 +131,7 @@ fn linux_headless_capability_path_reports_secure_storage_unsupported() {
     assert_eq!(
         secure.status,
         PlatformCapabilityStatus::Unsupported {
-            reason: "OS secure storage is gated by D-15 and not implemented".to_owned()
+            reason: OS_SECURE_STORAGE_UNAVAILABLE_REASON.to_owned()
         }
     );
     assert!(
@@ -129,6 +139,32 @@ fn linux_headless_capability_path_reports_secure_storage_unsupported() {
             .capabilities
             .iter()
             .all(|item| item.status != PlatformCapabilityStatus::Supported)
+    );
+    for item in &report.capabilities {
+        if item.capability != PlatformCapability::SecureStorage {
+            assert_eq!(item.status, PlatformCapabilityStatus::Unknown);
+        }
+    }
+}
+
+#[test]
+fn explicit_file_fallback_capability_is_reported_as_fallback_active() {
+    let report =
+        PlatformCapabilities::detect_with_secret_capability(&SecretStoreCapability::FileFallback);
+    assert_eq!(
+        report.status_of(PlatformCapability::SecureStorage),
+        Some(&PlatformCapabilityStatus::Unsupported {
+            reason: FILE_FALLBACK_ACTIVE_REASON.to_owned()
+        })
+    );
+}
+
+#[cfg(not(feature = "keychain"))]
+#[test]
+fn default_detection_without_keychain_feature_matches_fail_closed_projection() {
+    assert_eq!(
+        veyra_platform::capabilities::detect_platform_capabilities(),
+        PlatformCapabilities::detect_with_secret_capability(&SecretStoreCapability::None)
     );
 }
 
@@ -141,7 +177,9 @@ fn unavailable_secret_store_fails_closed() {
     let error = store.get(&key).expect_err("get must fail");
     assert_eq!(
         error,
-        veyra_core::error::PlatformError::Unsupported(SECURE_STORAGE_GATED_REASON.to_owned())
+        veyra_core::error::PlatformError::Unsupported(
+            OS_SECURE_STORAGE_UNAVAILABLE_REASON.to_owned()
+        )
     );
     assert!(store.set(&key, &secret).is_err());
     assert!(store.delete(&key).is_err());

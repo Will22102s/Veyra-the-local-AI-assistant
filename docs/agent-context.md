@@ -25,9 +25,13 @@
   (no `StorageCipher` implementation, no SQLCipher feature/dependency; D-07 is conditionally
   approved but NOT closed, so schema v1 freeze and real user data remain blocked; 57 storage
   tests [reviews/PHASE_1_WP_R2_STORAGE_REPORT.md](reviews/PHASE_1_WP_R2_STORAGE_REPORT.md));
-  **193 workspace tests pass**; **M1-06 partial** — non-gated `veyra-platform` foundations
-  only (D-15 approved 2026-12-25; OS secure-storage backends and wrapped-key fallback
-  implementation pending); **M2-01 complete (WP-R1)** — `veyra-inference`: internal
+  **M1-06 complete with conditions (2026-12-25)** — `veyra-platform` implements OS
+  secure-storage adapters (Windows Credential Manager local persistence, macOS login
+  Keychain, Linux Secret Service), explicit `VYRSMET1`/`VYRKEY01` Argon2id + XChaCha20-Poly1305
+  wrapped file fallback (Linux/macOS; Windows fail-closed pending owner-only ACL hardening),
+  fail-closed selection, capability reporting, fake/mock and real Linux Secret Service tests
+  (see [reviews/PHASE_1_M1_06_PLATFORM_SECRET_STORAGE_REPORT.md](reviews/PHASE_1_M1_06_PLATFORM_SECRET_STORAGE_REPORT.md));
+  **M2-01 complete (WP-R1)** — `veyra-inference`: internal
   `RuntimeBackend`, pass-through `RuntimeManager` implementing `InferenceRuntime`,
   testing-only `MockBackend` and shared contract suite passing on mock (19 inference tests
   [reviews/PHASE_1_WP_R1_M2_RECOVERY_REPORT.md](reviews/PHASE_1_WP_R1_M2_RECOVERY_REPORT.md)).
@@ -40,11 +44,12 @@
   concluded `success` (attempt 4; six executed jobs succeeded, two skipped by design);
   `windows-2025` is a Windows Server 2025 proxy, not Windows 11 verification, and
   `macos-15` CI is not M7 native evidence. **CI run #2 (`51824249881`) on `d3385aa` failed
-  four Rust 1.100.1 quality jobs on Clippy while Rust 1.95.0 and cargo-deny passed; local
-  remediation (13 Rust files; commit prepared, not pushed) passes Rust 1.100.1/1.95.0 fmt,
-  Clippy, 193 tests (default and no-default), docs and cargo-deny — see
-  [reviews/CI_CLIPPY_REMEDIATION.md](reviews/CI_CLIPPY_REMEDIATION.md). Remote CI is NOT
-  fixed until the owner pushes and the new run succeeds; M1-06 was not started.** See the owner decision record
+  four Rust 1.100.1 quality jobs on Clippy while Rust 1.95.0 and cargo-deny passed; the
+  remediation commit (`4c5bd3d`) was pushed by the owner and remote CI was verified
+  successful (owner-confirmed) — see
+  [reviews/CI_CLIPPY_REMEDIATION.md](reviews/CI_CLIPPY_REMEDIATION.md).** M1-06 local
+  implementation/verification is complete with conditions; its commit is not yet pushed and
+  remote CI for M1-06 is not yet verified. See the owner decision record
   [reviews/SECURITY_DECISIONS_APPROVAL_RECORD.md](reviews/SECURITY_DECISIONS_APPROVAL_RECORD.md)
   and pre-approval brief
   [reviews/SECURITY_OWNER_DECISION_BRIEF.md](reviews/SECURITY_OWNER_DECISION_BRIEF.md).
@@ -59,8 +64,11 @@
   macOS Keychain, Linux Secret Service); fallback = versioned Argon2id +
   XChaCha20-Poly1305 passphrase-wrapped key in owner-only file outside DB; pairing secrets
   memory-only; production storage fails closed with no approved key source; plaintext is not
-  an ordinary production fallback; development-only unencrypted mode must be explicit and
-  separated from production builds. **D-22 approved** — no central escrow/undocumented
+  an ordinary production fallback; no development-only unencrypted mode is implemented.
+  **M1-06 storage implementation complete with conditions 2026-12-25** (Windows file
+  fallback fail-closed pending ACL hardening; macOS extended ACL check and native
+  Windows/macOS keychain evidence remain; M6-02 owns unlock UX/passphrase strength).
+  **D-22 approved** — no central escrow/undocumented
   backdoor; host key mismatch fails closed; explicit local-admin reset creates new key,
   HostId and SPKI; previously paired devices revoked and must re-pair; optional
   user-controlled encrypted identity backup future; keep database encryption, host identity,
@@ -84,20 +92,24 @@
   See [reviews/SECURITY_DECISIONS_APPROVAL_RECORD.md](reviews/SECURITY_DECISIONS_APPROVAL_RECORD.md).
 - **Authorization now:** M1 core, M2 runtime abstraction + spikes S-1/S-2/S-3 remain
   authorized according to their existing dependencies; WP-R1 completed P1-M2-01 and WP-R2
-  completed P1-M1-04/P1-M1-05 (provisional baseline; M1 remains incomplete — M1-06
-  implementation (D-15 approved 2026-12-25, OS backends/fallback pending) and schema freeze
-  (D-07 conditionally approved but NOT closed) are outstanding). **Wave 1B (M3) is NOT YET
+  completed P1-M1-04/P1-M1-05 (provisional baseline); **M1-06 secret-storage implementation
+  complete with conditions 2026-12-25**; M1 remains incomplete — schema freeze (D-07
+  conditionally approved but NOT closed) and M1-06 conditions (Windows ACL hardening, macOS
+  ACL check, native Windows/macOS keychain evidence, M6-02 unlock UX) are outstanding.
+  **Wave 1B (M3) is NOT YET
   authorized** — starts after M2 and M1 schema freeze (S-3 complete; D-07 conditions closed
   and ADR-0011 accepted), with D-18 provisional constants before M3-08. **Milestones M4–M7
   remain gated** by their listed spikes/decisions (S-1 + D-05 before M4; S-2 + D-06 + D-21
-  before M6; D-15/D-22 implementation at M1-06/M6/M7; D-09 before M5-07). **Phase 1
+  before M6; M1-06 conditions and D-22 implementation at M6/M7; D-09 before M5-07). **Phase 1
   completion is NOT YET authorized.** See [PHASE_0_READINESS.md](PHASE_0_READINESS.md) §5
   and [PHASE_1_BACKLOG.md](PHASE_1_BACKLOG.md) for gates.
 - **Remaining gates:** **D-07 conditionally approved 2026-12-25 but NOT closed — mandatory
   conditions (exact licensing/notice/deny verification, activation/lockfile pin, key-check/
   hardening design, Windows/macOS builds/M7-06 native evidence) and ADR-0011 acceptance
   remain before M1-04 schema v1 freeze, real user data and M7; schema v1 NOT frozen**;
-  D-15 approved and D-22 approved 2026-12-25 but implementation pending at M1-06/M6/M7;
+  D-15 approved and D-22 approved 2026-12-25; M1-06 D-15 storage implementation complete
+  with conditions (Windows ACL-hardened fallback, macOS ACL check, native Windows/macOS
+  keychain evidence, M6-02 unlock UX outstanding); D-22 implementation remains M6/M7;
   S-1 + D-05 before M4 (+ D-04 packaging); S-2 + D-06 + D-21 before M6; D-09 before M5-07;
   D-18 before M3-08. Phase 2 decisions D-08, D-10, D-12, D-16…D-20, D-24 remain open. See
   [OPEN_DECISIONS.md](OPEN_DECISIONS.md) (D-01…D-24). P1-DEC-04 resolved in M0 (edition
@@ -145,8 +157,9 @@ Quick Invoke and Companions are not Phase 1 targets.
   M0 scaffolding: `VeyraError` skeleton + `FakeClock`/`FakeIdGenerator` in `veyra-core`;
   `logging::init_logging` in `veyra-platform`. **Wave 1A update (2026-12-25):** `veyra-core`
   now holds the M1 domain types, ports and in-memory fakes; `veyra-protocol` holds the v1
-  DTO/event/SSE/error/pairing contracts; `veyra-platform` holds the non-gated path/OS-info/
-  secure-random/secret-store-unavailable foundations; `veyra-inference` holds the internal
+  DTO/event/SSE/error/pairing contracts; `veyra-platform` holds path/OS-info/secure-random/
+  capability reporting plus OS secure-storage secret storage and explicit D-15 wrapped
+  fallback (M1-06 complete with conditions); `veyra-inference` holds the internal
   `RuntimeBackend`, pass-through `RuntimeManager`, testing-only `MockBackend` and shared
   contract suite; `veyra-storage` holds the provisional unfrozen SQLite schema v1, migrations,
   repositories, export/passphrase archive baseline (plaintext at rest; no `StorageCipher`).
@@ -168,7 +181,8 @@ Quick Invoke and Companions are not Phase 1 targets.
   Option A SQLCipher direction 2026-12-25 but NOT closed (ADR-0011 remains Proposed;
   mandatory licensing/hardening/cross-platform conditions outstanding; schema v1 unfrozen;
   provisional baseline plaintext at rest, no `StorageCipher` implementation); D-15/D-22
-  approved 2026-12-25 with implementation pending.
+  approved 2026-12-25; M1-06 D-15 secret-storage implementation complete with conditions,
+  D-22 reset/recovery remains M6/M7.
 - **Security (accepted, ADR-0007):** deny-by-default tools/permissions, model output and
   model files untrusted, format allowlist (no pickle), pinned revisions + SHA-256/hash-source
   provenance, redacted logs, no telemetry by default. Closure review added: local-admin
@@ -212,6 +226,7 @@ Quick Invoke and Companions are not Phase 1 targets.
   [reviews/PHASE_1_M0_CLOSURE_UPDATE.md](reviews/PHASE_1_M0_CLOSURE_UPDATE.md),
   [reviews/SECURITY_OWNER_DECISION_BRIEF.md](reviews/SECURITY_OWNER_DECISION_BRIEF.md),
   [reviews/SECURITY_DECISIONS_APPROVAL_RECORD.md](reviews/SECURITY_DECISIONS_APPROVAL_RECORD.md),
+  [reviews/PHASE_1_M1_06_PLATFORM_SECRET_STORAGE_REPORT.md](reviews/PHASE_1_M1_06_PLATFORM_SECRET_STORAGE_REPORT.md),
   [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md), [licenses/README.md](../licenses/README.md),
   [status/CURRENT_STATUS.md](status/CURRENT_STATUS.md), [phases/PHASE_0_FOUNDATION.md](phases/PHASE_0_FOUNDATION.md)
 - Process: [ENGINEERING_CONVENTIONS.md](ENGINEERING_CONVENTIONS.md), [Home.md](Home.md)
@@ -241,39 +256,42 @@ Quick Invoke and Companions are not Phase 1 targets.
 ## 5. Next action
 
 M0 is complete; WP-R1 completed P1-M2-01 and WP-R2 completed P1-M1-04/P1-M1-05 as a
-provisional, unfrozen, plaintext-at-rest baseline (2026-12-25). **M1 and M2 are not complete**
-(M1-06 implementation pending although D-15 is approved; M2 S-2 partial; ADR-0009/0010/0011
-remain Proposed; D-07 conditionally approved but NOT closed). Owner decisions were recorded
-2026-12-25: **D-15 approved, D-22 approved, D-07 conditionally approved** — see
+provisional, unfrozen, plaintext-at-rest baseline (2026-12-25); **M1-06 D-15 secret-storage
+implementation is complete with conditions (2026-12-25)** — see
+[reviews/PHASE_1_M1_06_PLATFORM_SECRET_STORAGE_REPORT.md](reviews/PHASE_1_M1_06_PLATFORM_SECRET_STORAGE_REPORT.md).
+**M1 and M2 are not complete** (M1 remains blocked on the D-07/schema-freeze gate and M1-06
+conditions; M2 S-2 partial; ADR-0009/0010/0011 remain Proposed; D-07 conditionally approved
+but NOT closed). Owner decisions were recorded 2026-12-25: **D-15 approved, D-22 approved,
+D-07 conditionally approved** — see
 [reviews/SECURITY_DECISIONS_APPROVAL_RECORD.md](reviews/SECURITY_DECISIONS_APPROVAL_RECORD.md);
-no encryption/recovery implementation is authorized by that record.
+no database encryption/recovery implementation is authorized by that record.
 
-Recommended next implementation work (not yet started; do not begin without an authorized
-prompt): **M1-06 secure-storage implementation under the approved D-15 policy** — OS
-`SecretStore` backends (Windows appropriate native secure storage, macOS Keychain, Linux
-Secret Service), capability reporting, versioned Argon2id + XChaCha20-Poly1305
-passphrase-wrapped owner-only file fallback, fail-closed behavior, no ordinary plaintext
-production fallback, explicit development-only unencrypted separation, memory-only pairing
-secrets, and tests. **S-2/WP-R3 is deferred, not replaced:** S-2 executed pairing/TLS/
-local-admin evidence remains needed before M6 and D-06/D-21 closure, but is not a
-prerequisite for M1-06. M1-06 must not pre-empt open D-21/D-06/S-2 design (local-admin token
-storage is M6-02), and must resolve the schema-visible `host_identity.key_storage`
-label/key-metadata question for the approved fallback before schema v1 freeze; update the
-stale `crates/veyra-platform/src/secret_store.rs` D-15 gating comment in that package.
-Before any SQLCipher/M7-01 activation, complete D-07 condition 7 (key-check and
-cryptographic hardening design), activate/pin the dependency, run `cargo-deny` (unavailable
-locally; CI required), verify `sqlcipher-src 422.0.0` is not graphed by default-feature CI,
-and complete Windows/macOS builds plus M7-06 native evidence; schema v1 must remain unfrozen
+M1-06 remaining conditions/verification: owner push + remote CI verification of the M1-06
+commit (owner handles all pushes); Windows owner-only ACL/reparse-point hardening before
+enabling Windows file fallback (currently fail-closed) and native Windows 11 macOS 14+
+keychain/fallback evidence (M7-06); macOS extended-ACL checking; M6-02 passphrase-strength
+and unlock UX; D-22 host-key reset/revocation/re-pair/recovery implementation remains M6/M7;
+resolve the schema-visible `host_identity.key_storage` label/key-metadata question before
+schema v1 freeze. **Recommended next work package (requires a separate authorized prompt; do
+not begin without it): executed S-2/WP-R3 pairing/TLS/local-admin spike evidence**, which
+remains required before M6 and D-06/D-21 closure; or a separate owner-approved task to close
+the M1-06 Windows ACL/hardening and native evidence conditions. Before any SQLCipher/M7-01
+activation, complete D-07 condition 7 (key-check and cryptographic hardening design),
+activate/pin the dependency, run `cargo-deny` (WP-R3A local 0.22.2 check passed; remote CI
+must verify), verify `sqlcipher-src 422.0.0` is not graphed by default-feature CI, and
+complete Windows/macOS builds plus M7-06 native evidence; schema v1 must remain unfrozen
 until D-07 is closed and ADR-0011 accepted. D-06/D-21 remain open.
 
 Gates: D-07 conditionally approved but NOT closed — mandatory conditions + ADR-0011
 acceptance before schema v1 freeze / real user data / M7 (current live database is plaintext
 at rest and stores no real user data; no `StorageCipher` exists); S-1 + D-05 before M4;
-S-2 + D-06 + D-21 before M6; D-15/D-22 approved 2026-12-25 with implementation at
-M1-06/M6/M7; D-09 before M5-07; D-18 before M3-08. Read
+S-2 + D-06 + D-21 before M6; D-15/D-22 approved 2026-12-25 — M1-06 storage implementation
+complete with conditions, D-22 and M6-02/M6/M7 remain; D-09 before M5-07; D-18 before M3-08.
+Read
 [PHASE_1_BACKLOG.md](PHASE_1_BACKLOG.md),
 [reviews/SECURITY_DECISIONS_APPROVAL_RECORD.md](reviews/SECURITY_DECISIONS_APPROVAL_RECORD.md),
 [reviews/PHASE_1_WP_R2_STORAGE_REPORT.md](reviews/PHASE_1_WP_R2_STORAGE_REPORT.md),
+[reviews/PHASE_1_M1_06_PLATFORM_SECRET_STORAGE_REPORT.md](reviews/PHASE_1_M1_06_PLATFORM_SECRET_STORAGE_REPORT.md),
 [reviews/CI_CLIPPY_REMEDIATION.md](reviews/CI_CLIPPY_REMEDIATION.md),
 [reviews/PHASE_1_WP_R1_M2_RECOVERY_REPORT.md](reviews/PHASE_1_WP_R1_M2_RECOVERY_REPORT.md),
 [reviews/PHASE_1_WAVE_1A_RECOVERY_REPORT.md](reviews/PHASE_1_WAVE_1A_RECOVERY_REPORT.md),

@@ -16,7 +16,8 @@ repository = "https://github.com/Will22102s/Veyra-the-local-AI-assistant"
 publish = false
 
 [workspace.dependencies]
-# External dependencies. Versions are verified against crates.io on 2026-12-24;
+# External dependencies. Versions are verified against crates.io on 2026-12-24
+# (M0/Wave 1A) and 2026-12-25 (M1-06 keyring-rs components/rustix);
 # see docs/RUST_WORKSPACE_DESIGN.md §10 for the dependency shortlist and policy.
 # Workspace path dependencies are added here when a member first consumes them.
 veyra-core = { version = "0.1.0", path = "crates/veyra-core" }
@@ -42,6 +43,13 @@ argon2 = { version = "0.6.0", features = ["zeroize"] }
 zeroize = "1.9.2"
 tempfile = "3.27.0"
 tokio = { version = "1.55.0", features = ["rt", "macros"] }
+# M1-06 OS secure-storage ecosystem (keyring-rs components; direct store selection
+# lets Windows use local non-roaming credential persistence).
+keyring-core = "=1.0.0"
+windows-native-keyring-store = "=1.1.0"
+apple-native-keyring-store = { version = "=1.0.2", features = ["keychain"] }
+zbus-secret-service-keyring-store = { version = "=1.0.1", features = ["crypto-rust"] }
+rustix = { version = "1.1.7", features = ["fs", "process"] }
 
 [workspace.lints.rust]
 unsafe_code = "deny"

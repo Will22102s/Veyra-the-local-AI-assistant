@@ -20,6 +20,12 @@ distributed. The current provisional storage baseline does not yet link SQLCiphe
 (schema v1 unfrozen; plaintext at rest; no real user data). Do not abbreviate or omit
 upstream license texts when SQLCipher or other bundled components are included.
 
+M1-06 platform secret-storage dependencies (keyring-core, windows-native-keyring-store,
+apple-native-keyring-store, zbus-secret-service-keyring-store and rustix) are current
+dependencies with verbatim MIT/Apache-2.0 license texts under licenses/ and entries in
+THIRD_PARTY_NOTICES.md; transitive crates are recorded in Cargo.lock and covered by the
+release notice-bundle process.
+
 Other third-party Rust dependencies are recorded in Cargo.lock, their licenses are checked
 with cargo-deny (deny.toml), and required attribution/NOTICE entries must be added when
 dependencies or bundled components are introduced (for example llama.cpp, SQLCipher,

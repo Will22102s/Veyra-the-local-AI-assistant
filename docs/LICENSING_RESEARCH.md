@@ -185,8 +185,11 @@ in CI.
   verification, key-check/hardening design, Windows/macOS builds and M7 native evidence)
   remain. Do not silently switch to Option B; any unresolved licensing conflict goes to owner
   review. See [SECURITY_DECISIONS_APPROVAL_RECORD.md](reviews/SECURITY_DECISIONS_APPROVAL_RECORD.md).
-- **D-15 approved / D-22 approved (implementation pending):** see OPEN_DECISIONS and the
-  approval record; no encryption/recovery implementation is authorized by the record.
+- **D-15 approved / D-22 approved:** see OPEN_DECISIONS and the approval record; M1-06 D-15
+  secret-storage implementation is complete with conditions (2026-12-25) and adds the
+  keyring-rs/rustix MIT/Apache-2.0 notices under `licenses/`/`THIRD_PARTY_NOTICES.md`;
+  D-22 reset/recovery remains M6/M7; no database encryption/recovery implementation is
+  authorized by the approval record (D-07 remains conditionally approved, not closed).
 - This update does not rewrite the 2026-12-24 research baseline above; other dependency
   license entries remain dated as recorded and must be re-verified per crate on adoption.
 

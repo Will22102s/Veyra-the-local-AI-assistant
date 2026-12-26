@@ -5,8 +5,9 @@
 - **Related:** [NOTICE](../NOTICE), [LICENSE](../LICENSE), [docs/reviews/SECURITY_DECISIONS_APPROVAL_RECORD.md](../docs/reviews/SECURITY_DECISIONS_APPROVAL_RECORD.md)
 
 These files are verbatim copies of the upstream notice/license files for the SQLCipher
-integration candidate and its dependency chain. They are intentionally not paraphrased or
-abbreviated. Files under `sqlcipher/` come from the cargo registry source of
+integration candidate and its dependency chain, plus the M1-06 platform secret-storage
+dependencies. They are intentionally not paraphrased or abbreviated. Files under
+`sqlcipher/` come from the cargo registry source of
 `sqlcipher-src 421.0.0+sqlcipher-4.21.0-sqlite-3.54.1-libtomcrypt-1.18.2`
 (`rusqlite 0.44.0` → `libsqlite3-sys 0.41.0`, which pins `sqlcipher-src = "=421.0.0"`).
 `rusqlite/LICENSE` is the MIT license of both `rusqlite 0.44.0` and `libsqlite3-sys 0.41.0`
@@ -26,6 +27,23 @@ its exact upstream files added here before distribution.
 | `openssl/LICENSE.txt` | OpenSSL 3.5.5 (`LICENSE.txt`) | Apache-2.0 |
 | `openssl/ACKNOWLEDGEMENTS.md` | OpenSSL 3.5.5 (`ACKNOWLEDGEMENTS.md`) | Reference to OpenSSL acknowledgements page |
 | `openssl/AUTHORS.md` | OpenSSL 3.5.5 (`AUTHORS.md`) | OpenSSL copyright purposes authors list |
+| `keyring-core/LICENSE-APACHE` | `keyring-core 1.0.0` (`LICENSE-APACHE`) | Apache-2.0; identical text to apple/zbus store Apache files below |
+| `keyring-core/LICENSE-MIT` | `keyring-core 1.0.0` (`LICENSE-MIT`) | MIT; identical text to apple/zbus store MIT files below |
+| `windows-native-keyring-store/LICENSE-APACHE` | `windows-native-keyring-store 1.1.0` (`LICENSE-APACHE`) | Apache-2.0 (Windows store-specific upstream copy) |
+| `windows-native-keyring-store/LICENSE-MIT` | `windows-native-keyring-store 1.1.0` (`LICENSE-MIT`) | MIT (Windows store-specific upstream copy) |
+| `apple-native-keyring-store/LICENSE-APACHE` | `apple-native-keyring-store 1.0.2` (`LICENSE-APACHE`) | Apache-2.0 |
+| `apple-native-keyring-store/LICENSE-MIT` | `apple-native-keyring-store 1.0.2` (`LICENSE-MIT`) | MIT |
+| `zbus-secret-service-keyring-store/LICENSE-APACHE` | `zbus-secret-service-keyring-store 1.0.1` (`LICENSE-APACHE`) | Apache-2.0 |
+| `zbus-secret-service-keyring-store/LICENSE-MIT` | `zbus-secret-service-keyring-store 1.0.1` (`LICENSE-MIT`) | MIT |
+| `rustix/LICENSE-APACHE` | `rustix 1.1.7` (`LICENSE-APACHE`) | Apache-2.0 |
+| `rustix/LICENSE-Apache-2.0_WITH_LLVM-exception` | `rustix 1.1.7` (`LICENSE-Apache-2.0_WITH_LLVM-exception`) | Apache-2.0 WITH LLVM-exception alternative |
+| `rustix/LICENSE-MIT` | `rustix 1.1.7` (`LICENSE-MIT`) | MIT alternative |
+
+The M1-06 files were copied verbatim from the cargo registry sources resolved in
+`Cargo.lock` for the platform secret-storage dependency set (`keyring-core`,
+`windows-native-keyring-store`, `apple-native-keyring-store`,
+`zbus-secret-service-keyring-store`, and `rustix`); transitive crates are recorded in
+`Cargo.lock` and covered by the release notice-bundle process in `THIRD_PARTY_NOTICES.md`.
 
 ## Integrity checksums (SHA-256, recorded 2026-12-25)
 
@@ -38,6 +56,17 @@ c10c1f27337546471e5f7e4e97fdd398b35b9d4e126115dcd22de8d8e65abf6f  licenses/rusql
 2a2826f6acf46fa650730cf42cbb22a642be33a7ef119c9c4f4bf6daf3bef48e  licenses/sqlcipher/LICENSE-sqlcipher
 413f82e0f4f8191a8624a7b7b2c9809466f7f3d930ad52a74ad29f2dd907881d  licenses/sqlcipher/LICENSE-sqlcipher-src-MIT
 8d0691b141d104dc1e5c41f51f835201fad0c9b325d6a0c18a5ec90eea0010fc  licenses/sqlcipher/SQLITE-BLESSING.txt
+78ebc2ea2a1cec9cbec2e1a6fc15e73474fe22bdad7575518e7f4628651d49c4  licenses/keyring-core/LICENSE-APACHE
+157cc607717b1b372a69f6b4526f6ad18c1279af9f3267835cca2943f37bc07d  licenses/keyring-core/LICENSE-MIT
+c50e49cbc9917204c7e1d9c046342069e839c4947ef8c6027d23a3184ae73706  licenses/windows-native-keyring-store/LICENSE-APACHE
+1b9916aeb17b63b74372d5493b6c6ce828eef2853e1dc48ac2bba701f148920c  licenses/windows-native-keyring-store/LICENSE-MIT
+78ebc2ea2a1cec9cbec2e1a6fc15e73474fe22bdad7575518e7f4628651d49c4  licenses/apple-native-keyring-store/LICENSE-APACHE
+157cc607717b1b372a69f6b4526f6ad18c1279af9f3267835cca2943f37bc07d  licenses/apple-native-keyring-store/LICENSE-MIT
+78ebc2ea2a1cec9cbec2e1a6fc15e73474fe22bdad7575518e7f4628651d49c4  licenses/zbus-secret-service-keyring-store/LICENSE-APACHE
+157cc607717b1b372a69f6b4526f6ad18c1279af9f3267835cca2943f37bc07d  licenses/zbus-secret-service-keyring-store/LICENSE-MIT
+a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2  licenses/rustix/LICENSE-APACHE
+268872b9816f90fd8e85db5a28d33f8150ebb8dd016653fb39ef1f94f2686bc5  licenses/rustix/LICENSE-Apache-2.0_WITH_LLVM-exception
+23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3  licenses/rustix/LICENSE-MIT
 ```
 
 When dependencies or versions change, replace these files with the exact upstream files for

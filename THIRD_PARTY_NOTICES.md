@@ -38,6 +38,11 @@
 | `rusqlite` | 0.44.0 (current dependency; MIT) | MIT — Copyright (c) 2014 The rusqlite developers | copyright and permission notice; verbatim `licenses/rusqlite/LICENSE` |
 | `libsqlite3-sys` | 0.41.0 (current dependency; MIT) | MIT — Copyright (c) 2014 The rusqlite developers | same verbatim text `licenses/rusqlite/LICENSE` |
 | SQLite (current plain bundled baseline) | 3.55.0 per S-3 observation (not SQLCipher) | Public domain; author disclaims copyright; SQLite Blessing | Include public-domain disclaimer + blessing text; the same standard upstream blessing wording is reproduced in `licenses/sqlcipher/SQLITE-BLESSING.txt` |
+| `keyring-core` | 1.0.0 (M1-06 keyring ecosystem; direct dependency) | MIT OR Apache-2.0 | copyright/permission/license text; verbatim `licenses/keyring-core/LICENSE-APACHE` and `LICENSE-MIT` |
+| `windows-native-keyring-store` | 1.1.0 (M1-06; Windows Credential Manager adapter) | MIT OR Apache-2.0 | verbatim `licenses/windows-native-keyring-store/LICENSE-APACHE` and `LICENSE-MIT` (store-specific upstream copies) |
+| `apple-native-keyring-store` | 1.0.2 (`keychain` feature; M1-06 macOS Keychain adapter) | MIT OR Apache-2.0 | verbatim `licenses/apple-native-keyring-store/LICENSE-APACHE` and `LICENSE-MIT` |
+| `zbus-secret-service-keyring-store` | 1.0.1 (`crypto-rust`; M1-06 Linux Secret Service adapter) | MIT OR Apache-2.0 | verbatim `licenses/zbus-secret-service-keyring-store/LICENSE-APACHE` and `LICENSE-MIT` |
+| `rustix` | 1.1.7 (M1-06 Unix directory-fd/permission operations) | Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT | verbatim `licenses/rustix/LICENSE-APACHE`, `LICENSE-Apache-2.0_WITH_LLVM-exception`, `LICENSE-MIT`; allowlist satisfied by the Apache-2.0/MIT alternatives |
 | Other third-party Rust crates | recorded in `Cargo.lock` | allowlisted permissive licenses per `deny.toml`; SQLCipher-only exception below | full notice inventory and license texts must be included for binary distributions; update when `Cargo.lock` or features change |
 
 ## SQLCipher Community Edition integration — prepared notices (effective when D-07 is activated)
@@ -125,6 +130,28 @@ and must have their required notices and license texts included in binary distri
 MPL-2.0 requires an explicit reviewed exception. When a new dependency or feature is added,
 the change must update this notice index, the verbatim texts under `licenses/` where
 required, and `deny.toml`; CI must run `cargo deny check licenses`.
+
+## M1-06 platform secret-storage dependencies
+
+M1-06 adds the maintained keyring-rs component crates directly so Veyra controls the native
+store per platform: `keyring-core 1.0.0`, `windows-native-keyring-store 1.1.0`
+(Credential Manager), `apple-native-keyring-store 1.0.2` with `keychain` (macOS Keychain),
+and `zbus-secret-service-keyring-store 1.0.1` with `crypto-rust` (Linux Secret Service),
+plus `rustix 1.1.7` for Linux/macOS directory-fd and permission operations. Direct crates
+carry `MIT OR Apache-2.0` (rustix also offers `Apache-2.0 WITH LLVM-exception` and
+`Apache-2.0`/`MIT` alternatives), already compatible with the `deny.toml` allowlist; no new
+license exception was added. The new `Cargo.lock` graph adds 71 packages in total (including
+transitive `zbus 5.19.0`, `secret-service 5.2.0`, `security-framework 3.7.0`, crypto and
+async dependencies); metadata audit found all license expressions allowlist-compatible
+(`MIT OR Apache-2.0`, `Apache-2.0 OR MIT`, `MIT`, and one `Unlicense OR MIT` satisfied by
+MIT). Verbatim upstream license texts for the direct keyring/rustix dependencies are
+preserved under `licenses/keyring-core/`, `licenses/windows-native-keyring-store/`,
+`licenses/apple-native-keyring-store/`, `licenses/zbus-secret-service-keyring-store/` and
+`licenses/rustix/`; `licenses/README.md` records provenance and SHA-256 checksums. Local
+`cargo deny check` on 2026-12-25 passed (`advisories ok, bans ok, licenses ok, sources ok`;
+expected duplicate-version informational warning only). The full lockfile-wide notice bundle
+for binary releases remains the release-checklist obligation described above. SQLCipher is
+not activated by these dependencies and D-07 remains conditionally approved / not closed.
 
 ## Maintenance
 

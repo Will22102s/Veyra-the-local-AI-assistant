@@ -184,7 +184,7 @@ Ports live in `veyra-core::ports` (full signatures in [INTERFACE_CONTRACTS.md](I
 | `HardwareProbe` | Produce `HardwareProfile` facts/budgets + fingerprint/snapshot | OS probes in `veyra-hardware` |
 | `ModelSource` | Search/inspect/resolve model artifacts (discovery only) | Hugging Face client / local file source |
 | `ResourceEstimator`, `RecommendationEngine`, `SelectionService`, `DownloadManager`, `VerificationService`, `ModelRegistry` | Model selection/install responsibilities (ADR-0015/0018) | `veyra-models` + storage (SQLite registration/installation/profile persistence in `veyra-storage` M1-04); pure estimator/recommender |
-| `SecretStore` | Device keys and data keys | Trait/types in `veyra-core::ports`; implementations in `veyra-platform` (OS secure storage; D-15 fallback not implemented) |
+| `SecretStore` | Device keys and data keys | Trait/types in `veyra-core::ports`; implementations in `veyra-platform`: `OsKeychainSecretStore` (Windows Credential Manager, macOS Keychain, Linux Secret Service) and explicit `FileFallbackSecretStore` (D-15; M1-06 complete with conditions) |
 | `Clock`, `IdGenerator` | Deterministic time and IDs | System (UUIDv7) / fake in tests |
 
 Idempotency records, settings, audit events, metadata/hardware-profile caches, selection
@@ -263,8 +263,10 @@ change.
   errors, protocol DTO/envelope/error/SSE code, a **provisional, unfrozen, plaintext-at-rest**
   SQLite baseline (`veyra-storage`, M1-04/M1-05: migrations, repositories, `ExportBundle` in
   `veyra-core::export`, passphrase-encrypted backup/export archive isolated from database
-  at-rest encryption) and non-gated platform services (M1-06 partial; D-15 approved
-  2026-12-25, OS secure-storage/fallback implementation pending). The `StorageCipher`
+  at-rest encryption) and platform secret-storage services (M1-06 complete with conditions
+  2026-12-25: Windows Credential Manager/macOS Keychain/Linux Secret Service adapters,
+  explicit D-15 wrapped fallback, fail-closed selection; Windows file fallback ACL hardening,
+  macOS extended ACL check and native Windows/macOS evidence remain conditions). The `StorageCipher`
   boundary and database encryption at rest are **not implemented** (planned/pending
   D-07/M7-01; D-07 is conditionally approved for the SQLCipher direction 2026-12-25 but NOT
   closed, and ADR-0011 remains Proposed); schema v1 is not frozen and no real user data may
@@ -283,14 +285,16 @@ change.
   - macOS: `~/Library/Application Support/Veyra`
   - Windows: `%LOCALAPPDATA%\Veyra`
   - Config, cache, logs and models live in separate documented subdirectories.
-- **Secrets:** never in `config.toml`. Device private keys, pairing secrets, data keys and
-  Hugging Face tokens live in `SecretStore` (OS keychain/secure storage). **D-15 approved
-  2026-12-25 (implementation pending M1-06):** when OS secure storage is unavailable, use a
-  versioned Argon2id + XChaCha20-Poly1305 passphrase-wrapped key in an owner-only file outside
-  the database; production storage fails closed, plaintext is not an ordinary production
-  fallback, any development-only unencrypted mode must be explicitly configured and clearly
-  separated from production builds, and pairing secrets remain memory-only (see
-  [OPEN_DECISIONS.md](OPEN_DECISIONS.md) D-15).
+- **Secrets:** never in `config.toml`. Device private keys, data keys and Hugging Face tokens
+  live in `SecretStore` (OS secure storage); pairing secrets remain memory-only. **D-15
+  approved 2026-12-25; M1-06 implementation complete with conditions:** when OS secure storage
+  is unavailable, explicit `create`/`open` fallback uses versioned `VYRSMET1`/`VYRKEY01`
+  metadata + envelope files (Argon2id + XChaCha20-Poly1305, owner-only directory outside the
+  SQLite database) with fail-closed selection and no plaintext/development unencrypted mode.
+  Windows file fallback is currently fail-closed pending ACL hardening; macOS ACL checks and
+  native Windows/macOS runtime evidence remain conditions (see
+  [OPEN_DECISIONS.md](OPEN_DECISIONS.md) D-15, [SYSTEM_COMPONENTS.md](SYSTEM_COMPONENTS.md) §9 and
+  [reviews/PHASE_1_M1_06_PLATFORM_SECRET_STORAGE_REPORT.md](reviews/PHASE_1_M1_06_PLATFORM_SECRET_STORAGE_REPORT.md)).
 - **Host network defaults:** `bind = "127.0.0.1"`, `lan_enabled = false`, no UPnP, no remote
   exposure. Enabling LAN requires an explicit setting and displays the listening addresses.
 
@@ -333,8 +337,9 @@ Key boundaries:
    sent only to `huggingface.co`, stripped on cross-origin redirects, never in URLs/logs.
 6. **Data at rest:** SQLite system of record; **D-07 conditionally approved Option A SQLCipher
    direction 2026-12-25 but NOT closed** (ADR-0011 remains Proposed; schema v1 unfrozen; live
-   DB plaintext at rest), with keys outside the database; D-15 approved for secret storage and
-   fallback (implementation pending); backups/exports use the passphrase-encrypted `VYRARCH1`
+   DB plaintext at rest), with keys outside the database; D-15 approved with M1-06
+   secret-storage implementation complete with conditions (OS stores + explicit wrapped file
+   fallback; no SQLCipher/D-07 change); backups/exports use the passphrase-encrypted `VYRARCH1`
    archive baseline; retained audio/attachments file-level XChaCha20-Poly1305 when implemented.
 
 ## 12. Host–client architecture summary

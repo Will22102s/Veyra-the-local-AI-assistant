@@ -8,6 +8,12 @@
 
 **Evidence labels:** `[VERIFIED]` = checked in the repository, Cargo registry sources, crates.io metadata, or official upstream files on 2026-12-25; `[LIMITATION]` = not verified or cannot be verified under this task's restrictions; `[RECOMMENDATION]` = proposed next step.
 
+> **Post-approval implementation update (2026-12-25):** The separately authorized M1-06
+> platform secret-storage package implemented D-15 and is **complete with conditions** — see
+> [PHASE_1_M1_06_PLATFORM_SECRET_STORAGE_REPORT.md](PHASE_1_M1_06_PLATFORM_SECRET_STORAGE_REPORT.md).
+> This update does not close D-07, accept ADR-0011, freeze schema v1, or implement D-22
+> reset/recovery (M6/M7); the original approval entries and conditions below remain intact.
+
 ## 1. Owner approval record
 
 The project owner reviewed [SECURITY_OWNER_DECISION_BRIEF.md](SECURITY_OWNER_DECISION_BRIEF.md) and recorded the following decisions on **December 25, 2026**:

@@ -457,13 +457,26 @@ pub trait VerificationService { /* see §4.1 */ }
 **Ownership resolution:** core defines the `SecretStore` port, `SecretKey` (1..=128 ASCII
 chars from `[a-z0-9_.-]`), `SecretBytes` (redacted `Debug`/`Display`, zeroized on drop),
 `SecretStoreCapability`, and `PlatformError` so platform implementations can depend on core
-without a cycle. `veyra-platform` implements the trait (`OsKeychain` only for real
-implementations; `FileFallback`/D-15 fallback is not implemented until the approved D-15
-implementation lands — owner approved 2026-12-25, implementation pending).
-Other platform service traits/implementations in `veyra-platform` (Phase 1) are `Paths`,
-`OsInfo` (platform trait; distinct from the core `OsInfo` data struct), `SecureRandom`,
-`SingleInstance`, `PowerHints` and `LocalNetworkInfo`; unsupported operations report
-`PlatformError::Unsupported`/`Unavailable`.
+without a cycle. `veyra-platform` implements the trait (M1-06 complete with conditions,
+2026-12-25): `OsKeychainSecretStore` (Windows Credential Manager with local persistence,
+macOS login Keychain, Linux Secret Service via `keyring-core` + native store crates behind
+the default-on `keychain` feature; Linux secrets use bounded UTF-8 hex encoding for KDE
+Wallet compatibility), `FileFallbackSecretStore` (explicit `create`/`open` D-15 fallback:
+`VYRSMET1` wrapped random master key + `VYRKEY01` XChaCha20-Poly1305 envelope files outside
+the database; Linux/macOS only, Windows fail-closed pending ACL hardening), and
+`UnavailableSecretStore` (fail-closed when no approved key source exists). Values are
+bounded to `MAX_SECRET_BYTES` (2048); missing entries are `Ok(None)`/idempotent delete;
+locked/denied native failures map to `PlatformError::Unavailable`, invalid format/inputs to
+`Invalid`, unavailable backends to `Unsupported`; raw native errors/secrets are never
+included. `SecretPassphrase` is opaque/redacted/zeroized; selection uses
+`select_platform_secret_store`/`select_secret_store_with_probe` with an explicit fallback
+closure and no automatic plaintext mode; capability reporting exposes OS-store probe status
+and `detect_with_secret_capability`/`detect_for_secret_store` project an active fallback.
+See [reviews/PHASE_1_M1_06_PLATFORM_SECRET_STORAGE_REPORT.md](reviews/PHASE_1_M1_06_PLATFORM_SECRET_STORAGE_REPORT.md).
+Other platform service traits/implementations in `veyra-platform` (Phase 1) are `Paths`
+(including `secret_fallback_dir`), `OsInfo` (platform trait; distinct from the core `OsInfo`
+data struct), `SecureRandom`, `SingleInstance`, `PowerHints` and `LocalNetworkInfo`;
+unsupported operations report `PlatformError::Unsupported`/`Unavailable`.
 
 `HardwareProfile`, `OsInfo`, `PlatformCapability`, `ToolDescriptor`, `ToolOutput`,
 `ModelSearchQuery`, `ModelRepoInfo` and `ResolvedArtifact` are defined in `veyra-core`

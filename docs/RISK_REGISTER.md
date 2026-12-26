@@ -57,15 +57,22 @@ register, not a security threat list (security threats live in
   handling), actual feature activation/lockfile pin, `cargo-deny` verification, Windows/macOS
   builds and M7-06 native evidence are outstanding. Do not silently switch to Option B and
   do not store real user data while conditions remain.
-- **D-15 approved — implementation/key-loss risk remains:** OS secure storage backends and
-  the versioned Argon2id + XChaCha20-Poly1305 owner-only wrapped-key fallback are not yet
-  implemented; production storage must fail closed with no approved key source; plaintext is
-  not an ordinary production fallback; dev-only unencrypted mode must be explicit and
-  separated from production builds.
+- **D-15 approved — M1-06 implementation complete with conditions; key-loss/operational
+  risk remains:** OS secure storage adapters (Windows Credential Manager, macOS Keychain,
+  Linux Secret Service) and the explicit `VYRSMET1`/`VYRKEY01` Argon2id + XChaCha20-Poly1305
+  owner-only directory fallback are implemented; production fails closed with no approved
+  key source and no plaintext/development unencrypted mode exists. Conditions: Windows file
+  fallback is fail-closed pending ACL/reparse-point hardening; macOS extended ACLs are not
+  checked; native Windows/macOS keychain evidence remains; M6-02 owns passphrase/unlock
+  strength UX. Loss of OS keys/passphrase remains unrecoverable without a user-controlled
+  encrypted identity backup (D-22); same-user malware, swap/core dumps and `VYRKEY01`
+  rollback remain residual risks.
 - **D-22 approved — recovery/operational risk remains:** no escrow or undocumented backdoor;
   host key mismatch fails closed; local-admin reset creates new key/HostId/SPKI and requires
   re-pairing; optional user-controlled encrypted identity backup is future work; data/host/
-  device/backup keys must remain separate; implementation/tests pending (M6/M7).
+  device/backup keys remain separate (M1-06 stores distinct key names/store IDs with AAD key
+  binding; secret-store directory excluded from exports/backups); reset/re-pair/recovery
+  implementation/tests remain pending (M6/M7).
 - See [SECURITY_DECISIONS_APPROVAL_RECORD.md](reviews/SECURITY_DECISIONS_APPROVAL_RECORD.md)
   §8 for the complete residual-risk list.
 

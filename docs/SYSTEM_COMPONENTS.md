@@ -223,25 +223,44 @@ own migration test matrix.
 
 ## 9. `veyra-platform` — OS services
 
-**Implemented in M1-06 (Wave 1A, non-gated parts only):** path resolution, basic OS info,
-secure random wrapper over `getrandom`, platform-capability reporting, `SecretStore`
-implementations restricted to `UnavailableSecretStore` (honest `None` capability /
-`PlatformError::Unsupported`) and an in-memory fake keychain for tests. Existing logging
-initialization from M0 is preserved.
+**Implemented in M1-06 (complete with conditions, 2026-12-25):** path resolution (including
+`Paths::secret_fallback_dir` under the user state directory, outside the SQLite data
+directory), basic OS info, secure random wrapper over `getrandom`, platform-capability
+reporting, logging initialization, and the approved D-15 secret-storage stack:
 
-**Implementation pending under approved D-15 (2026-12-25):** real OS secure-storage
-integration (Windows appropriate native secure storage, macOS Keychain, Linux Secret Service)
-and the approved headless fallback (versioned Argon2id + XChaCha20-Poly1305
-passphrase-wrapped key in an owner-only file outside the database; production fails closed;
-plaintext is not an ordinary production fallback; any development-only unencrypted mode must
-be explicitly configured and clearly separated from production builds; pairing secrets
-remain memory-only) are **not implemented**; M1-06 remains partial (the D-15 decision gate is
-resolved), not complete.
+- `OsKeychainSecretStore`: Windows Credential Manager via `windows-native-keyring-store`
+  (`persistence = "local"`, `/` delimiter), macOS login Keychain via
+  `apple-native-keyring-store` (`keychain`), Linux Secret Service via
+  `zbus-secret-service-keyring-store` (UTF-8 `veyra-hex-v1:` encoding for arbitrary binary
+  secrets/KDE Wallet compatibility), composed through `keyring-core` behind the default-on
+  `keychain` feature. Missing entries are `Ok(None)`/idempotent delete; locked/denied native
+  failures map to `PlatformError::Unavailable`; raw backend details never leak.
+- `FileFallbackSecretStore`: explicit `create`/`open` passphrase-protected store using
+  `VYRSMET1` authenticated metadata (Argon2id 64 MiB/t3/p1/v0x13 wrapping a random master
+  key; random store ID) and `VYRKEY01` per-key XChaCha20-Poly1305 envelope files (random DEK
+  and nonces, AAD binding domain/store ID/key/header, SHA-256-hashed filenames), with
+  bounded sizes/parameters, generic authentication errors, zeroization/redaction, owner-only
+  `0700`/`0600` checks, rustix dirfd `openat`/`O_NOFOLLOW`/`O_NONBLOCK`, no-clobber `linkat`
+  metadata publication, atomic `renameat` updates, and symlink/FIFO/directory rejection.
+- `select_platform_secret_store` / `select_secret_store_with_probe`: OS store if the
+  read-only probe succeeds, otherwise an explicit caller-supplied fallback, otherwise
+  fail-closed `UnavailableSecretStore`; no automatic plaintext fallback and no development
+  unencrypted mode. `SecretPassphrase` is opaque, redacted, non-cloneable and zeroized.
+- Capability reporting: `PlatformCapabilities::detect()` reports OS-store probe status;
+  `detect_with_secret_capability`/`detect_for_secret_store` project `OsKeychain`/active
+  `FileFallback`/`None` honestly (fallback-active is `Unsupported` for the OS-keychain
+  capability with an explicit fallback-active reason).
 
-**Target responsibilities (Phase 1, M1-06 implementation under approved D-15):** data/config/cache/log paths, OS user
-identity, OS `SecretStore` implementation with capability reporting (Windows native secure
-storage/macOS Keychain/Linux Secret Service; approved D-15 fallback), secure random,
-single-instance guard, power/network change hints, OS/version detection.
+**Conditions:** Windows (and other non-Linux/macOS) file fallback is intentionally fail-closed
+pending owner-only ACL/reparse-point hardening; macOS extended ACLs are not inspected by
+POSIX mode checks; native Windows/macOS keychain runtime evidence remains M7/CI work (local
+Linux real Secret Service round-trip passed); M6-02 owns passphrase-strength/unlock UX and
+D-22 reset/recovery remains M6/M7. Pairing secrets remain memory-only. See
+[reviews/PHASE_1_M1_06_PLATFORM_SECRET_STORAGE_REPORT.md](reviews/PHASE_1_M1_06_PLATFORM_SECRET_STORAGE_REPORT.md).
+
+**Remaining responsibilities:** single-instance guard, power/network change hints, and
+other OS integrations remain later work. Existing logging initialization from M0 is
+preserved.
 
 **Later:** autostart, tray/menu-bar, notifications, global shortcuts, local-network
 permission prompts, app lifecycle hooks — each behind capability traits with per-OS modules.

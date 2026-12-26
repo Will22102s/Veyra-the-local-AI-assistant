@@ -1,6 +1,6 @@
 # Veyra — Storage and Memory Design
 
-- **Status:** Phase 0 baseline; SQLite core **Accepted** (ADR-0006); encryption mechanism **ADR-0011 remains Proposed — owner conditionally approved Option A (SQLCipher) direction for D-07 on 2026-12-25, NOT closed (mandatory conditions outstanding)**; D-15 and D-22 **approved 2026-12-25** (implementation pending); S-3 findings appended 2026-12-25; **M1-04/M1-05 provisional baseline implemented (WP-R2, 2026-12-25)** — plaintext at rest, no `StorageCipher` implementation, schema v1 remains **provisional/unfrozen**
+- **Status:** Phase 0 baseline; SQLite core **Accepted** (ADR-0006); encryption mechanism **ADR-0011 remains Proposed — owner conditionally approved Option A (SQLCipher) direction for D-07 on 2026-12-25, NOT closed (mandatory conditions outstanding)**; D-15 and D-22 **approved 2026-12-25** — **M1-06 D-15 secret-storage implementation complete with conditions 2026-12-25** (D-22 reset/recovery and M6-02/M6/M7 remain pending); S-3 findings appended 2026-12-25; **M1-04/M1-05 provisional baseline implemented (WP-R2, 2026-12-25)** — plaintext at rest, no `StorageCipher` implementation, schema v1 remains **provisional/unfrozen**
 - **Date:** 2026-12-25 (owner decision record; WP-R2 storage baseline update; baseline 2026-12-24)
 - **Related:** [ARCHITECTURE.md](ARCHITECTURE.md), [INTERFACE_CONTRACTS.md](INTERFACE_CONTRACTS.md), [DATA_FLOW.md](DATA_FLOW.md), [SECURITY_RESEARCH.md](SECURITY_RESEARCH.md), [OPEN_DECISIONS.md](OPEN_DECISIONS.md), [reviews/SECURITY_DECISIONS_APPROVAL_RECORD.md](reviews/SECURITY_DECISIONS_APPROVAL_RECORD.md), [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md)
 
@@ -397,13 +397,18 @@ authorized by this record; see [SECURITY_DECISIONS_APPROVAL_RECORD.md](reviews/S
   verification (tool unavailable locally), Windows/macOS builds and M7-06 native evidence.
   Do not silently switch to Option B; any unresolved licensing conflict is reported for
   owner review.
-- **D-15 — approved (implementation pending M1-06/M6-02):** OS secure storage primary
-  (Windows appropriate native secure storage, macOS Keychain, Linux Secret Service);
-  fallback when unavailable = versioned Argon2id + XChaCha20-Poly1305 passphrase-wrapped key
-  in an owner-only file outside the database; pairing secrets remain memory-only; production
-  storage fails closed when no approved key source is available. Plaintext storage is not an
-  ordinary production fallback; any development-only unencrypted mode must be explicitly
-  configured and clearly separated from production builds.
+- **D-15 — approved; M1-06 storage implementation complete with conditions (2026-12-25):**
+  OS secure storage primary — Windows Credential Manager (explicit local/non-roaming
+  persistence), macOS Keychain, Linux Secret Service via keyring-rs components behind the
+  default-on `keychain` feature; fallback when unavailable = versioned `VYRSMET1` metadata
+  wrapping a random store master key with Argon2id (64 MiB/t3/p1, v0x13) and per-key
+  `VYRKEY01` XChaCha20-Poly1305 envelope-encrypted files under an owner-only directory
+  outside the database; explicit `create`/`open` lifecycle and fail-closed selection.
+  Pairing secrets remain memory-only; production fails closed when no approved key source is
+  available; no plaintext/development unencrypted mode exists. Conditions: Windows file
+  fallback is currently fail-closed pending owner-only ACL/reparse-point hardening; macOS
+  extended ACL checks and native Windows/macOS runtime evidence remain open; M6-02 owns
+  passphrase/unlock UX and strength guidance.
 - **D-22 — approved (implementation pending M6/M7):** no central escrow; no undocumented
   recovery backdoors; host key mismatch fails closed; explicit local-admin reset creates a
   new key, HostId and SPKI; previously paired devices are revoked and must re-pair; optional
@@ -466,12 +471,15 @@ Key management (common to all options):
   database encryption keys, host identity keys, device identity keys and backup encryption
   keys separate (D-22 approved 2026-12-25); distinguish data restoration from host identity
   restoration.
-- If secure storage is unavailable (D-15 approved 2026-12-25): use a versioned Argon2id +
-  XChaCha20-Poly1305 passphrase-wrapped key in an owner-only file outside the database.
+- If secure storage is unavailable (D-15 approved 2026-12-25; M1-06 implementation complete
+  with conditions): use the versioned `VYRSMET1` metadata + per-key `VYRKEY01` envelope
+  format (Argon2id 64 MiB/t3/p1 + XChaCha20-Poly1305, random store ID/master key/DEK/nonces,
+  AAD binding domain/store ID/key name/header) in an owner-only directory outside the
+  database (`Paths::secret_fallback_dir`, under state, excluded from exports/backups).
   Production storage fails closed when no approved key source is available; plaintext is not
-  an ordinary production fallback; any development-only unencrypted mode must be explicitly
-  configured and clearly separated from production builds. Pairing secrets remain
-  memory-only. Never silently store the key next to the database.
+  an ordinary production fallback and no development unencrypted mode exists. Pairing
+  secrets remain memory-only. Never silently store the key next to the database; the
+  `VYRARCH1` backup archive format remains independent from this secret-store format.
 - Key-check metadata and cryptographic hardening (D-07 mandatory condition 7) are **not yet
   designed/finalized**; S-3 identified wrong-key/corrupt-file ambiguity (`file is not a
   database` for both) requiring key-check metadata, plus evaluation of
@@ -591,8 +599,9 @@ harness (fresh/v0/reopen/checksum/newer/unknown/trigger tests), `ConversationSto
 selection-session/plan/estimate/hardware-cache round-trips, settings/audit/idempotency/caches/
 devices, export exclusions/round-trip, delete cascades and encrypted backup/export archive
 tests. Database at-rest encryption tests remain gated on D-07 (none exist yet; D-07 is
-conditionally approved but not closed; D-15/D-22 approved 2026-12-25 with implementation and
-tests pending).
+conditionally approved but not closed; M1-06 D-15 secret-storage tests exist in
+`veyra-platform` as of 2026-12-25, including real Linux Secret Service round-trip;
+D-22 reset/revocation/re-pair/fresh-host restore tests remain pending M6/M7).
 
 - Repository contract tests against a temporary SQLite file and `:memory:`.
 - Migration tests: fresh DB → latest; fixture DB for each prior schema → latest; checksum
@@ -605,8 +614,9 @@ tests pending).
 - Encryption tests (after D-07 conditions are closed and M7-01 implements encryption): DB
   file does not contain plaintext markers for protected fields; wrong key fails cleanly and
   is distinguished from corrupt DB via key-check metadata; key rotation preserves data;
-  file-level retention encryption; remaining D-15/D-22 tests for fail-closed key source,
-  wrapped-key fallback, reset/revocation/re-pair and fresh-host restore.
+  file-level retention encryption; M1-06 D-15 fail-closed key-source/wrapped-key fallback
+  tests are implemented in `veyra-platform`; remaining D-22 tests for reset/revocation/
+  re-pair and fresh-host restore remain pending M6/M7.
 - Export/import round-trip; deletion leaves no rows in deleted tables.
 - Model roles/profiles (addendum): General/Coding profiles store independent voice
   settings defaulting off; binding a `stt`/`tts` installation enforces role match; removing
