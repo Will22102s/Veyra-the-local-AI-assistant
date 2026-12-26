@@ -225,7 +225,7 @@ async fn export_bundle_contents_and_exclusions() -> Result<(), VeyraError> {
     assert_eq!(bundle.settings.len(), 1);
     assert_eq!(bundle.settings[0].key, "ui.theme");
     assert_eq!(bundle.license_acceptances.len(), 1);
-    assert!(bundle.benchmark_results.is_empty());
+    assert_eq!(bundle.benchmark_results, Vec::<serde_json::Value>::new());
 
     let json = storage.export_bundle_json(&options)?;
     assert!(json.contains("EXPORT_MESSAGE_CANARY"));
@@ -378,7 +378,7 @@ async fn delete_cascades_leave_audit_and_identity() -> Result<(), VeyraError> {
     let bundle = storage.export_bundle(&ExportOptions {
         include_sensitive_memory: true,
     })?;
-    assert!(bundle.conversations.is_empty());
+    assert_eq!(bundle.conversations, Vec::new());
     assert_eq!(bundle.memory.len(), 2);
     assert!(bundle.memory.iter().any(|memory| {
         memory.id == seed.normal_memory
@@ -388,17 +388,17 @@ async fn delete_cascades_leave_audit_and_identity() -> Result<(), VeyraError> {
     assert_eq!(storage.list_audit_events(10)?.len(), audit_before);
     storage.delete(&seed.normal_memory).await?;
     storage.delete(&seed.sensitive_memory).await?;
-    assert!(
+    assert_eq!(
         storage
             .export_bundle(&ExportOptions {
                 include_sensitive_memory: true,
             })?
-            .memory
-            .is_empty()
+            .memory,
+        Vec::new()
     );
     storage.remove_installation(&seed.installation)?;
     let after = storage.export_bundle(&ExportOptions::default())?;
-    assert!(after.installations.is_empty());
+    assert_eq!(after.installations, Vec::new());
     assert!(storage.get_model_identity(&seed.identity)?.is_some());
     Ok(())
 }

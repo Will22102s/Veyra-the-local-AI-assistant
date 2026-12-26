@@ -155,11 +155,9 @@ async fn conversation_contract(
     let next_page = storage.messages_after(&conversation.id, 2, 10).await?;
     assert_eq!(next_page.len(), 1);
     assert_eq!(next_page[0].seq, 3);
-    assert!(
-        storage
-            .messages_after(&conversation.id, 3, 10)
-            .await?
-            .is_empty()
+    assert_eq!(
+        storage.messages_after(&conversation.id, 3, 10).await?,
+        Vec::new()
     );
 
     let missing_turn = storage
@@ -278,18 +276,14 @@ async fn conversation_contract(
 
     storage.delete_conversation(&conversation.id).await?;
     assert!(storage.get_conversation(&conversation.id).await?.is_none());
-    assert!(
-        storage
-            .messages_after(&conversation.id, 0, 10)
-            .await?
-            .is_empty()
+    assert_eq!(
+        storage.messages_after(&conversation.id, 0, 10).await?,
+        Vec::new()
     );
     assert!(storage.get_turn(&turn_id).await?.is_none());
-    assert!(
-        storage
-            .list_turns_by_status(TurnStatus::Completed)
-            .await?
-            .is_empty()
+    assert_eq!(
+        storage.list_turns_by_status(TurnStatus::Completed).await?,
+        Vec::new()
     );
     assert!(matches!(
         storage.delete_conversation(&conversation.id).await,
@@ -371,11 +365,11 @@ async fn soft_deleted_conversations_are_filtered_by_default() -> Result<(), Veyr
         )
         .expect("soft delete");
     }
-    assert!(
+    assert_eq!(
         storage
             .list_conversations(ConversationFilter::default())
-            .await?
-            .is_empty()
+            .await?,
+        Vec::new()
     );
     let all = storage
         .list_conversations(ConversationFilter {

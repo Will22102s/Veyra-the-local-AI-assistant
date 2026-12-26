@@ -157,7 +157,10 @@ mod tests {
             "settings": []
         }))
         .expect("minimal bundle with additive defaults");
-        assert!(from_minimal.license_acceptances.is_empty());
-        assert!(from_minimal.benchmark_results.is_empty());
+        assert_eq!(from_minimal.license_acceptances, Vec::new());
+        assert_eq!(
+            from_minimal.benchmark_results,
+            Vec::<serde_json::Value>::new()
+        );
     }
 }

@@ -79,7 +79,7 @@ async fn memory_contract(
     assert_eq!(results[0].item.id, stored.id);
     assert_eq!(results[0].provenance, "keyword");
     assert!((results[0].score - 1.0).abs() < f32::EPSILON);
-    assert!(
+    assert_eq!(
         storage
             .retrieve(RetrievalRequest {
                 query: "does not match".to_owned(),
@@ -88,10 +88,10 @@ async fn memory_contract(
                 threshold: None,
                 embedding_model: None,
             })
-            .await?
-            .is_empty()
+            .await?,
+        Vec::new()
     );
-    assert!(
+    assert_eq!(
         storage
             .retrieve(RetrievalRequest {
                 query: "dark".to_owned(),
@@ -100,8 +100,8 @@ async fn memory_contract(
                 threshold: Some(2.0),
                 embedding_model: None,
             })
-            .await?
-            .is_empty()
+            .await?,
+        Vec::new()
     );
     assert_eq!(
         storage

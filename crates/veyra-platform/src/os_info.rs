@@ -198,9 +198,9 @@ mod tests {
     #[test]
     fn detects_current_os_honestly() {
         let info = detect_os_info();
-        assert!(!info.family.as_str().is_empty());
+        assert_ne!(info.family.as_str(), "");
         assert_eq!(info.arch, std::env::consts::ARCH);
-        assert!(!info.arch.is_empty());
+        assert_ne!(info.arch, "");
         assert!(info.virtualization.is_none());
 
         let core = info.to_core_os_info();

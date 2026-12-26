@@ -78,7 +78,7 @@ async fn settings_and_audit_contract() -> Result<(), VeyraError> {
         storage.append_audit_event("not-an-actor", "settings_changed", &json!({})),
         Err(VeyraError::Validation(_))
     ));
-    assert!(storage.list_audit_events(0)?.is_empty());
+    assert_eq!(storage.list_audit_events(0)?, Vec::new());
     assert!(matches!(
         storage.append_audit_event(
             "local_admin",
@@ -320,7 +320,7 @@ async fn tool_audit_entries_are_bounded_and_survive_deletion() -> Result<(), Vey
     })?;
     assert_eq!(record.scope, Some(PermissionScope::ClipboardRead));
     assert_eq!(storage.list_tool_audit_entries(10)?, vec![record]);
-    assert!(storage.list_tool_audit_entries(0)?.is_empty());
+    assert_eq!(storage.list_tool_audit_entries(0)?, Vec::new());
 
     let mut invalid = ToolAuditEntry {
         conversation_id: None,

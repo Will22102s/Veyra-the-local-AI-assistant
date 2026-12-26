@@ -1419,7 +1419,7 @@ impl SelectionService for InMemorySelectionService {
                 expected_sha256: candidate.expected_sha256.clone(),
                 hash_source: candidate.hash_source,
             }],
-            destination_rel_path: format!("sha256/{}", &session.id),
+            destination_rel_path: format!("sha256/{}", session.id),
             default_display_name: display_name,
             license_acceptance,
             estimate_snapshot: estimate,

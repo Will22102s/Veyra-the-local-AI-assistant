@@ -160,19 +160,19 @@ fn conversation_store_contract_sequence_transitions_and_cascade() {
                 .expect("get")
                 .is_none()
         );
-        assert!(
+        assert_eq!(
             store
                 .messages_after(&conversation.id, 0, 10)
                 .await
-                .expect("messages")
-                .is_empty()
+                .expect("messages"),
+            Vec::new()
         );
-        assert!(
+        assert_eq!(
             store
                 .list_turns_by_status(TurnStatus::Completed)
                 .await
-                .expect("turns")
-                .is_empty()
+                .expect("turns"),
+            Vec::new()
         );
     });
 }
@@ -297,7 +297,7 @@ fn permission_gate_contract_deny_default_cancel_and_high_risk() {
             .await
             .expect("authorize");
         assert!(matches!(decision, PermissionDecision::Deny { .. }));
-        assert!(scope_gate.list_grants().await.expect("grants").is_empty());
+        assert_eq!(scope_gate.list_grants().await.expect("grants"), Vec::new());
         let grant_id =
             crate::ids::GrantId::parse("grt_00000000-0000-7000-8000-000000000001").expect("grant");
         assert!(scope_gate.revoke(&grant_id).await.is_err());
@@ -334,7 +334,7 @@ fn tool_registry_and_executor_contract() {
         assert!(registry.register(Arc::new(duplicate)).is_err());
 
         let empty_policy = ToolPolicy::default();
-        assert!(registry.descriptors(&empty_policy).is_empty());
+        assert_eq!(registry.descriptors(&empty_policy), Vec::new());
         let policy = ToolPolicy {
             allowed_tools: vec!["time.now".to_owned()],
             default_mode: crate::permissions::PermissionMode::Ask,

@@ -313,7 +313,7 @@ mod tests {
     #[test]
     fn tool_policy_is_deny_by_default_and_validates_names() {
         let policy = ToolPolicy::default();
-        assert!(policy.allowed_tools.is_empty());
+        assert_eq!(policy.allowed_tools, Vec::<String>::new());
         assert_eq!(policy.default_mode, PermissionMode::Ask);
         assert!(!policy.allows("time.now"));
         assert!(policy.validate().is_ok());

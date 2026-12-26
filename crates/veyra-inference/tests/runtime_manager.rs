@@ -109,7 +109,7 @@ async fn manager_delegates_load_unload_and_wraps_single_backend() -> Result<(), 
     assert_eq!(backend.loaded_handles(), vec![handle.clone()]);
 
     runtime.unload(&handle).await.expect("unload");
-    assert!(backend.loaded_handles().is_empty());
+    assert_eq!(backend.loaded_handles(), Vec::new());
     let error = runtime.unload(&handle).await.expect_err("second unload");
     assert!(matches!(error, VeyraError::ModelNotFound(_)));
 

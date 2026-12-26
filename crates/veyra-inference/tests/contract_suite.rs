@@ -202,7 +202,7 @@ async fn contract_suite_passes_on_mock_backend() -> Result<(), VeyraError> {
         );
     }
     assert!(report.all_passed());
-    assert!(report.failed_cases().is_empty());
+    assert_eq!(report.failed_cases().len(), 0);
     Ok(())
 }
 
@@ -278,8 +278,9 @@ async fn contract_suite_unloads_model_when_expected_handle_mismatches() -> Resul
             .as_deref()
             .is_some_and(|detail| detail.contains("expected_handle"))
     );
-    assert!(
-        backend.loaded_handles().is_empty(),
+    assert_eq!(
+        backend.loaded_handles(),
+        Vec::new(),
         "suite must unload the model after post-load setup validation failure"
     );
     Ok(())

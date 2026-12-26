@@ -39,7 +39,12 @@
   service, CLI commands or UI exist. Remote M0 CI run #1 (`51626324679`) on commit `8ffe06c`
   concluded `success` (attempt 4; six executed jobs succeeded, two skipped by design);
   `windows-2025` is a Windows Server 2025 proxy, not Windows 11 verification, and
-  `macos-15` CI is not M7 native evidence. See the owner decision record
+  `macos-15` CI is not M7 native evidence. **CI run #2 (`51824249881`) on `d3385aa` failed
+  four Rust 1.100.1 quality jobs on Clippy while Rust 1.95.0 and cargo-deny passed; local
+  remediation (13 Rust files; commit prepared, not pushed) passes Rust 1.100.1/1.95.0 fmt,
+  Clippy, 193 tests (default and no-default), docs and cargo-deny — see
+  [reviews/CI_CLIPPY_REMEDIATION.md](reviews/CI_CLIPPY_REMEDIATION.md). Remote CI is NOT
+  fixed until the owner pushes and the new run succeeds; M1-06 was not started.** See the owner decision record
   [reviews/SECURITY_DECISIONS_APPROVAL_RECORD.md](reviews/SECURITY_DECISIONS_APPROVAL_RECORD.md)
   and pre-approval brief
   [reviews/SECURITY_OWNER_DECISION_BRIEF.md](reviews/SECURITY_OWNER_DECISION_BRIEF.md).
@@ -269,6 +274,7 @@ M1-06/M6/M7; D-09 before M5-07; D-18 before M3-08. Read
 [PHASE_1_BACKLOG.md](PHASE_1_BACKLOG.md),
 [reviews/SECURITY_DECISIONS_APPROVAL_RECORD.md](reviews/SECURITY_DECISIONS_APPROVAL_RECORD.md),
 [reviews/PHASE_1_WP_R2_STORAGE_REPORT.md](reviews/PHASE_1_WP_R2_STORAGE_REPORT.md),
+[reviews/CI_CLIPPY_REMEDIATION.md](reviews/CI_CLIPPY_REMEDIATION.md),
 [reviews/PHASE_1_WP_R1_M2_RECOVERY_REPORT.md](reviews/PHASE_1_WP_R1_M2_RECOVERY_REPORT.md),
 [reviews/PHASE_1_WAVE_1A_RECOVERY_REPORT.md](reviews/PHASE_1_WAVE_1A_RECOVERY_REPORT.md),
 [reviews/PHASE_1_M0_COMPLETION_REPORT.md](reviews/PHASE_1_M0_COMPLETION_REPORT.md),

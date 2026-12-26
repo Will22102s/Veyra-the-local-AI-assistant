@@ -2,7 +2,8 @@
 
 - **Last updated:** 2026-12-25
 - **Phase:** Phase 1 in progress — **M0 COMPLETE** (2026-12-24; external CI closure 2026-12-25); **owner decisions recorded 2026-12-25: D-15 approved, D-22 approved, D-07 conditionally approved (Option A SQLCipher direction; NOT closed; ADR-0011 remains Proposed)**; **Wave 1A in progress:** M1 core/protocol/selection interfaces complete, **M1-04/M1-05 provisional storage baseline COMPLETE (WP-R2)** with schema v1 **provisional/unfrozen** and plaintext at rest (D-07 conditionally approved but not closed; no encryption implementation), M1-06 partial (D-15 approved 2026-12-25; implementation pending), **M2-01 complete (WP-R1)**, M2 partial, S-1/S-3 reports complete, S-2 partial. Wave 1B/M3, gated milestones M4–M7 and Phase 1 completion not authorized.
-- **Related:** [PHASE_0_READINESS.md](../PHASE_0_READINESS.md), [PHASE_1_BACKLOG.md](../PHASE_1_BACKLOG.md), [reviews/PHASE_0_FINALIZATION_REPORT.md](../reviews/PHASE_0_FINALIZATION_REPORT.md), [reviews/PHASE_1_M0_COMPLETION_REPORT.md](../reviews/PHASE_1_M0_COMPLETION_REPORT.md), [reviews/PHASE_1_M0_CLOSURE_UPDATE.md](../reviews/PHASE_1_M0_CLOSURE_UPDATE.md), [reviews/PHASE_1_WAVE_1A_RECOVERY_REPORT.md](../reviews/PHASE_1_WAVE_1A_RECOVERY_REPORT.md), [reviews/PHASE_1_WP_R1_M2_RECOVERY_REPORT.md](../reviews/PHASE_1_WP_R1_M2_RECOVERY_REPORT.md), [reviews/PHASE_1_WP_R2_STORAGE_REPORT.md](../reviews/PHASE_1_WP_R2_STORAGE_REPORT.md), [reviews/SECURITY_OWNER_DECISION_BRIEF.md](../reviews/SECURITY_OWNER_DECISION_BRIEF.md), [reviews/SECURITY_DECISIONS_APPROVAL_RECORD.md](../reviews/SECURITY_DECISIONS_APPROVAL_RECORD.md), [THIRD_PARTY_NOTICES.md](../../THIRD_PARTY_NOTICES.md), [RUST_WORKSPACE_DESIGN.md](../RUST_WORKSPACE_DESIGN.md)
+- **CI remediation:** GitHub Actions run #2 (`51824249881`, head `d3385aa`) failed four Rust 1.100.1 Clippy quality jobs (Rust 1.95.0 and cargo-deny passed); local remediation commit prepared and verified, **owner push pending — remote CI not yet fixed**; see [reviews/CI_CLIPPY_REMEDIATION.md](../reviews/CI_CLIPPY_REMEDIATION.md).
+- **Related:** [PHASE_0_READINESS.md](../PHASE_0_READINESS.md), [PHASE_1_BACKLOG.md](../PHASE_1_BACKLOG.md), [reviews/PHASE_0_FINALIZATION_REPORT.md](../reviews/PHASE_0_FINALIZATION_REPORT.md), [reviews/PHASE_1_M0_COMPLETION_REPORT.md](../reviews/PHASE_1_M0_COMPLETION_REPORT.md), [reviews/PHASE_1_M0_CLOSURE_UPDATE.md](../reviews/PHASE_1_M0_CLOSURE_UPDATE.md), [reviews/PHASE_1_WAVE_1A_RECOVERY_REPORT.md](../reviews/PHASE_1_WAVE_1A_RECOVERY_REPORT.md), [reviews/PHASE_1_WP_R1_M2_RECOVERY_REPORT.md](../reviews/PHASE_1_WP_R1_M2_RECOVERY_REPORT.md), [reviews/PHASE_1_WP_R2_STORAGE_REPORT.md](../reviews/PHASE_1_WP_R2_STORAGE_REPORT.md), [reviews/CI_CLIPPY_REMEDIATION.md](../reviews/CI_CLIPPY_REMEDIATION.md), [reviews/SECURITY_OWNER_DECISION_BRIEF.md](../reviews/SECURITY_OWNER_DECISION_BRIEF.md), [reviews/SECURITY_DECISIONS_APPROVAL_RECORD.md](../reviews/SECURITY_DECISIONS_APPROVAL_RECORD.md), [THIRD_PARTY_NOTICES.md](../../THIRD_PARTY_NOTICES.md), [RUST_WORKSPACE_DESIGN.md](../RUST_WORKSPACE_DESIGN.md)
 
 ## 1. What exists today
 
@@ -12,11 +13,11 @@
 | Cargo workspace | **Created (M0)** — 10 library crates + 2 skeleton binaries | `Cargo.toml`, `Cargo.lock`, `rust-toolchain.toml` (1.95.0), `deny.toml`, `clippy.toml`; ADR-0001 layout |
 | Application logic | **Wave 1A implemented subset** | `veyra-core`: domain IDs/identity/installation/profile/conversation/memory/permission/capability/selection types, ports, `VeyraError`, `ExportBundle`, deterministic fakes; `veyra-protocol`: v1 DTOs/events/SSE/errors/pairing shapes; `veyra-platform`: non-gated paths/OS info/secure random/secret-store trait/logging; `veyra-inference`: `RuntimeManager`, contract suite, testing-only mock; `veyra-storage`: provisional unfrozen SQLite schema v1/migrations/repositories/export/passphrase archive (plaintext at rest). Engine, hardware, models, host, client, CLI and UI remain skeletons |
 | Architecture guard tests | Implemented (M0-04) | `crates/veyra-core/tests/architecture.rs` — engine→core only, client excludes host/storage/inference, models excludes hardware/inference, core no Veyra/heavy deps, no cycles, conditional `veyra-ffi` boundary, exact ADR-0001 member set, synthetic violation tests |
-| CI / supply chain | **Remote CI run #1 passed** (M0-03/07) | `.github/workflows/ci.yml` (quality matrix, cargo-deny, dependency review, optional SQLCipher), `.github/workflows/release.yml` (CycloneDX SBOM), `.github/dependabot.yml`; actions pinned by full SHA; checkouts `persist-credentials: false`. GitHub Actions `CI` run #1 (`51626324679`) on commit `8ffe06c` concluded `success` (attempt 4): six executed jobs succeeded, dependency-review and manual SQLCipher skipped by design |
+| CI / supply chain | **Run #1 passed (M0); run #2 failed; local Clippy remediation prepared** | `.github/workflows/ci.yml` (quality matrix, cargo-deny, dependency review, optional SQLCipher), `.github/workflows/release.yml` (CycloneDX SBOM), `.github/dependabot.yml`; actions pinned by full SHA; checkouts `persist-credentials: false`. Run #1 (`51626324679`) on `8ffe06c` succeeded (attempt 4; six executed jobs). Run #2 (`51824249881`) on `d3385aa` concluded `failure`: four Rust 1.100.1 quality jobs failed on Clippy, while Rust 1.95.0 and `Supply chain (cargo-deny)` passed. Local remediation (commit prepared, not pushed) passes fmt/Clippy/tests/docs/cargo-deny on Rust 1.100.1 and 1.95.0 — remote CI is NOT fixed until the owner pushes and the new run succeeds; see [CI_CLIPPY_REMEDIATION.md](../reviews/CI_CLIPPY_REMEDIATION.md) |
 | Licensing and notices | **M0 baseline + 2026-12-25 governance update** | `LICENSE` (Apache-2.0), `NOTICE`, `THIRD_PARTY_NOTICES.md`, verbatim `licenses/` texts, Cargo SPDX metadata (`Apache-2.0`), `deny.toml` allowlist + narrowly scoped `sqlcipher-src =421.0.0` exception (`blessing`/`WTFPL` only); SQLCipher not yet activated; see [SECURITY_DECISIONS_APPROVAL_RECORD.md](../reviews/SECURITY_DECISIONS_APPROVAL_RECORD.md) |
 | M0 completion report | Complete (2026-12-24; CI closure 2026-12-25) | `docs/reviews/PHASE_1_M0_COMPLETION_REPORT.md` — verdict **M0 COMPLETE**; `docs/reviews/PHASE_1_M0_CLOSURE_UPDATE.md` records verified remote CI results |
 | Product/architecture/research docs | Complete (Phase 0 baseline; M0/Wave 1A updates applied) | PROJECT_BRIEF, PRODUCT_REQUIREMENTS, PRODUCT_SCOPE, NON_GOALS, ROADMAP, ARCHITECTURE, SYSTEM_COMPONENTS, RUST_WORKSPACE_DESIGN, INTERFACE_CONTRACTS, DATA_FLOW, STORAGE_DESIGN, research docs, THREAT_MODEL, RISK_REGISTER, ASSUMPTIONS, OPEN_DECISIONS, THIRD_PARTY_NOTICES |
-| Wave 1A reports | Complete | [reviews/PHASE_1_WAVE_1A_RECOVERY_REPORT.md](../reviews/PHASE_1_WAVE_1A_RECOVERY_REPORT.md); [reviews/PHASE_1_WP_R1_M2_RECOVERY_REPORT.md](../reviews/PHASE_1_WP_R1_M2_RECOVERY_REPORT.md) (**WP-R1 COMPLETE**); [reviews/PHASE_1_WP_R2_STORAGE_REPORT.md](../reviews/PHASE_1_WP_R2_STORAGE_REPORT.md) (**WP-R2 COMPLETE** — M1-04/M1-05 complete; M1 not complete); [reviews/SECURITY_OWNER_DECISION_BRIEF.md](../reviews/SECURITY_OWNER_DECISION_BRIEF.md); [reviews/SECURITY_DECISIONS_APPROVAL_RECORD.md](../reviews/SECURITY_DECISIONS_APPROVAL_RECORD.md) (**owner decisions recorded 2026-12-25**) |
+| Wave 1A reports | Complete | [reviews/PHASE_1_WAVE_1A_RECOVERY_REPORT.md](../reviews/PHASE_1_WAVE_1A_RECOVERY_REPORT.md); [reviews/PHASE_1_WP_R1_M2_RECOVERY_REPORT.md](../reviews/PHASE_1_WP_R1_M2_RECOVERY_REPORT.md) (**WP-R1 COMPLETE**); [reviews/PHASE_1_WP_R2_STORAGE_REPORT.md](../reviews/PHASE_1_WP_R2_STORAGE_REPORT.md) (**WP-R2 COMPLETE** — M1-04/M1-05 complete; M1 not complete); [reviews/CI_CLIPPY_REMEDIATION.md](../reviews/CI_CLIPPY_REMEDIATION.md) (**local Clippy remediation; owner push/remote CI pending**); [reviews/SECURITY_OWNER_DECISION_BRIEF.md](../reviews/SECURITY_OWNER_DECISION_BRIEF.md); [reviews/SECURITY_DECISIONS_APPROVAL_RECORD.md](../reviews/SECURITY_DECISIONS_APPROVAL_RECORD.md) (**owner decisions recorded 2026-12-25**) |
 | Wave 1A / M1 / M2 implementation | **Partial — Wave 1A in progress** | M1-01/02/03/07/08 implemented; **M1-04/M1-05 complete (WP-R2)** — schema v1 provisional/unfrozen, plaintext at rest, no `StorageCipher`/SQLCipher; **M1-06 partial (D-15 approved 2026-12-25; OS backends/fallback implementation pending)**; M2-01 complete (WP-R1), **M2 not complete**; S-1/S-3 complete, S-2 partial. No hardware probes, model-management pipeline, production runtime adapter, engine, host service, pairing, CLI commands or UI yet |
 
 ## 2. Decisions in force
@@ -128,6 +129,20 @@ Environment: Linux x86_64 (Ubuntu 26.04.1), Rust 1.95.0 (pinned MSRV); `cargo-de
 | WP-R2 — independent reviews | Pre-implementation architecture + security reviews completed; post-implementation code review (no blocking issue; Medium/Low findings addressed) and security review (conditional PASS; Medium/Low findings addressed) completed; see [reviews/PHASE_1_WP_R2_STORAGE_REPORT.md](../reviews/PHASE_1_WP_R2_STORAGE_REPORT.md) §7–§8 |
 | WP-R2 — Windows/macOS evidence | Not available (Linux only); remains M7 |
 
+### CI Clippy remediation — Rust 1.100.1 (2026-12-25)
+
+Environment: Linux x86_64 (Ubuntu 26.04.1); Rust 1.100.1 (`stable`, rustc `20ddd0171`, Clippy `0.1.100`) and Rust 1.95.0 (MSRV); cargo-deny 0.22.2. See [reviews/CI_CLIPPY_REMEDIATION.md](../reviews/CI_CLIPPY_REMEDIATION.md).
+
+| Check | Result |
+|---|---|
+| Root cause | GitHub Actions run #2 (`51824249881`, head `d3385aa`) failed four Rust 1.100.1 quality jobs on Clippy `useless_borrows_in_formatting` (`crates/veyra-core/src/testing.rs:1422`, `format!("sha256/{}", &session.id)`); Rust 1.100.1 also flagged `assert_is_empty` in tests (27 sites flagged; one custom-message assertion converted for consistency). Rust 1.95.0 and `Supply chain (cargo-deny)` passed in that run |
+| Fix | 13 Rust files: removed the redundant borrow and converted 28 empty assertions to equality/inequality assertions; no lint suppression, no Clippy/toolchain/CI/workflow changes, no Cargo.toml/Cargo.lock changes |
+| Local verification — Rust 1.100.1 | `cargo fmt --all -- --check` passed; `cargo clippy --workspace --all-targets --locked -- -D warnings` passed (0 warnings); `cargo test --workspace --locked` passed (193 tests, 0 failed); `--no-default-features` passed (193, 0 failed); `cargo doc` with `-D warnings` passed; `cargo deny check` passed (`advisories ok, bans ok, licenses ok, sources ok`; expected informational warnings only) |
+| Local verification — Rust 1.95.0 | fmt passed; Clippy passed (0 warnings); default and no-default-features tests passed (193 each, 0 failed); docs passed |
+| Independent review | `code-reviewer` inline-diff review returned PASS after a prompt transcription false-positive was verified against the actual file and withdrawn; independent repo-access read-only child `bg-19-b01ca3ee` reproduced the 28 violations on `HEAD`, verified zero on the working tree, and returned **PASS** with no blocking/major findings (minor style nits accepted) |
+| SQLCipher / D-07 preservation | `deny.toml` unchanged; exact-version `sqlcipher-src@421.0.0` exception intact; `blessing`/`WTFPL` remain non-global; SQLCipher inactive; D-07 conditionally approved but NOT closed; ADR-0011 Proposed; schema v1 unfrozen |
+| Remote CI | **NOT fixed yet** — commit prepared locally but not pushed (owner handles pushes); run `51824249881` remains failed until owner pushes and a new `CI` run succeeds |
+
 ### Phase 0 (historical, 2026-12-24)
 
 | Check | Result |
@@ -146,8 +161,8 @@ Environment: Linux x86_64 (Ubuntu 26.04.1), Rust 1.95.0 (pinned MSRV); `cargo-de
 - Rust: 1.95.0 (MSRV, pinned by `rust-toolchain.toml`) and stable 1.100.1, installed via
   rustup at `~/.cargo/bin` (not on the non-interactive `PATH`); rustfmt and clippy components
   installed for both.
-- Tooling used locally: `cargo-deny` 0.22.3 and `cargo-cyclonedx` 0.5.10 in `/tmp/opencode`
-  (not project dependencies); `graphify` 0.9.115; git 2.53.0.
+- Tooling used locally: `cargo-deny` 0.22.2 (CI-aligned, `~/.cargo/bin`), `cargo-cyclonedx`
+  0.5.10 in `/tmp/opencode` (not project dependencies); `graphify` 0.9.115; git 2.53.0.
 - Knowledge tooling: Obsidian vault config under `.obsidian/`; `.graphifyignore` present;
   no global configuration modified.
 
@@ -170,9 +185,11 @@ Environment: Linux x86_64 (Ubuntu 26.04.1), Rust 1.95.0 (pinned MSRV); `cargo-de
    (does not replace) the prior WP-R3 S-2 evidence recommendation; S-2 executed evidence
    remains required before M6/D-06/D-21. Before any SQLCipher/M7-01 activation, complete
    D-07 condition 7 (key-check/hardening design), activate/pin the dependency, run
-   `cargo-deny` (unavailable locally; CI required), verify the resolved lockfile/default-
-   feature graph do not include `sqlcipher-src 422.0.0`, and complete Windows/macOS builds
-   plus M7-06 native evidence. Do not start Wave 1B/M4–M7.
+   `cargo-deny` (local 0.22.2 check passes; remote CI verification still required), verify
+   the resolved lockfile/default-feature graph do not include `sqlcipher-src 422.0.0`, and
+   complete Windows/macOS builds plus M7-06 native evidence. Do not start Wave 1B/M4–M7.
+   The pending Clippy remediation commit must be pushed by the owner and its CI run
+   verified before claiming remote CI is fixed; this task does not authorize M1-06.
 4. Remaining gates: D-07 conditionally approved but NOT closed — mandatory conditions +
    ADR-0011 acceptance before M1-04 schema v1 freeze / real user data / M7; D-05 before M4;
    D-06 + D-21 before M6; D-15/D-22 approved 2026-12-25 with implementation at M1-06/M6/M7;

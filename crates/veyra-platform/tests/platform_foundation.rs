@@ -68,9 +68,9 @@ fn paths_from_root_and_injected_environment_are_relative_to_data() {
 #[test]
 fn os_info_reports_family_arch_and_converts_to_core() {
     let info = detect_os_info();
-    assert!(!info.family.as_str().is_empty());
+    assert_ne!(info.family.as_str(), "");
     assert_eq!(info.family, detect_os_family());
-    assert!(!info.arch.is_empty());
+    assert_ne!(info.arch, "");
     assert_eq!(info.arch, std::env::consts::ARCH);
     assert!(info.virtualization.is_none());
 
@@ -95,7 +95,7 @@ fn secure_random_contract_holds() {
     assert_eq!(second.len(), 32);
     assert!(first.iter().any(|byte| *byte != 0));
     assert_ne!(first, second);
-    assert!(random.bytes(0).expect("zero bytes").is_empty());
+    assert_eq!(random.bytes(0).expect("zero bytes"), Vec::<u8>::new());
     assert!(matches!(
         random.bytes(veyra_platform::secure_random::MAX_RANDOM_BYTES + 1),
         Err(veyra_core::error::PlatformError::Invalid(_))

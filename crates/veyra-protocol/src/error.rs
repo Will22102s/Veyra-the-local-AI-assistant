@@ -495,7 +495,7 @@ mod tests {
             assert!(seen.insert(wire), "duplicate wire code {wire}");
             assert!(wire.chars().all(|ch| ch.is_ascii_lowercase() || ch == '_'));
             assert_eq!(ErrorCode::from_wire_code(wire), Some(code));
-            assert!(!code.default_message().is_empty());
+            assert_ne!(code.default_message(), "");
             assert!(code.http_status() >= 400);
         }
         assert_eq!(seen.len(), 43);
