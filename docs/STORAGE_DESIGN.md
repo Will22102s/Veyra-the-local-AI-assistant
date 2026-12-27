@@ -166,6 +166,11 @@ reduces HF N+1/rate-limit pressure.
 
 UNI (`conversation_id`, `seq`), IDX (`status`).
 
+**WP-R3C fact (G-8):** schema v1 `turn` has no `origin_device_id` column (while
+`PermissionRequest` carries origin-device binding); durable origin-device binding for turns
+requires a future migration or a documented in-memory limitation. Separate authz gap; no
+schema change in WP-R3B/WP-R3C.
+
 **`message`**
 
 | Column | Type | Notes |
@@ -253,16 +258,21 @@ active or revoked device record is rejected, and old grants/sessions stay revoke
 revocation marks revoked, invalidates sessions/challenges, revokes grants and closes live
 SSE.
 
-**`pairing_session`** (provisional schema v1 — **conflicts with D-15/WP-R3B; reconcile before
-schema freeze/M6**): existing columns `id`, `secret_hash NOT NULL`, `short_code_hash NULL`,
-`state`, `attempts`, `created_at`, `expires_at`, `consumed_at`. **D-15 approved says pairing
-secrets remain memory-only; WP-R3B requires short code, pairing secret, SPAKE2 state/`K`,
-proofs and confirmation MACs to be memory-only. Do not populate `secret_hash` or
-`short_code_hash`/SPAKE2 verifier: a 6-digit code hash is an offline 10^6 verifier, especially
-with the DB plaintext at rest (D-07 not closed).** A pre-freeze schema decision must remove/
-prohibit these secret columns or define only non-secret metadata/state (restart invalidates
-windows; rows purged after expiry). No schema migration/code was changed in WP-R3B; schema v1
-is unfrozen.
+**`pairing_session`** (provisional schema v1 — **deprecated by WP-R3B/WP-R3C; conflicts with
+the D-15 memory-only requirement**): existing columns `id`, `secret_hash NOT NULL`,
+`short_code_hash NULL`, `state`, `attempts`, `created_at`, `expires_at`, `consumed_at`.
+**Target invariant (WP-R3C reconciliation; no schema change yet):** all pairing window
+secret/code/SPAKE2 state, proofs, confirmation MACs and pending-claim snapshots are **host
+process memory only** and must never be written to SQLite, read as authority or included in
+backups; a 6-digit code verifier would be an offline 10^6 oracle, especially while the
+database is plaintext at rest (D-07 not closed). Only the resulting `device` row and
+`device_paired` audit event are durable. **Never populate or read `pairing_session` as
+authority**; legacy rows are ignored and must be purged (future migration or startup
+`DELETE FROM pairing_session`; the existing expiry-only purge helper is insufficient for
+unexpired legacy rows). A future pre-freeze memory-only reconciliation migration `0002`
+(blocked behind D-07 closure/ADR-0011 acceptance/owner authorization; `0001_initial.sql` is
+checksum-enforced and must never be edited) should drop `pairing_session` or reduce it to
+non-secret metadata only and update coupled tests/fixtures. Schema v1 remains unfrozen.
 
 **`session`** (optional persisted metadata; tokens may be stateless): existing columns
 `id`, `device_id`, `issued_at`, `expires_at`, `revoked_at`, `last_used_at`. **WP-R3B:**
@@ -616,7 +626,12 @@ must say so.
 
 ## 10. Retention and housekeeping
 
-- Expired `pairing_session` rows purged on startup and periodically.
+- No persisted pairing/auth-ephemeral state is authoritative: pairing window secret/code,
+  SPAKE2 state/`K`, proofs, pending claims, auth challenges and sessions are host process
+  memory only and discarded on restart; legacy `pairing_session` rows are ignored and
+  must be purged (future migration or startup cleanup); the existing expiry-only purge
+  helper is insufficient for unexpired legacy rows; schema v1 is unfrozen and no schema
+  change was made in WP-R3C.
 - Log retention (size/age caps) configured; default 7 files × 10 MB (tunable).
 - Orphaned temp download files cleaned on startup; model store verified lazily on access.
 - No automatic deletion of conversations or memory without explicit user configuration.

@@ -1,7 +1,7 @@
 # Veyra — S-2 Spike Report: Host–Client Pairing, Transport and Local-Admin Authentication
 
-- **Status:** Spike complete — **WP-R3B completion evidence recorded 2026-12-26 (CONDITIONAL GO; see [WP_R3B report](WP_R3B_S2_PAIRING_TLS_COMPLETION_REPORT.md))**; ADR-0010 remains **Proposed**; D-06 and D-21 remain **Open**; D-22 approved at policy level 2026-12-25 (implementation pending M6/M7); D-15 approved 2026-12-25 (M1-06 complete with conditions)
-- **Date:** 2026-12-25 (original); WP-R3B errata/update 2026-12-26
+- **Status:** Spike complete — **WP-R3B completion evidence recorded 2026-12-26 (CONDITIONAL GO; see [WP_R3B report](WP_R3B_S2_PAIRING_TLS_COMPLETION_REPORT.md))**; **WP-R3C cryptographic remediation research recorded 2026-12-27 (NO-GO for M6/production on current evidence; conditional RFC 9382 P-256 research direction only; see [WP_R3C report](WP_R3C_CRYPTOGRAPHIC_REMEDIATION_REPORT.md))**; ADR-0010 remains **Proposed**; D-06 and D-21 remain **Open**; D-22 approved at policy level 2026-12-25 (implementation pending M6/M7); D-15 approved 2026-12-25 (M1-06 complete with conditions)
+- **Date:** 2026-12-25 (original); WP-R3B errata/update 2026-12-26; WP-R3C addendum 2026-12-27
 - **Milestone / task:** P1-S2 (M2); informs D-06, D-21 and D-22
 - **Prepared by:** Subagent A3 (`security-reviewer`) evidence; integrated into the repository by the primary agent; WP-R3B completion report, tests and independent reviews recorded 2026-12-26
 - **Child sessions:** original S-2 `ses_d56f252bdffePzpsKM32Shumn4`; WP-R3B A1 `bg-25-5ba6e8b2`, A2 `bg-26-930fceb3`, A3 `bg-27-185ab849`
@@ -65,6 +65,39 @@ and this errata supersede it:
 5. **Decision statuses unchanged:** ADR-0010 Proposed; D-06 OPEN; D-21 OPEN; D-22 approved
    policy/implementation pending; D-15 approved/M1-06 conditions remain; D-07 NOT closed;
    schema v1 unfrozen; M1/M2 not complete.
+
+## WP-R3C cryptographic remediation addendum (2026-12-27)
+
+The original S-2 report and WP-R3B errata above are retained as historical records. WP-R3C
+([WP-R3C report](WP_R3C_CRYPTOGRAPHIC_REMEDIATION_REPORT.md)) assessed the PAKE dependency
+and alignment gaps without adding production code/dependencies or changing any decision:
+
+1. **Verdict:** research complete; **NO-GO for M6/production pairing on current evidence**;
+   **CONDITIONAL GO only for the RFC 9382 P-256 research direction** via
+   `pakery-spake2 0.6.2` (P-256 suite only, exact pins, defaults disabled, Veyra wrapper,
+   independent audit or explicit owner risk acceptance). `spake2 0.4.0`,
+   `spake2 0.5.0-pre.0`, `spake2-conflux 0.6.0`, `cpace 0.1.0` and `opaque-ke 5.0.0-pre.0`
+   are rejected/not SPAKE2 candidates; pakery Ristretto is non-RFC. RUSTSEC-2026-0620
+   remains unresolved for `spake2 0.4.0`/conflux (dalek 4.1.3); no suppression or
+   build-flag-only workaround accepted. See report §3–§8, §16.
+2. **Point-validation/CT/transcript evidence:** legacy spake2 0.4/0.5 and conflux accept
+   degenerate/mixed points (details in WP-R3C §4–§6); pakery P-256 reproduced all four
+   RFC 9382 Appendix B P-256 vectors byte-exact and passed P-256 validation harness (9/9)
+   but is new/unaudited; passing vectors are regression evidence, not a security proof.
+3. **Memory-only pairing-secret reconciliation:** target invariant recorded in
+   `STORAGE_DESIGN.md` §3.4/§10 and `DATA_FLOW.md` §5; `pairing_session` is deprecated/
+   never authority; future checksum-safe additive migration `0002` (not implemented) must
+   remove/neutralize secret columns; schema v1 remains unfrozen; no schema/code change.
+4. **Contract/DTO gaps:** confirmed in `pairing.rs` (noncanonical base64url, loose
+   addresses, unvalidated `host_name`, role-tag/point checks, silently ignored
+   `protocol_version`/`host_nonce`, missing `/v1/auth/*` DTOs, secret DTO `Debug`/`Clone`
+   over plain `String`s). Minimal canonical clarifications applied to
+   `INTERFACE_CONTRACTS.md`, `STORAGE_DESIGN.md`, `DATA_FLOW.md`, `PHASE_1_BACKLOG.md`
+   (traceability only); all implementation remains pending D-06/D-21/D-07.
+5. **Decision statuses unchanged:** ADR-0010 Proposed; D-06 OPEN; D-21 OPEN; D-22 approved
+   policy/implementation pending; D-15 approved/M1-06 conditions unchanged; D-07 NOT
+   closed; schema v1 unfrozen; no production pairing/TLS/auth code or crypto deps; M6,
+   Wave 1B/M3 and Phase 1 completion not authorized.
 
 **Assignment:** A3 / P1-S2 (S-2 pairing/transport cryptography spike)
 **Repository:** `/home/rin9111/Documents/Project_Veyra`, branch `main`, base commit `30bcd2d9ae8c9a144788189afbf61b17ec4893ca`

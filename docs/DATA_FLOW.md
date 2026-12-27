@@ -20,7 +20,8 @@ sequenceDiagram
 
     Bin->>Plat: resolve paths, load config, open SecretStore
     Bin->>Store: open SQLite, run pending migrations
-    Bin->>Plat: load or create host identity key (Ed25519)
+    Bin->>Plat: load or create host identity key (Ed25519); derive public key/HostId/SPKI
+    Bin->>Store: load host_identity; compare derived identity; fail closed on missing key with row or mismatch/rollback (no upsert overwrite)
     Bin->>HW: probe hardware profile (cached or refresh)
     Bin->>RT: initialize configured runtime adapters, health probe
     Bin->>Models: reconcile installations vs model store (verify presence)
@@ -28,6 +29,13 @@ sequenceDiagram
     Bin->>API: advertise _veyra._tcp.local if LAN enabled
     Note over Bin,API: Ready; no model loaded until a turn needs one
 ```
+
+**Host identity startup matrix (D-22; WP-R3B/WP-R3C):** key + `host_identity` row
+consistent → ready; public-key/`HostId`/SPKI/fingerprint mismatch (including rollback) →
+fail closed; missing key with existing row → fail closed; key present without row → rebuild
+non-secret metadata (no devices exist → re-pair); no key and no row → first-run generation;
+certificate repair regenerates from the same key (stable SPKI). There is no silent
+keygen-on-mismatch and no `put_host_identity` upsert overwrite.
 
 Shutdown: stop accepting requests → cancel live turns (mark `interrupted` after restart if
 not completed) → unload models and terminate child `llama-server` (graceful, then kill after
@@ -231,7 +239,8 @@ sequenceDiagram
     Client->>Client: verify echoed fields, QR equality, host_id/SPKI relation, granted⊆requested, host_signature and host_confirm BEFORE sending confirm
     Client->>Host: POST /v1/pairing/confirm (pairing_id, host_nonce, client_confirm, device_signature)
     Host->>Host: reject stale host_nonce without aborting current claim; verify client_confirm + device_signature; reject duplicate/revoked device key (fresh key required)
-    Host->>Store: atomically consume window + register device (device_id derived from pubkey, name, granted scopes, fresh paired_at) + audit device_paired
+    Host->>Host: verify pending claim in memory; consume/zeroize window state (memory-only)
+    Host->>Store: one DB transaction: register device (device_id derived from pubkey, name, granted scopes, fresh paired_at) + audit device_paired
     Host-->>Client: device_id/name/scopes/paired_at/protocol_version + signed credential (no bearer token)
     Client->>Client: verify credential signature/fields/derived device_id; store device private key in OS secure storage; QR response-loss recovery requires verified host pin (code-mode response loss requires fresh window)
 
@@ -241,9 +250,12 @@ the device key; `POST /v1/auth/token` verifies and issues a 32-byte opaque beare
 SHA-256 only is stored (30 min absolute/10 min idle, server monotonic clock), bound to
 device ID and live scopes. Every request checks token validity, device revocation and scope;
 revocation/changes invalidate immediately and SSE streams are revalidated/closed. Pairing
-secrets/short code/K/proofs and pending-claim state are memory-only (schema
-`pairing_session.secret_hash`/`short_code_hash` must not be populated; reconcile before
-schema freeze/M6). Any local-admin client using an Option A token must pin/verify the host
+secrets/short code/K/proofs and pending-claim state are memory-only; confirm verifies the
+pending claim and consumes/zeroizes window state in memory while holding the window mutex,
+then registers the device and `device_paired` audit in one DB transaction. Schema
+`pairing_session.secret_hash`/`short_code_hash` must not be populated and legacy rows are
+never read as authority (future additive migration `0002` pending D-07/schema-freeze
+authorization). Any local-admin client using an Option A token must pin/verify the host
 SPKI/host_id before sending it; D-21 remains OPEN.
 
 ## 6. Reconnect, resume and synchronization

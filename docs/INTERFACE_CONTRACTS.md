@@ -32,9 +32,17 @@ meaning. Wire formats are versioned (`protocol_version = "1.0"`).
 | `EventId` | `evt_` + UUIDv7 | Per emitted event |
 | `TargetDeviceId` | tagged: `Host(HostId)` or `Device(DeviceId)` | Host today; paired device in future distributed mode |
 | `Actor` | `LocalAdmin` or `Device(DeviceId)` | Confirmation/acceptance/audit actor; local CLI/admin is not a paired device |
+| `PairingId` | `pair_` + 32 lowercase hex | **Proposed (pending D-06)**; pairing window identifier; not yet implemented in `veyra-core` IDs |
+| `ChallengeId` | `chl_` + 32 lowercase hex | **Proposed (pending D-06)**; device-auth challenge identifier |
+| `SessionToken` | `vst_` + 43-char unpadded base64url (32 random bytes) | **Proposed (pending D-06)**; opaque bearer session token; server stores only `SHA-256(token)` |
 | Timestamps | RFC 3339 UTC, millisecond precision | e.g. `2026-12-24T21:00:00.000Z`; `Timestamp` clamps construction to years 1–9999 so formatting always emits RFC 3339 |
 | Hashes | lowercase hex | SHA-256 = 64 chars |
 | Revisions | 40-char git commit SHA | Never a branch or tag for downloads |
+
+**Pending identifier formats:** `pair_`, `chl_` and `vst_` are WP-R3B/WP-R3C proposals;
+they are not implemented in `veyra-protocol`/`veyra-core` IDs and remain subject to D-06.
+A `vla_` local-admin token prefix appears only in the unaccepted D-21 Option A proposal
+and is not an accepted identifier format.
 
 ## 2. Domain model (in `veyra-core`)
 
@@ -715,7 +723,10 @@ as publisher-verified).
 ## 5. Host–client protocol v1
 
 Base path: `/v1`. Content type: `application/json; charset=utf-8` (SSE:
-`text/event-stream`). All endpoints except `GET /v1/health` and pairing bootstrap require
+`text/event-stream`). All endpoints except `GET /v1/health`, pairing bootstrap
+(`POST /v1/pairing/start` requires local-admin authentication; `claim`/`confirm` require
+a live pairing window) and the TLS-only device-session bootstrap endpoints
+`POST /v1/auth/challenge` and `POST /v1/auth/token` (proposed, pending D-06) require
 device authentication and authorization.
 
 ### 5.1 Endpoint map
@@ -951,12 +962,19 @@ These are the v1 shapes implemented in `veyra-protocol/src/pairing.rs` (format/l
 validation only; no pairing cryptography or endpoints exist yet). Pairing window lifecycle,
 TLS suite, SPAKE2 group and canonical transcript are proposed by spike S-2
 ([S-2_DEVICE_PAIRING_TLS_SPIKE.md](reviews/S-2_DEVICE_PAIRING_TLS_SPIKE.md)) with WP-R3B
-completion evidence ([WP_R3B_S2_PAIRING_TLS_COMPLETION_REPORT.md](reviews/WP_R3B_S2_PAIRING_TLS_COMPLETION_REPORT.md));
+completion evidence ([WP_R3B_S2_PAIRING_TLS_COMPLETION_REPORT.md](reviews/WP_R3B_S2_PAIRING_TLS_COMPLETION_REPORT.md))
+and WP-R3C cryptographic/contract reconciliation
+([WP_R3C_CRYPTOGRAPHIC_REMEDIATION_REPORT.md](reviews/WP_R3C_CRYPTOGRAPHIC_REMEDIATION_REPORT.md));
 they remain subject to D-06 / ADR-0010 before M6 pairing code is written. **WP-R3B retains
 host-first confirmation (`host_confirm` stays in the claim response)** and adds proposed
-additive fields/validation in §5.5.3; no non-additive relocation is proposed. Existing
-`pairing.rs` validation is charset/length-only and must be tightened with strict canonical
-decoding before M6.
+additive fields/validation in §5.5.3; no non-additive relocation is proposed. **WP-R3C
+reconciliation:** the shipped `pairing.rs` DTOs implement only the JSON shapes below and do
+**not** yet contain the proposed additive fields (`protocol_version` in the claim response,
+`host_nonce` in the confirm request, `device_name`/`protocol_version` in the credential);
+those fields, and the credential-signature input choice (additive credential fields or the
+outer confirm-response fields), require D-06 approval before DTO/contract/fixture updates.
+Existing `pairing.rs` validation is charset/length-only and must be tightened with strict
+canonical decoding before M6.
 
 ```json
 // POST /v1/pairing/start request (local admin only)
@@ -1157,7 +1175,9 @@ byte-exact grammar, test evidence and conditions.
 4. **Credential signature:** bind `v` (`LP([1])`), `protocol_version`, `host_id`, `device_id`,
    `device_pub`, `device_name`, canonical scopes and canonical RFC 3339 `paired_at`; verify
    all fields/derived `device_id` before client persistence. Credential remains non-secret;
-   host DB is authority.
+   host DB is authority. Whether the bound credential fields are additive credential DTO
+   fields or sourced from the outer confirm response is a D-06 decision; the shipped
+   credential DTO currently lacks `device_name`/`protocol_version` (§5.5).
 5. **State/attempt policy:** one active window; TTL 60–600 s default 300; one pending claim
    with 60 s claim deadline; each evaluated claim consumes one attempt; QR wrong proof/code
    claim each consume one; failed/timed-out confirm consumes no second attempt and reopens
