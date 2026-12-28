@@ -1,8 +1,16 @@
 # Veyra — System Architecture
 
-- **Status:** Phase 0 baseline; architecture decisions recorded in [ADR_INDEX.md](ADR_INDEX.md); Wave 1A partial implementation noted where relevant (M0 complete, M1/M2 in progress, no gated behavior implemented)
-- **Date:** 2026-12-25
+- **Status:** Phase 0 baseline; architecture decisions recorded in [ADR_INDEX.md](ADR_INDEX.md); Wave 1A partial implementation noted where relevant (M0 complete; M1/M2 PARTIAL/NOT COMPLETE per WP-R4; no gated behavior implemented); WP-R3C research and WP-R5 governance/status reconciliation recorded 2026-12-27
+- **Date:** 2026-12-25 (reconciled 2026-12-27)
 - **Related:** [SYSTEM_COMPONENTS.md](SYSTEM_COMPONENTS.md), [RUST_WORKSPACE_DESIGN.md](RUST_WORKSPACE_DESIGN.md), [INTERFACE_CONTRACTS.md](INTERFACE_CONTRACTS.md), [DATA_FLOW.md](DATA_FLOW.md), [STORAGE_DESIGN.md](STORAGE_DESIGN.md), [THREAT_MODEL.md](THREAT_MODEL.md)
+
+> **Implementation status note (WP-R4/WP-R5, 2026-12-27):** the target architecture below is
+> not fully implemented. Implemented foundations are M0 workspace/CI, M1 core domain/ports/
+> protocol/storage baseline/secret storage (with conditions), and M2-01 mock/contract suite.
+> The host composition root, engine, real inference backend, production pairing/TLS/auth,
+> CLI/UI and complete runtime **do not exist**; M3–M7 and Wave 1B remain gated. See
+> [status/CURRENT_STATUS.md](status/CURRENT_STATUS.md) and
+> [reviews/WP_R4_M1_M2_INTEGRATION_REVIEW.md](reviews/WP_R4_M1_M2_INTEGRATION_REVIEW.md).
 
 ## 1. Architectural summary
 
@@ -72,7 +80,7 @@ flowchart LR
 | Principle | Concrete implementation |
 |---|---|
 | Local-first | Host data and inference live on the host. Only user-initiated model discovery/download contacts Hugging Face. No telemetry by default. |
-| Model-runtime independence | `InferenceRuntime` port in `veyra-core`; engine tests compile with the mock runtime only. |
+| Model-runtime independence | `InferenceRuntime` port in `veyra-core`; `veyra-inference` provides the internal `RuntimeBackend`, pass-through `RuntimeManager`, mock and contract suite; `veyra-engine` depends only on `veyra-core` (WP-R4 notes engine-level mock/fake access is a follow-up condition; no real adapter exists). |
 | Centralized first, distributed later | One host is authoritative. IDs (UUIDv7), protocol envelopes and the runtime port are chosen so remote/worker runtimes can be added without changing the engine or client contract. |
 | Explicit security boundaries | Loopback default; LAN opt-in; per-device keys and scopes; deny-by-default tools; inference sidecar locked to loopback with a per-launch token and built-in tools disabled. |
 | No premature microservices | One workspace, one host process (plus inference sidecar and optional separate processes only for isolation). |
@@ -176,7 +184,7 @@ Ports live in `veyra-core::ports` (full signatures in [INTERFACE_CONTRACTS.md](I
 
 | Port | Responsibility | Phase 1 implementations |
 |---|---|---|
-| `InferenceRuntime` | Engine-facing port: ensure_loaded/unload, capabilities, generate/cancel, count_tokens, optional embeddings | `RuntimeManager` in `veyra-inference` wrapping `llama.cpp`, OpenAI-compatible, mock backends |
+| `InferenceRuntime` | Engine-facing port: ensure_loaded/unload, capabilities, generate/cancel, count_tokens, optional embeddings | M2-01 implements `RuntimeManager` as a pass-through over one configured `RuntimeBackend` plus testing-only `MockBackend`/contract suite; real `llama.cpp`/OpenAI-compatible adapters are target M4 work (gated on S-1 + D-05; not implemented) |
 | `ConversationStore` | Conversations, turns, messages, sequence cursors, guarded turn transitions | SQLite in `veyra-storage` (M1-04) |
 | `MemoryStore` | Long-term memory items and scored/scope retrieval | SQLite (keyword; embeddings in Phase 2) |
 | `PermissionGate` | Authorize tool/sensitive actions with request id + cancellation; record decisions | Host-mediated prompt (origin device) in M5/M6; grant rows persisted by `veyra-storage` (M1-04) |
@@ -214,10 +222,12 @@ storage methods in `veyra-storage` (not separate canonical ports).
 Veyra does **not** use a global event bus, actor framework or event sourcing. Events are
 explicit, typed streams scoped to a turn or a session.
 
-- **Engine events (`TurnEvent`)** — produced by `veyra-engine` as it runs a turn:
-  `TurnStarted`, `ReasoningDelta`, `TextDelta`, `ToolCallRequested`, `PermissionRequested`,
-  `PermissionDecided`, `ToolExecutionStarted`, `ToolExecutionFinished`, `Usage`,
-  `TurnCompleted`, `TurnCancelled`, `TurnFailed`.
+- **Engine events (`TurnEvent`)** — conceptual event model for `veyra-engine` as it runs a
+  turn (M5 not implemented); wire names in `veyra-protocol::ServerEvent` are authoritative:
+  `turn_started`, `reasoning_delta`, `text_delta`, `tool_call`, `permission_requested`,
+  `permission_decided`, `tool_started`, `tool_finished`, `usage`, `turn_completed`,
+  `turn_cancelled`, `turn_failed`, `turn_state`. M5 maps engine events to these wire names;
+  no separate `TurnEvent` Rust enum exists yet.
 - **Persistence vs streaming:** durable state is written to `conversation`/`message`/`turn`
   tables; events are not persisted. Each turn has a per-turn `event_seq` (independent of the
   per-conversation `seq` used for persisted messages) and a bounded in-memory replay buffer.
@@ -272,19 +282,34 @@ change.
   closed, and ADR-0011 remains Proposed); schema v1 is not frozen and no real user data may
   be stored yet.
   M2 provides the runtime port adapter contract, minimal pass-through `RuntimeManager` and
-  mock backend. Engine, HTTP server, pairing, OS keychain, real inference adapters and
-  CLI/admin backup/export commands remain unimplemented or gated (M3–M7).
+  mock backend (WP-R4: M1/M2 PARTIAL/NOT COMPLETE; WP-R6 closed the M1-07 selection/estimate/
+  model-card golden-fixture and `ModelCardData`/voice-profile storage evidence gaps, while
+  runtime voice-blocked-only behavior remains M5-09; schema v1 conflicts with D-15 memory-only
+  pairing and D-22 host-identity upsert; no real inference backend or production execution
+  path). Engine, HTTP server, production
+  pairing/TLS/auth, real inference adapters and CLI/admin backup/export commands remain
+  unimplemented or gated (M3–M7); platform OS secure-storage adapters are implemented in
+  M1-06 with conditions (not in the unimplemented list). WP-R3C research (2026-12-27) records
+  NO-GO for M6/production pairing on current evidence; D-06/D-21 OPEN; ADR-0010 Proposed;
+  no approved PAKE/TLS provider.
 
 ## 9. Configuration, paths and secrets
 
 - **Precedence:** CLI flags > environment variables > config file > compiled defaults.
 - **Config format:** TOML (`config.toml`) with a `config_version` field, parsed into typed
   structs; unknown keys warn, invalid values fail startup with a clear message.
-- **Data directory:** resolved per OS by `veyra-platform` (`directories` crate conventions):
-  - Linux: `$XDG_DATA_HOME/veyra` or `~/.local/share/veyra`
-  - macOS: `~/Library/Application Support/Veyra`
-  - Windows: `%LOCALAPPDATA%\Veyra`
-  - Config, cache, logs and models live in separate documented subdirectories.
+- **Data directory:** resolved per OS by `veyra-platform::paths::Paths` using environment
+  variables directly (not the `directories` crate):
+  - Linux: config `$XDG_CONFIG_HOME/veyra` (default `~/.config/veyra`), data
+    `$XDG_DATA_HOME/veyra` (default `~/.local/share/veyra`), cache `$XDG_CACHE_HOME/veyra`,
+    state `$XDG_STATE_HOME/veyra` (default `~/.local/state/veyra`); logs under state, models
+    under data.
+  - macOS: config/data/state under `~/Library/Application Support/Veyra`, cache under
+    `~/Library/Caches/Veyra`, logs under `~/Library/Logs/Veyra`, models under data.
+  - Windows: config `%APPDATA%\Veyra`; data/cache/state/logs under `%LOCALAPPDATA%\Veyra`;
+    models under data; `%USERPROFILE%\AppData\Roaming`/`Local` fallbacks when unset.
+  - Config, cache, state, logs and models live in separate documented subdirectories;
+    `secret_fallback_dir()` is under state (outside the SQLite data directory).
 - **Secrets:** never in `config.toml`. Device private keys, data keys and Hugging Face tokens
   live in `SecretStore` (OS secure storage); pairing secrets remain memory-only. **D-15
   approved 2026-12-25; M1-06 implementation complete with conditions:** when OS secure storage
@@ -347,7 +372,8 @@ Key boundaries:
 - **Discovery:** mDNS/DNS-SD service `_veyra._tcp.local` advertising host ID, protocol major
   version, pairing-required flag and capabilities. Manual `host:port` entry is always
   available. TXT records contain no personal data.
-- **Pairing (WP-R3B S-2 completion 2026-12-26 — pending D-06/D-21 owner decisions):** host
+- **Pairing (WP-R3B S-2 completion 2026-12-26 — CONDITIONAL GO; WP-R3C research 2026-12-27
+  — NO-GO for M6/production on current evidence; pending D-06/D-21 owner decisions):** host
   opens a single-use 60–600 s (default 300 s) window requiring LocalAdmin auth and displays
   QR (addresses, host ID, SPKI fingerprint, 256-bit pairing secret) and a 6-digit code; QR
   client pins host SPKI before proving the secret; code client runs SPAKE2 with SPKI/identity/
@@ -355,17 +381,23 @@ Key boundaries:
   client confirm). A fresh `host_nonce` binds the pending claim/confirm; stale confirms are
   rejected. Both paths exchange long-term device public keys (fresh device key on re-pair),
   grant least-privilege scopes and issue a host-signed non-secret device credential. Pairing
-  secrets/short code/K/pending state are memory-only (schema `short_code_hash` conflict must
-  be reconciled before freeze); no bearer token is issued by pairing. See
-  [WP-R3B report](reviews/WP_R3B_S2_PAIRING_TLS_COMPLETION_REPORT.md); ADR-0010 remains
-  Proposed, D-06/D-21 open, no production pairing code exists.
-- **Sessions:** after pairing, device proves possession of its key over a single-use 60 s
-  challenge including host/device/challenge/nonce/protocol binding; short-lived opaque bearer
-  tokens whose SHA-256 only is stored (30 min absolute/10 min idle, server monotonic clock;
-  protocol_version-bound); scope changes and revocation take effect immediately; revocation
-  invalidates challenges/sessions/grants and closes SSE; capability negotiation on connect;
-  explicit disconnect; no tokens in URLs/logs. `/v1/auth/*` shapes are proposed in
-  INTERFACE_CONTRACTS §5.5.2 pending D-06; no endpoint implementation exists.
+  secrets/short code/K/pending state are memory-only (schema `pairing_session.secret_hash`/
+  `short_code_hash` conflict must be reconciled before freeze; future additive migration
+  `0002` is design-only/blocked); no bearer token is issued by pairing. WP-R3C rejects legacy
+  PAKE candidates and records `pakery-spake2 0.6.2` P-256 as an unaudited candidate only (no
+  approved PAKE or TLS provider); pairing DTO/schema/local-admin gaps remain. See
+  [WP-R3B report](reviews/WP_R3B_S2_PAIRING_TLS_COMPLETION_REPORT.md) and
+  [WP-R3C report](reviews/WP_R3C_CRYPTOGRAPHIC_REMEDIATION_REPORT.md); ADR-0010 remains
+  Proposed, D-06/D-21 open, no production pairing/TLS/auth code exists.
+- **Sessions (proposed, pending D-06):** after pairing, device proves possession of its key
+  over a single-use 60 s challenge including host/device/challenge/nonce/protocol binding;
+  short-lived opaque bearer tokens whose SHA-256 only is stored (30 min absolute/10 min idle,
+  server monotonic clock; protocol_version-bound); scope changes and revocation take effect
+  immediately; revocation invalidates challenges/sessions/grants and closes SSE; capability
+  negotiation on connect; explicit disconnect; no tokens in URLs/logs. `/v1/auth/*` shapes
+  are proposed in INTERFACE_CONTRACTS §5.5.2 pending D-06; no endpoint implementation exists.
+  Current schema v1 `session` table has no token-hash column; WP-R3C recommends in-memory
+  sessions (restart invalidation) or a future persisted token-hash schema.
 - **Streaming:** `POST /v1/conversations/{id}/turns` returns a `turn_id`; client opens
   `GET /v1/turns/{turn_id}/events` (SSE) with `Last-Event-ID` resume (bounded replay buffer +
   `turn_state` fallback). Host-level events use `GET /v1/events`. Cancellation and permission

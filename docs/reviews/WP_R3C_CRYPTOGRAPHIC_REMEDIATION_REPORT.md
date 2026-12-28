@@ -1050,12 +1050,15 @@ Run on Linux x86_64 with workspace Rust 1.95.0 (`~/.cargo/bin`) and cargo-deny 0
 - `cargo fmt --all -- --check` — passed.
 - `cargo clippy --workspace --all-targets --locked -- -D warnings` — passed (finished
   dev profile; no warnings).
-- `cargo test --workspace --locked` — passed: 156 passed, 0 failed, 1 ignored.
-- `cargo test --workspace --locked --no-default-features` — passed: 156 passed, 0
-  failed, 1 ignored.
+- `cargo test --workspace --locked` — passed: **222 passed, 0 failed, 1 ignored**
+  (corrected by WP-R5; this section originally recorded the stale count 156 — see §15.5).
+- `cargo test --workspace --locked --no-default-features` — passed: **222 passed, 0
+  failed, 1 ignored** (corrected by WP-R5; original 156 was stale).
 - `RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --locked` — passed.
 - `cargo deny check` — passed: `advisories ok, bans ok, licenses ok, sources ok`; output
-  retained at `target/wp-r3c-baseline-deny.txt`.
+  retained at `target/wp-r3c-baseline-deny.txt`. (WP-R4 later recorded non-fatal warnings:
+  unmatched `sqlcipher-src@421.0.0` exception, five unmatched license allowances and three
+  duplicate crates `syn`/`windows-link`/`windows-sys`; see §15.5.)
 - Candidate scratch `cargo check` builds — all seven scratch graphs compiled; logs at
   `target/wp-r3c-a1/logs/*-check.txt` (including the three generated after A4 M1).
 - `graphify update .` — succeeded (outcome in §15.3).
@@ -1065,6 +1068,32 @@ Run on Linux x86_64 with workspace Rust 1.95.0 (`~/.cargo/bin`) and cargo-deny 0
   pre-existing untracked `.commandcode/` and `docs/reviews/GIT_COMMIT_PUSH_REPORT.md`
   left untouched. Final changes are committed as one dedicated conventional commit
   without push.
+
+### 15.5 WP-R5 verification-record reconciliation (2026-12-27)
+
+WP-R5 reconciled this report's verification record with WP-R4's fresh current-HEAD evidence
+without rerunning Cargo or attributing WP-R4 results to the original WP-R3C execution:
+
+- **Workspace test count correction:** WP-R3C §15.4 originally recorded **156 passed, 0
+  failed, 1 ignored** for both default and `--no-default-features`. WP-R4 fresh runs on
+  2026-12-27 at HEAD `616c961` recorded **222 passed, 0 failed, 1 ignored** on both Rust
+  1.95.0 (pinned) and Rust 1.100.1 (`RUSTUP_TOOLCHAIN=stable`), matching the M1-06 report and
+  current tree. The 156 count was stale; §15.4 is corrected to 222 with this provenance note.
+- **`cargo deny` warning detail:** WP-R4's `cargo deny check` (0.22.2) passed
+  (`advisories ok, bans ok, licenses ok, sources ok`) with non-fatal warnings: unmatched
+  `sqlcipher-src@421.0.0` exception (SQLCipher inactive), five unmatched global license
+  allowances (`BSD-2-Clause`, `BSD-3-Clause`, `CC0-1.0`, `ISC`, `Zlib`), and three duplicate
+  crates (`syn` 2.0.119/3.0.10, `windows-link` 0.2.1/0.101.0, `windows-sys` 0.61.2/0.101.0).
+  Earlier reports that mentioned only a duplicate `windows-sys` warning were incomplete.
+- **Toolchain distinction:** the named Rust `1.100.1` toolchain lacks local clippy/rustfmt
+  components; WP-R4's Rust 1.100.1 checks were run with `RUSTUP_TOOLCHAIN=stable`, which
+  resolves to `rustc 1.100.1 (20ddd0171)`, clippy `0.1.100`, rustfmt `1.11.0-stable`.
+  CI installs clippy/rustfmt explicitly per matrix toolchain. Rust 1.95.0 remained the pinned
+  workspace toolchain.
+- **Scope:** WP-R5 changed documentation only; no production code, tests, fixtures,
+  manifests, lockfile, schema, CI, toolchain or decision status changed. WP-R4's full report
+  is [WP_R4_M1_M2_INTEGRATION_REVIEW.md](WP_R4_M1_M2_INTEGRATION_REVIEW.md); WP-R5's
+  reconciliation record is [WP_R5_GOVERNANCE_STATUS_RECONCILIATION_REPORT.md](WP_R5_GOVERNANCE_STATUS_RECONCILIATION_REPORT.md).
 
 ---
 

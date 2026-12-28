@@ -1,6 +1,6 @@
 # Veyra — System Components
 
-- **Status:** Phase 0 baseline (2026-12-24); Wave 1A ownership/dependency reconciliation 2026-12-25 (M1/M2 partial; gates unchanged)
+- **Status:** Phase 0 baseline (2026-12-24); Wave 1A ownership/dependency reconciliation 2026-12-25; WP-R3C/WP-R4/WP-R5 reconciliation 2026-12-27 (M1/M2 PARTIAL/NOT COMPLETE; Wave 1A NOT READY for exit; gates unchanged)
 - **Related:** [ARCHITECTURE.md](ARCHITECTURE.md), [RUST_WORKSPACE_DESIGN.md](RUST_WORKSPACE_DESIGN.md), [INTERFACE_CONTRACTS.md](INTERFACE_CONTRACTS.md), [DATA_FLOW.md](DATA_FLOW.md)
 
 This document catalogs every component, its responsibility, its boundary, and whether it is
@@ -14,11 +14,11 @@ implemented.
 | `veyra-core` | library crate | 1 | Domain entities, canonical IDs, ports, error taxonomy, capability types. No I/O. |
 | `veyra-protocol` | library crate | 1 | Versioned wire DTOs, event envelopes, error codes, capability negotiation. |
 | `veyra-engine` | library crate | 1 | Turn pipeline: context assembly, model invocation, tool loop, permission requests, streaming events, cancellation. |
-| `veyra-inference` | library crate | 1 | `InferenceRuntime` implementations: mock, managed llama.cpp adapter, OpenAI-compatible HTTP adapter; runtime manager/queue. |
+| `veyra-inference` | library crate | 1 | M2-01 implemented: internal `RuntimeBackend`, pass-through `RuntimeManager` implementing `InferenceRuntime`, testing-only mock + shared contract suite. Target (M4, gated): managed llama.cpp adapter, OpenAI-compatible HTTP adapter, full runtime manager/queue/memory/restart. |
 | `veyra-hardware` | library crate | 1 | Cross-platform hardware probes, backend usability checks, hardware profile, memory/disk budgets (no fit estimator; `ResourceEstimator` in `veyra-models` owns estimates). |
 | `veyra-models` | library crate | 1–2 | Logically separate model-intelligence components: discovery (`ModelSource`), metadata normalization, **resource estimation**, **recommendation**, **selection/onboarding**, **downloading**, **verification**, **model management** (identity/installation/display name/profile bindings), benchmark harness/calibration. See MODEL_SELECTION_AND_ONBOARDING §11. |
 | `veyra-storage` | library crate | 1 | SQLite system of record, migrations, repositories, export/delete, passphrase-encrypted archive baseline (provisional unfrozen schema; no at-rest encryption yet — D-07). |
-| `veyra-platform` | library crate | 1 | OS abstraction: paths, secret store, OS identity, power/network hints; later notifications, autostart, shortcuts (desktop); mobile native boundary per D-24. |
+| `veyra-platform` | library crate | 1 | M1-06 implemented: paths, `PlatformOsInfo`, secure random, capability reporting, logging init, OS secure-storage adapters and D-15 wrapped fallback. Planned later: single-instance guard, power/network hints, notifications, autostart, shortcuts (desktop); mobile native boundary per D-24. |
 | `veyra-host` | library crate | 1 | Host composition root: API server, pairing, authn/authz, sessions, device registry, mDNS advertisement, turn orchestration glue. |
 | `veyra-client` | library crate | 1 | Client SDK: discovery, pairing, secure transport, SSE stream handling, reconnect/resume, local cache, typed API. |
 | `apps/veyra-hostd` | binary crate | 1 | Host process entry point: config, logging, wiring, signal handling, shutdown. |
@@ -63,9 +63,12 @@ domain stable and testable.
 `ProtocolVersion`, capability negotiation payloads, pairing message types, SSE event
 formatting/parsing.
 
-**Boundary rules:** DTOs are separate structs from domain entities (explicit conversion).
-Backward-compatible additive changes only within v1; unknown fields ignored; breaking
-changes require `/v2`. No host or client logic.
+**Boundary rules:** DTOs are separate structs from domain entities where defined (explicit
+conversion); some event payloads embed core value types directly (e.g. `PermissionRequest`,
+`WireError`), which WP-R4 notes as a contract-detail nuance. Backward-compatible additive
+changes only within v1; unknown fields ignored; breaking changes require `/v2`. Pairing DTOs
+are shape-only with WP-R3C-confirmed strict-validation/additive-field/secret-hygiene gaps;
+`/v1/auth/*` DTOs do not exist. No host or client logic.
 
 **Why a crate:** both host and clients must compile against exactly the same contract, and
 contract tests can validate golden JSON fixtures without pulling in either side.
@@ -210,7 +213,12 @@ feature) — pending D-07/M7-01; restore, scheduled rotation and key recovery (D
 blocking worker/read pool (M6); CLI/admin backup/export commands and Markdown/JSONL/import
 (Phase 2+); permission-gate policy, selection state machine, download manager and pairing
 logic (M5/M6/Wave 1B). No production data is stored; audit triggers are application-integrity
-controls, not tamper-proof logging.
+controls, not tamper-proof logging. **WP-R3C/WP-R4 notes:** `pairing_session.secret_hash`/
+`short_code_hash` conflict with D-15 memory-only pairing (must never be populated; future
+additive migration `0002` is design-only/blocked); `put_host_identity` is an UPSERT
+contradicting D-22 fail-closed/no-overwrite; `session` lacks `token_hash`; `turn` lacks
+`origin_device_id`; device lookup/uniqueness and nine proposed M6 audit kinds are missing;
+storage selection persistence does not enforce the selection state machine (WP-R4 I-11).
 
 **Boundary rules:** SQL and migrations stay here; no HTTP or engine logic. Returns domain
 types, not rows. `veyra-storage` depends only on `veyra-core`; `ExportBundle` and export
@@ -267,14 +275,16 @@ permission prompts, app lifecycle hooks — each behind capability traits with p
 
 **Boundary rules:** narrow traits; callers must handle `Unsupported`. The `SecretStore`
 trait, `SecretKey`, `SecretBytes`, `SecretStoreCapability` and `PlatformError` are defined
-in `veyra-core`; `veyra-platform` provides implementations and concrete OS service traits
-(`Paths`, platform `OsInfo` distinct from the core `OsInfo` data struct, `SecureRandom`,
-etc.). No UI toolkit or Tauri dependency. `veyra-platform` traits are canonical for OS
-behavior; the Tauri desktop shell either delegates to them or documents exactly which
-WebView-facing features use Tauri plugins (one capability detector; ADR-0012 Phase 2
-spike). Mobile Keychain/Keystore, NSD/Bonjour and permission prompts use native
-Swift/Kotlin `PlatformServices` passed across UniFFI (or `cfg(target_os)` modules) per
-D-24; mobile discovery uses native NSD/Bonjour adapters behind a `Discovery` port, not
+in `veyra-core`; `veyra-platform` provides implementations and concrete OS services:
+`Paths`, `PlatformOsInfo`/`detect_os_info` (concrete type, not an `OsInfo` trait; distinct
+from the core `OsInfo` data struct), `SecureRandom`/`secure_random`, capability reporting
+and logging init. `SingleInstance`, `PowerHints`, `LocalNetworkInfo` and other OS services
+are planned/not implemented (M6+). No UI toolkit or Tauri dependency. `veyra-platform`
+services are canonical for OS behavior; the Tauri desktop shell either delegates to them or
+documents exactly which WebView-facing features use Tauri plugins (one capability detector;
+ADR-0012 Phase 2 spike). Mobile Keychain/Keystore, NSD/Bonjour and permission prompts use
+native Swift/Kotlin `PlatformServices` passed across UniFFI (or `cfg(target_os)` modules)
+per D-24; mobile discovery uses native NSD/Bonjour adapters behind a `Discovery` port, not
 desktop `mdns-sd`.
 
 **Why a crate:** host, CLI and desktop/mobile shells need the same OS abstractions, and
@@ -293,7 +303,9 @@ platform code is where conditional compilation concentrates.
 - Pairing subsystem: host-first confirmation with memory-only window/short-code/SPAKE2
   state, fresh per-claim `host_nonce`, `host_nonce` pending-claim binding in confirm,
   strict canonical transcript/client checks, fresh device key re-pair, no bearer token from
-  pairing; D-06/D-21 gates and WP-R3B conditions apply. **Pairing/auth/TLS are not yet
+  pairing; D-06/D-21 gates and WP-R3B/WP-R3C conditions apply. **WP-R3C research (2026-12-27)
+  records NO-GO for M6/production pairing on current evidence; CONDITIONAL GO only for RFC
+  9382 P-256 research; no approved PAKE/TLS provider; pairing/auth/TLS are not yet
   implemented.**
 - Device registry and session management: scopes, revocation, audit, hash-only session
   tokens, live revocation/challenge invalidation; no schema migration changed in WP-R3B.
@@ -406,5 +418,8 @@ memory, settings/export/delete.
 | Companions | — | — | — | — | ● | ○ |
 | Distributed inference / Pro | — | — | — | — | — | ● |
 
-● = implemented/active, ◐ = conditional/partial (voice pipeline phase depends on D-16),
-○ = maintained or extended only as required, — = absent.
+● = in phase scope/active, ◐ = conditional/partial (voice pipeline phase depends on D-16),
+○ = maintained or extended only as required, — = absent. **Implementation status is separate
+from phase scope:** per WP-R4/WP-R5, only M0/M1 foundations and M2-01 mock/contract suite are
+implemented; `veyra-engine`, `veyra-hardware`, `veyra-models`, `veyra-host`, `veyra-client`
+and both binaries are M0 skeletons, and M3–M7 remain gated (see `status/CURRENT_STATUS.md`).

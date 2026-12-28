@@ -1,7 +1,7 @@
 # Veyra — Roadmap
 
-- **Status:** Phase 0 baseline; **Proposed** for owner approval (phase order and platform priority)
-- **Date:** 2026-12-24
+- **Status:** Phase 0 baseline; phase order/scope owner-approved via D-03/D-23 (2026-12-24); implementation status reconciled by WP-R5 (2026-12-27): M1/M2 PARTIAL, Wave 1A NOT READY for exit per WP-R4; no new authorization
+- **Date:** 2026-12-24 (updated 2026-12-27)
 - **Related:** [PRODUCT_SCOPE.md](PRODUCT_SCOPE.md), [PHASE_0_READINESS.md](PHASE_0_READINESS.md), [PHASE_1_BACKLOG.md](PHASE_1_BACKLOG.md), [NON_GOALS.md](NON_GOALS.md)
 
 The roadmap is a dependency-ordered plan, not a schedule commitment. A phase starts only when
@@ -12,7 +12,7 @@ its entry conditions are met and ends only when its exit criteria are verified.
 | Phase | Name | Primary outcome | Status |
 |---|---|---|---|
 | 0 | Foundation, Research & Architectural Blueprint | Implementation-ready docs, research, ADRs, readiness gate | **Complete / finalized (2026-12-24)** |
-| 1 | Headless Assistant Core, Host & CLI | Workspace, domain, storage, hardware profile, inference adapters, engine, permissions, host service, pairing, CLI client | **In progress** — M0 COMPLETE (2026-12-24; CI closure 2026-12-25); M1 core/M2/spikes authorized; gated milestones/Wave 1B pending |
+| 1 | Headless Assistant Core, Host & CLI | Workspace, domain, storage, hardware profile, inference adapters, engine, permissions, host service, pairing, CLI client | **In progress** — M0 COMPLETE (2026-12-24; CI closure 2026-12-25); WP-R1/R2/M1-06/WP-R3A/WP-R3B/WP-R3C/WP-R4/WP-R5 recorded; **M1/M2 PARTIAL/NOT COMPLETE**; Wave 1A NOT READY for exit; M4–M7/Wave 1B gated |
 | 2 | Desktop Client, Model Selection/Onboarding, Recommendation & Memory | Tauri desktop shell, HF model intelligence, explainable recommendations, benchmarks, memory v1, verified downloader | Not started |
 | 3 | Mobile Clients & Cross-Device Polish | Android + iOS/iPadOS clients, offline cache, packaging/signing, accessibility | Not started |
 | 4 | Quick Invoke | Shortcuts, platform assistant integrations, Quick Panel, optional wake word | Not started |
@@ -44,39 +44,67 @@ Delivered:
 
 ## Phase 1 — Headless Assistant Core, Host & CLI
 
-**Current status (2026-12-25):** **M0 COMPLETE** — workspace, skeleton crates/binaries,
-toolchain/lints, architecture guard tests, CI/release workflows and `LICENSE`/`NOTICE`
-exist; local Linux checks passed on Rust 1.95.0 and 1.100.1; remote GitHub Actions `CI`
-run #1 on commit `8ffe06c` concluded `success` (attempt 4; six executed jobs succeeded,
-two skipped by design). `windows-2025` is a Windows Server 2025 proxy, not Windows 11
-verification; real Windows 11 and macOS 14+ Apple Silicon evidence remains required in M7.
-See [reviews/PHASE_1_M0_COMPLETION_REPORT.md](reviews/PHASE_1_M0_COMPLETION_REPORT.md) and
-[reviews/PHASE_1_M0_CLOSURE_UPDATE.md](reviews/PHASE_1_M0_CLOSURE_UPDATE.md). M1 core/M2/
-spikes are authorized to begin according to their existing dependencies but not started;
-Wave 1B/M3 and M4–M7 remain gated.
+**Current status (2026-12-27, reconciled by WP-R5):** **M0 COMPLETE** — workspace, crates/
+binaries, toolchain/lints, architecture guard tests, CI/release workflows and `LICENSE`/
+`NOTICE` exist. **Wave 1A in progress:** WP-R1 (P1-M2-01) complete; WP-R2 (M1-04/M1-05
+provisional, unfrozen, plaintext-at-rest storage baseline) complete; M1-06 complete with
+conditions (OS secure-storage adapters, explicit D-15 wrapped fallback, fail-closed selection;
+Windows file fallback ACL/reparse hardening, macOS extended ACL, native Windows/macOS
+keychain evidence and M6-02 UX remain conditions); WP-R3A cargo-deny verification complete;
+WP-R3B S-2 investigation complete with CONDITIONAL GO; WP-R3C research complete — **NO-GO
+for M6/production pairing on current evidence; CONDITIONAL GO only for RFC 9382 P-256
+research direction** (legacy PAKE candidates rejected; `pakery-spake2 0.6.2` P-256 unaudited
+candidate only; no approved PAKE/TLS provider; DTO/schema/local-admin gaps remain);
+**WP-R4 independent M1/M2 integration review complete — M1 PARTIAL/NOT COMPLETE, M2 PARTIAL/
+NOT COMPLETE, integration PASS WITH CONDITIONS for implemented foundations, Wave 1A NOT
+READY for exit; no new authorization**; WP-R5 governance/status reconciliation complete;
+**WP-R6 M1-07 acceptance closure and D-06-independent contract hardening complete 2026-12-27**
+(selection/estimate/model-card golden fixtures/tests, `ModelCardData` tests, voice-profile
+storage tests, repository-subset clarification and stale comment corrections; no decision/
+schema/pairing/milestone changes). M1-07 contract/storage acceptance evidence is closed;
+runtime voice-blocked-only behavior remains M5-09; M1 remains PARTIAL/NOT COMPLETE due to
+D-07/schema freeze, schema v1 conflicts (D-15 memory-only pairing, D-22 host-identity upsert)
+and M1-06 conditions. **CI:** run #1 passed on `8ffe06c`; run #2 failed Clippy on
+`d3385aa`; remediation `4c5bd3d` was pushed and run #3 (`51891443224`) succeeded on
+`4c5bd3d`. Commits `40fb029` (M1-06), `3e51dbb` (WP-R3B), `616c961` (WP-R3C) are local/
+unpushed (ahead 3); current HEAD has no remote CI evidence. `windows-2025` is a Windows
+Server 2025 proxy, not Windows 11 verification; real Windows 11 and macOS 14+ Apple Silicon
+evidence remains required in M7. See [reviews/PHASE_1_M0_COMPLETION_REPORT.md](reviews/PHASE_1_M0_COMPLETION_REPORT.md),
+[reviews/PHASE_1_M0_CLOSURE_UPDATE.md](reviews/PHASE_1_M0_CLOSURE_UPDATE.md),
+[reviews/WP_R3C_CRYPTOGRAPHIC_REMEDIATION_REPORT.md](reviews/WP_R3C_CRYPTOGRAPHIC_REMEDIATION_REPORT.md),
+[reviews/WP_R4_M1_M2_INTEGRATION_REVIEW.md](reviews/WP_R4_M1_M2_INTEGRATION_REVIEW.md),
+[reviews/WP_R5_GOVERNANCE_STATUS_RECONCILIATION_REPORT.md](reviews/WP_R5_GOVERNANCE_STATUS_RECONCILIATION_REPORT.md)
+and [reviews/WP_R6_M1_07_ACCEPTANCE_CLOSURE_REPORT.md](reviews/WP_R6_M1_07_ACCEPTANCE_CLOSURE_REPORT.md).
+M4–M7 and Wave 1B/M3 remain gated.
 
-**Entry conditions / authorization (as of 2026-12-24):**
+**Entry conditions / authorization (as of 2026-12-27; no new authorization):**
 
 - **Owner approvals recorded 2026-12-24:** D-01 (Apache-2.0 core), D-02 (platform priorities),
   D-03 (Phase 1 scope with conditions), D-23 (execution waves 1A/1B).
-- **M0 is complete; M1 core/M2 and spikes S-1/S-2/S-3 are authorized to begin according to
-  their existing dependencies.** Technical spikes S-1 (llama.cpp sidecar), S-2 (pairing +
-  TLS + local-admin auth) and S-3 (encryption at rest) are scheduled/time-boxed and must
-  complete before their dependent milestones: **S-1 before M4; S-2 before M6; S-3 before the
-  M1-04 schema v1 freeze and M7**. S-1/S-2 may run alongside suitable M1/M2 work.
+- **M0 is complete; M1 core/M2 and spikes S-1/S-2/S-3 remain authorized according to their
+  existing dependencies.** Technical spikes S-1 (llama.cpp sidecar), S-2 (pairing + TLS +
+  local-admin auth) and S-3 (encryption at rest) must complete before their dependent
+  milestones: **S-1 before M4; S-2 before M6; S-3 before the M1-04 schema v1 freeze and M7**.
+  S-1/S-2 may run alongside suitable M1/M2 work. WP-R3C (2026-12-27) records **NO-GO for
+  M6/production pairing on current evidence**; no production PAKE/TLS provider is approved;
+  D-06/D-21 remain open.
 - **Wave 1B is not yet authorized to begin:** it starts after M2 mock/contract suite and the
   M1 schema freeze (S-3 complete; D-07 conditionally approved 2026-12-25 but NOT closed —
   mandatory conditions and ADR-0011 acceptance remain); M3-08 also requires D-18 provisional
   constants.
 - D-05/D-06 remain open at their milestone gates (M4/M6); **D-07 is conditionally approved
   2026-12-25 (Option A SQLCipher direction; NOT closed; ADR-0011 remains Proposed; mandatory
-  conditions outstanding before schema v1 freeze/M7)**; **D-15/D-22 approved 2026-12-25 with
-  implementation pending**; D-08 (desktop UI stack) is a Phase 2 decision. D-09 before M5-07;
-  D-21 before M6-02/M6-04; D-16…D-20 are Phase 2 gates; D-24 is Phase 3. See
-  [SECURITY_DECISIONS_APPROVAL_RECORD.md](reviews/SECURITY_DECISIONS_APPROVAL_RECORD.md).
+  conditions outstanding before schema v1 freeze/M7)**; **D-15/D-22 approved 2026-12-25**
+  (D-15 M1-06 conditions and M6-02 UX remain; D-22 implementation pending M6/M7); D-08
+  (desktop UI stack) is a Phase 2 decision. D-09 before M5-07; D-21 before M6-02/M6-04;
+  D-16…D-20 are Phase 2 gates; D-24 is Phase 3. See
+  [SECURITY_DECISIONS_APPROVAL_RECORD.md](reviews/SECURITY_DECISIONS_APPROVAL_RECORD.md) and
+  [OPEN_DECISIONS.md](OPEN_DECISIONS.md).
 - Rust toolchain confirmed on CI runners for Windows/Linux/macOS (pinned runner images:
   Ubuntu 24.04 primary, Ubuntu 22.04 compatibility where practical, Windows 11 x64,
-  macOS 14+ Apple Silicon primary).
+  macOS 14+ Apple Silicon primary). WP-R4 verified current HEAD locally on Linux with Rust
+  1.95.0 and Rust 1.100.1 (`RUSTUP_TOOLCHAIN=stable`); no native Windows/macOS runtime
+  evidence yet.
 
 **Scope (D-03 approved with conditions; authoritative reference: `PHASE_1_BACKLOG.md`):**
 headless host, CLI, core Rust libraries, workspace/CI foundations, domain models and

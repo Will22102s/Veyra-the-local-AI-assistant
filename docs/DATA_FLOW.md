@@ -1,10 +1,14 @@
 # Veyra — Data Flow
 
-- **Status:** Phase 0 baseline (2026-12-24)
-- **Related:** [ARCHITECTURE.md](ARCHITECTURE.md), [INTERFACE_CONTRACTS.md](INTERFACE_CONTRACTS.md), [STORAGE_DESIGN.md](STORAGE_DESIGN.md), [MODEL_INTELLIGENCE_RESEARCH.md](MODEL_INTELLIGENCE_RESEARCH.md), [THREAT_MODEL.md](THREAT_MODEL.md)
+- **Status:** Phase 0 baseline (2026-12-24); Wave 1A implementation notes and WP-R3B/WP-R3C updates reconciled 2026-12-27 by WP-R5
+- **Related:** [ARCHITECTURE.md](ARCHITECTURE.md), [INTERFACE_CONTRACTS.md](INTERFACE_CONTRACTS.md), [STORAGE_DESIGN.md](STORAGE_DESIGN.md), [MODEL_INTELLIGENCE_RESEARCH.md](MODEL_INTELLIGENCE_RESEARCH.md), [THREAT_MODEL.md](THREAT_MODEL.md), [reviews/WP_R3C_CRYPTOGRAPHIC_REMEDIATION_REPORT.md](reviews/WP_R3C_CRYPTOGRAPHIC_REMEDIATION_REPORT.md), [reviews/WP_R4_M1_M2_INTEGRATION_REVIEW.md](reviews/WP_R4_M1_M2_INTEGRATION_REVIEW.md)
 
-This document traces the important flows end to end. It describes intended Phase 1–2
-behavior; nothing here is implemented yet.
+This document traces intended end-to-end flows for Phases 1–2. Most host/engine/adapter
+flows are design targets and are **not implemented** (M4–M7 and Wave 1B/M3 are gated); the
+implemented Wave 1A foundations are noted where relevant (M1-04/M1-05 storage/export/backup,
+M1-06 secret storage, D-22 startup matrix notes, memory-only pairing notes). M1 and M2 are
+PARTIAL/NOT COMPLETE per WP-R4; no host composition root, engine, real inference backend,
+production pairing or complete runtime exists.
 
 ## 1. Host startup and shutdown
 
@@ -30,12 +34,15 @@ sequenceDiagram
     Note over Bin,API: Ready; no model loaded until a turn needs one
 ```
 
-**Host identity startup matrix (D-22; WP-R3B/WP-R3C):** key + `host_identity` row
-consistent → ready; public-key/`HostId`/SPKI/fingerprint mismatch (including rollback) →
-fail closed; missing key with existing row → fail closed; key present without row → rebuild
-non-secret metadata (no devices exist → re-pair); no key and no row → first-run generation;
-certificate repair regenerates from the same key (stable SPKI). There is no silent
-keygen-on-mismatch and no `put_host_identity` upsert overwrite.
+**Host identity startup matrix (D-22; WP-R3B/WP-R3C; target for M6, not implemented):** key
++ `host_identity` row consistent → ready; public-key/`HostId`/SPKI/fingerprint mismatch
+(including rollback) → fail closed; missing key with existing row → fail closed; key present
+without row → rebuild non-secret metadata (no devices exist → re-pair); no key and no row →
+first-run generation; certificate repair regenerates from the same key (stable SPKI). There
+is no silent keygen-on-mismatch and no `put_host_identity` upsert overwrite. **Implementation
+note (WP-R4 I-02):** current `veyra-storage::put_host_identity` is an UPSERT and must not be
+used for startup until replaced/guarded with create-only/fail-closed semantics; no startup
+wiring exists yet (M6).
 
 Shutdown: stop accepting requests → cancel live turns (mark `interrupted` after restart if
 not completed) → unload models and terminate child `llama-server` (graceful, then kill after
@@ -248,15 +255,20 @@ After pairing: client requests `POST /v1/auth/challenge` (single-use 60s nonce) 
 `veyra-auth-v1 || host_id || device_id || challenge_id || nonce || protocol_version` with
 the device key; `POST /v1/auth/token` verifies and issues a 32-byte opaque bearer token whose
 SHA-256 only is stored (30 min absolute/10 min idle, server monotonic clock), bound to
-device ID and live scopes. Every request checks token validity, device revocation and scope;
-revocation/changes invalidate immediately and SSE streams are revalidated/closed. Pairing
-secrets/short code/K/proofs and pending-claim state are memory-only; confirm verifies the
-pending claim and consumes/zeroizes window state in memory while holding the window mutex,
-then registers the device and `device_paired` audit in one DB transaction. Schema
+device ID and live scopes. **Status: proposed/pending D-06/D-21; not implemented**; current
+schema v1 `session` table has no token-hash column and is not written by production code
+(WP-R3C recommends in-memory sessions/restart invalidation or a future persisted token-hash
+schema). Every request checks token validity, device revocation and scope; revocation/
+changes invalidate immediately and SSE streams are revalidated/closed. Pairing secrets/
+short code/K/proofs and pending-claim state are memory-only; confirm verifies the pending
+claim and consumes/zeroizes window state in memory while holding the window mutex, then
+registers the device and `device_paired` audit in one DB transaction. Schema
 `pairing_session.secret_hash`/`short_code_hash` must not be populated and legacy rows are
 never read as authority (future additive migration `0002` pending D-07/schema-freeze
 authorization). Any local-admin client using an Option A token must pin/verify the host
-SPKI/host_id before sending it; D-21 remains OPEN.
+SPKI/host_id before sending it; D-21 remains OPEN. **WP-R3C (2026-12-27): NO-GO for
+M6/production pairing on current evidence; CONDITIONAL GO only for RFC 9382 P-256 research;
+no approved PAKE/TLS provider; no production pairing/TLS/auth code exists.**
 
 ## 6. Reconnect, resume and synchronization
 

@@ -4,65 +4,94 @@
 > Keep this file current at the end of every phase and after major decisions.
 > Instructions are model-independent; do not assume a particular coding model.
 
-## 0. Resume snapshot (2026-12-26)
+## 0. Resume snapshot (2026-12-27)
 
 - **Phase 1 Wave 1A in progress — M0 COMPLETE (2026-12-24; external CI closure
   2026-12-25); WP-R1 (P1-M2-01) COMPLETE (2026-12-25); WP-R2 (P1-M1-04/P1-M1-05 storage
-  baseline + docs reconciliation) COMPLETE (2026-12-25); S-2/WP-R3B pairing/TLS/local-admin
-  investigation COMPLETE (2026-12-26) — CONDITIONAL GO (55/55 isolated harness tests +
-  38/38 independent Python reference checks; host-first confirmation retained/offline-
-  enumeration hypothesis retracted; ADR-0010 remains Proposed; D-06 and D-21 remain OPEN;
-  spake2 RUSTSEC-2026-0620/provider/schema/contract/native conditions; no production
-  pairing/TLS/auth code); owner decisions recorded 2026-12-25 — D-15 approved, D-22
-  approved, D-07 conditionally approved (Option A SQLCipher direction; NOT closed;
-  ADR-0011 remains Proposed).** The Cargo workspace exists: ten library crates +
-  two binaries (ADR-0001), `Cargo.lock`, `rust-toolchain.toml` (MSRV 1.95.0), `deny.toml`,
-  `clippy.toml`, `LICENSE`, `NOTICE`, `THIRD_PARTY_NOTICES.md`, `licenses/` verbatim upstream
-  texts, architecture guard tests, CI/release workflows, the M0 report
-  [reviews/PHASE_1_M0_COMPLETION_REPORT.md](reviews/PHASE_1_M0_COMPLETION_REPORT.md) plus
-  [reviews/PHASE_1_M0_CLOSURE_UPDATE.md](reviews/PHASE_1_M0_CLOSURE_UPDATE.md). Wave 1A
-  state (see [reviews/PHASE_1_WAVE_1A_RECOVERY_REPORT.md](reviews/PHASE_1_WAVE_1A_RECOVERY_REPORT.md)):
-  **M1-01/02/03/07/08 implemented** in `veyra-core`/`veyra-protocol` (domain, ports, wire
-  contracts); **M1-04/M1-05 complete (WP-R2)** — `veyra-storage` provisional, unfrozen
-  SQLite schema v1, migrations, repositories, `ExportBundle` in `veyra-core::export`,
-  passphrase-encrypted backup/export archive (isolated from database at-rest encryption) and
-  delete cascades; **schema v1 is NOT frozen and the live database is plaintext at rest**
-  (no `StorageCipher` implementation, no SQLCipher feature/dependency; D-07 is conditionally
-  approved but NOT closed, so schema v1 freeze and real user data remain blocked; 57 storage
-  tests [reviews/PHASE_1_WP_R2_STORAGE_REPORT.md](reviews/PHASE_1_WP_R2_STORAGE_REPORT.md));
-  **M1-06 complete with conditions (2026-12-25)** — `veyra-platform` implements OS
-  secure-storage adapters (Windows Credential Manager local persistence, macOS login
-  Keychain, Linux Secret Service), explicit `VYRSMET1`/`VYRKEY01` Argon2id + XChaCha20-Poly1305
-  wrapped file fallback (Linux/macOS; Windows fail-closed pending owner-only ACL hardening),
-  fail-closed selection, capability reporting, fake/mock and real Linux Secret Service tests
-  (see [reviews/PHASE_1_M1_06_PLATFORM_SECRET_STORAGE_REPORT.md](reviews/PHASE_1_M1_06_PLATFORM_SECRET_STORAGE_REPORT.md));
-  **M2-01 complete (WP-R1)** — `veyra-inference`: internal
-  `RuntimeBackend`, pass-through `RuntimeManager` implementing `InferenceRuntime`,
-  testing-only `MockBackend` and shared contract suite passing on mock (19 inference tests
-  [reviews/PHASE_1_WP_R1_M2_RECOVERY_REPORT.md](reviews/PHASE_1_WP_R1_M2_RECOVERY_REPORT.md)).
-  **S-1/S-3 spike reports complete** (conditional GO/recommendation; ADR-0009/0011 remain
-  Proposed; D-05 open; D-07 conditionally approved but not closed); **S-2/WP-R3B
-  investigation complete (2026-12-26) — CONDITIONAL GO** ([reviews/WP_R3B report](reviews/WP_R3B_S2_PAIRING_TLS_COMPLETION_REPORT.md);
-  isolated harness 55/55 + independent Python reference 38/38; fixtures under
-  `docs/reviews/fixtures/`; host-first confirmation retained; `spake2 0.4.0` fails cargo-deny
-  advisories `RUSTSEC-2026-0620`/curve25519-dalek 4.1.3; provider `aws-lc-rs` unvalidated;
-  D-06/D-21 OPEN; ADR-0010 Proposed; D-22 approved 2026-12-25 implementation pending; no
-  production pairing/TLS/auth code). **M1 and M2 are not complete**; no production
-  llama.cpp adapter, pairing implementation, `StorageCipher`/database encryption, engine, host
-  service, CLI commands or UI exist. Remote M0 CI run #1 (`51626324679`) on commit `8ffe06c`
-  concluded `success` (attempt 4; six executed jobs succeeded, two skipped by design);
-  `windows-2025` is a Windows Server 2025 proxy, not Windows 11 verification, and
-  `macos-15` CI is not M7 native evidence. **CI run #2 (`51824249881`) on `d3385aa` failed
-  four Rust 1.100.1 quality jobs on Clippy while Rust 1.95.0 and cargo-deny passed; the
-  remediation commit (`4c5bd3d`) was pushed by the owner and remote CI was verified
-  successful (owner-confirmed) — see
-  [reviews/CI_CLIPPY_REMEDIATION.md](reviews/CI_CLIPPY_REMEDIATION.md).** M1-06 local
-  implementation/verification is complete with conditions; its commit is not yet pushed and
-  remote CI for M1-06 is not yet verified. WP-R3B report/fixture commit is local, not pushed;
-  remote CI pending. See the owner decision record
-  [reviews/SECURITY_DECISIONS_APPROVAL_RECORD.md](reviews/SECURITY_DECISIONS_APPROVAL_RECORD.md)
-  and pre-approval brief
-  [reviews/SECURITY_OWNER_DECISION_BRIEF.md](reviews/SECURITY_OWNER_DECISION_BRIEF.md).
+  baseline + docs reconciliation) COMPLETE (2026-12-25); M1-06 complete with conditions
+  (2026-12-25); WP-R3A cargo-deny verification complete; WP-R3B S-2 pairing/TLS/local-admin
+  investigation COMPLETE (2026-12-26) — CONDITIONAL GO; WP-R3C cryptographic remediation
+  research COMPLETE (2026-12-27) — NO-GO for M6/production pairing on current evidence,
+  CONDITIONAL GO only for RFC 9382 P-256 research direction; WP-R4 independent M1/M2
+  integration review COMPLETE (2026-12-27) — M1 PARTIAL/NOT COMPLETE, M2 PARTIAL/NOT
+  COMPLETE, M1/M2 integration PASS WITH CONDITIONS for implemented foundations, Wave 1A NOT
+  READY for exit, no new authorization; WP-R5 governance/status reconciliation COMPLETE
+  (2026-12-27, docs-only sync); WP-R6 M1-07 acceptance closure and D-06-independent contract
+  hardening COMPLETE (2026-12-27) — selection/estimate/model-card golden fixtures/tests,
+  `ModelCardData` tests, voice-profile/installation-state storage tests with the M5-09
+  boundary, `ModelRepoInfo`/`RepositoryInfo` Phase 1 subset clarification, and stale
+  source-comment corrections; no decision/schema/pairing/milestone changes; WP-R6A zbus
+  security advisory remediation COMPLETE (2026-12-28) — `zbus-secret-service-keyring-store
+  2.0.0` / `secret-service 6.0.0` / `zbus 6.9.0`; RUSTSEC-2026-0724 removed; `cargo deny`
+  passes; real Linux Secret Service round-trip passes; no decision/schema/milestone
+  changes.** Owner decisions recorded 2026-12-25: D-15 approved, D-22
+  approved (implementation pending M6/M7), D-07 conditionally approved (Option A SQLCipher
+  direction; NOT closed; ADR-0011 remains Proposed; schema v1 unfrozen). D-06/D-21 remain
+  OPEN; ADR-0009/0010/0011 remain Proposed; D-05 open. **M1 and M2 are NOT complete**; no
+  production llama.cpp/OpenAI adapter, production pairing/TLS/auth code, `StorageCipher`/
+  database encryption, engine, host service, CLI commands or UI exist.
+- **Implemented foundations (WP-R4/WP-R5/WP-R6 verified):** Cargo workspace (10 crates + 2
+  binaries, architecture guard tests); `veyra-core` domain/ports/selection/fakes plus
+  `ModelCardData`/repository-subset tests; `veyra-protocol`
+  v1 DTO/events/SSE/errors/pairing shapes (pairing shape-only; WP-R3C confirmed strict
+  validation/additive-field/secret-hygiene gaps) plus selection/estimate/model-card golden
+  fixtures/tests (WP-R6); `veyra-platform` paths/OS info/secure
+  random/capability reporting plus OS secure-storage adapters and explicit D-15 wrapped
+  fallback (Linux adapter `zbus-secret-service-keyring-store 2.0.0` / `secret-service 6.0.0`
+  / `zbus 6.9.0` after WP-R6A; Windows file fallback fail-closed pending ACL/reparse
+  hardening; macOS extended ACL check and native Windows/macOS keychain evidence remain
+  conditions; M6-02 unlock UX pending); `veyra-storage` provisional, unfrozen, **plaintext-at-rest** SQLite schema v1
+  (migrations/checksums, repositories, `ExportBundle`, passphrase-encrypted backup/export
+  archive, delete cascades; **schema v1 conflicts with D-15 memory-only pairing
+  (`pairing_session.secret_hash`/`short_code_hash`), D-22 (`put_host_identity` upsert), and
+  has device/session/audit/origin gaps; future additive migration `0002` is design-only and
+  blocked**); `veyra-inference` internal `RuntimeBackend`, pass-through `RuntimeManager`
+  implementing `InferenceRuntime`, testing-only `MockBackend` and 14-case contract suite
+  passing on mock (19 inference tests). Engine, hardware, models, host, client and both
+  binaries remain M0 skeletons; no production execution path.
+- **WP-R3C/WP-R4 key findings:** WP-R3C rejects `spake2 0.4.0`, `spake2 0.5.0-pre.0`,
+  `spake2-conflux 0.6.0`, `cpace 0.1.0` and `opaque-ke 5.0.0-pre.0` for the SPAKE2 pairing
+  path; `pakery-spake2 0.6.2` P-256 is an unaudited conditional research candidate only
+  (4/4 RFC 9382 P-256 Appendix B vectors, 9/9 harness checks; needs Veyra wrapper +
+  independent audit or explicit owner risk acceptance + exact pins/notices/CI); no production
+  PAKE or TLS provider (`aws-lc-rs`/CMake/PQ unvalidated) is approved; pairing DTO/schema/
+  local-admin gaps remain. WP-R4 recorded M1-07 PARTIAL; **WP-R6 closed the M1-07
+  contract/storage evidence gaps (selection/estimate/model-card golden fixtures/tests,
+  `ModelCardData` tests, missing/corrupt voice-profile/installation-state storage tests with
+  the M5-09 runtime boundary)**, M1/M2 integration gaps (no storage→inference integration test,
+  duplicate platform/protocol capability shapes, M2 engine-test fake access limitation,
+  contract-suite coverage limits, selection storage state-machine guards absent), and
+  documentation drift now reconciled by WP-R5.
+- **Verification at current HEAD (Linux only; WP-R6A):** Rust 1.95.0 and Rust 1.100.1
+  (`RUSTUP_TOOLCHAIN=stable`) fmt/clippy/tests/docs pass — **232 passed, 0 failed, 1 ignored**
+  default and `--no-default-features`; platform-only `-p veyra-platform --no-default-features`
+  **59 passed, 0 failed, 0 ignored**; `git diff --check` exit 0. `cargo deny check` (0.22.2)
+  **passes** (`advisories ok, bans ok, licenses ok, sources ok`) after WP-R6A upgraded
+  `zbus-secret-service-keyring-store` to 2.0.0 (`secret-service 6.0.0`, `zbus 6.9.0`,
+  `keyring-core 1.0.0`); `zbus 5.19.0` and RUSTSEC-2026-0724 are removed. Non-fatal deny
+  warnings remain: unmatched `sqlcipher-src@421.0.0` exception, five unmatched license
+  allowances (`BSD-2-Clause`, `BSD-3-Clause`, `CC0-1.0`, `ISC`, `Zlib`), duplicate
+  `windows-link`/`windows-sys` (prior `syn` duplicate removed). Real Linux Secret Service
+  test was executed explicitly on the new stack and passed (1 passed; GNOME Keyring via
+  session D-Bus); no native Windows/macOS runtime evidence; cross-target `cargo check`
+  passed for Windows/macOS (compile-only). The named `1.100.1` toolchain lacks local
+  clippy/rustfmt; `stable` resolves to rustc 1.100.1 with clippy 0.1.100/rustfmt
+  1.11.0-stable. WP-R4 baseline at the prior HEAD was 222 passed/1 ignored.
+- **CI state:** GitHub Actions run #1 (`51626324679`, `8ffe06c`) succeeded; run #2
+  (`51824249881`, `d3385aa`) failed four Rust 1.100.1 Clippy jobs; remediation `4c5bd3d` was
+  pushed and remote CI run #3 (`51891443224`) succeeded on `4c5bd3d` (six executed jobs
+  succeeded; Optional SQLCipher and Dependency review skipped by design). Local `main` is
+  ahead 3 of `origin/main` with `40fb029` (M1-06), `3e51dbb` (WP-R3B), `616c961` (WP-R3C);
+  **current HEAD has no remote CI evidence** and the new keyring dependency graph/Windows/
+  macOS keyring code has never been CI-built. `windows-2025` is a Windows Server 2025 proxy,
+  not Windows 11 verification; `macos-15` CI is not M7 native evidence. See
+  [reviews/CI_CLIPPY_REMEDIATION.md](reviews/CI_CLIPPY_REMEDIATION.md),
+  [reviews/WP_R3A_CARGO_DENY_VERIFICATION.md](reviews/WP_R3A_CARGO_DENY_VERIFICATION.md),
+  [reviews/WP_R3C_CRYPTOGRAPHIC_REMEDIATION_REPORT.md](reviews/WP_R3C_CRYPTOGRAPHIC_REMEDIATION_REPORT.md),
+  [reviews/WP_R4_M1_M2_INTEGRATION_REVIEW.md](reviews/WP_R4_M1_M2_INTEGRATION_REVIEW.md),
+  [reviews/WP_R5_GOVERNANCE_STATUS_RECONCILIATION_REPORT.md](reviews/WP_R5_GOVERNANCE_STATUS_RECONCILIATION_REPORT.md),
+  [reviews/WP_R6_M1_07_ACCEPTANCE_CLOSURE_REPORT.md](reviews/WP_R6_M1_07_ACCEPTANCE_CLOSURE_REPORT.md)
+  and [reviews/WP_R6A_ZBUS_SECURITY_REMEDIATION_REPORT.md](reviews/WP_R6A_ZBUS_SECURITY_REMEDIATION_REPORT.md).
 - **Phase 0 finalized; owner approvals recorded 2026-12-24:** D-01 Apache-2.0 core license
   (ADR-0013); D-02 platform priorities — Windows 11 x64, Linux x64 Ubuntu 24.04
   primary/22.04 where practical, macOS 14+ Apple Silicon primary/Intel best-effort; future
@@ -97,22 +126,24 @@
   expression `MIT AND BSD-3-Clause AND blessing AND WTFPL`; verbatim notices/texts in
   [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md) and `licenses/`; narrow `deny.toml`
   exception for `sqlcipher-src =421.0.0` only. **Outstanding:** key-check/hardening design,
-  actual activation/lockfile pin, local `cargo-deny` run (tool unavailable locally),
-  Windows/macOS builds and M7-06 native evidence. Do not silently switch to Option B.
+  actual activation/lockfile pin, remote CI verification (WP-R3A local `cargo-deny` 0.22.2
+  passed), Windows/macOS builds and M7-06 native evidence. Do not silently switch to Option B.
   See [reviews/SECURITY_DECISIONS_APPROVAL_RECORD.md](reviews/SECURITY_DECISIONS_APPROVAL_RECORD.md).
 - **Authorization now:** M1 core, M2 runtime abstraction + spikes S-1/S-2/S-3 remain
   authorized according to their existing dependencies; WP-R1 completed P1-M2-01 and WP-R2
   completed P1-M1-04/P1-M1-05 (provisional baseline); **M1-06 secret-storage implementation
-  complete with conditions 2026-12-25**; M1 remains incomplete — schema freeze (D-07
-  conditionally approved but NOT closed) and M1-06 conditions (Windows ACL hardening, macOS
-  ACL check, native Windows/macOS keychain evidence, M6-02 unlock UX) are outstanding.
-  **Wave 1B (M3) is NOT YET
+  complete with conditions 2026-12-25**; **WP-R4 (2026-12-27) records M1 PARTIAL/NOT COMPLETE
+  and M2 PARTIAL/NOT COMPLETE** — M1 remains blocked on D-07/schema freeze, schema v1
+  conflicts/reconciliation and M1-06 conditions (WP-R6 closed the M1-07 contract/storage
+  acceptance evidence gaps; runtime voice-blocked-only behavior remains M5-09); M2 remains
+  blocked on S-1/D-05, S-2/D-06/D-21/WP-R3C conditions and S-3/D-07/ADR-0011. **Wave 1B (M3) is NOT YET
   authorized** — starts after M2 and M1 schema freeze (S-3 complete; D-07 conditions closed
   and ADR-0011 accepted), with D-18 provisional constants before M3-08. **Milestones M4–M7
   remain gated** by their listed spikes/decisions (S-1 + D-05 before M4; **S-2/WP-R3B
-  evidence complete with CONDITIONAL GO (2026-12-26), D-06 + D-21 still OPEN and ADR-0010
-  Proposed before M6**, plus WP-R3B conditions; M1-06 conditions and D-22 implementation at
-  M6/M7; D-09 before M5-07). **Phase 1 completion is NOT YET authorized.** See [PHASE_0_READINESS.md](PHASE_0_READINESS.md) §5
+  evidence complete with CONDITIONAL GO (2026-12-26) and WP-R3C research complete with
+  NO-GO for M6/production (2026-12-27); D-06 + D-21 still OPEN and ADR-0010 Proposed before
+  M6**, plus WP-R3C conditions; M1-06 conditions and D-22 implementation at M6/M7; D-09
+  before M5-07). **Phase 1 completion is NOT YET authorized.** See [PHASE_0_READINESS.md](PHASE_0_READINESS.md) §5
   and [PHASE_1_BACKLOG.md](PHASE_1_BACKLOG.md) for gates.
 - **Remaining gates:** **D-07 conditionally approved 2026-12-25 but NOT closed — mandatory
   conditions (exact licensing/notice/deny verification, activation/lockfile pin, key-check/
@@ -121,11 +152,13 @@
   D-15 approved and D-22 approved 2026-12-25; M1-06 D-15 storage implementation complete
   with conditions (Windows ACL-hardened fallback, macOS ACL check, native Windows/macOS
   keychain evidence, M6-02 unlock UX outstanding); D-22 implementation remains M6/M7;
-  S-1 + D-05 before M4 (+ D-04 packaging); **S-2/WP-R3B complete CONDITIONAL GO (2026-12-26),
-  D-06 + D-21 still OPEN; WP-R3B conditions (spake2 RUSTSEC-2026-0620/PAKE audit, aws-lc-rs/
-  provider validation, memory-only pairing schema, contract/DTO alignment, secret DTO/
-  zeroization, local-admin host pinning/reset bootstrap, client one-shot/no-retry, native
-  evidence) before M6**; D-09 before M5-07; D-18 before M3-08. Phase 2 decisions D-08, D-10,
+  S-1 + D-05 before M4 (+ D-04 packaging); **S-2/WP-R3B complete CONDITIONAL GO (2026-12-26)
+  and WP-R3C research complete NO-GO for M6/production (2026-12-27), D-06 + D-21 still OPEN;
+  WP-R3C conditions (no approved PAKE/TLS provider; `pakery-spake2 0.6.2` P-256 unaudited
+  candidate only; audit/risk acceptance, aws-lc-rs provider validation, memory-only pairing
+  schema reconciliation/migration `0002`, pairing DTO/secret-hygiene/additive-field gaps,
+  local-admin host pinning/reset bootstrap, client one-shot/no-retry, native evidence)
+  before M6**; D-09 before M5-07; D-18 before M3-08. Phase 2 decisions D-08, D-10,
   D-12, D-16…D-20, D-24 remain open. See
   [OPEN_DECISIONS.md](OPEN_DECISIONS.md) (D-01…D-24). P1-DEC-04 resolved in M0 (edition
   2024, MSRV 1.95, toolchain 1.95.0, stable 1.100.1 CI).
@@ -143,14 +176,19 @@
   approved Option A direction but NOT closed; mandatory conditions outstanding); **S-2/WP-R3B
   investigation complete (2026-12-26) — CONDITIONAL GO** (55/55 isolated harness + 38/38
   independent Python reference; conditions listed; D-06/D-21 OPEN; ADR-0010 Proposed; D-22
-  approved 2026-12-25, implementation pending).
+  approved 2026-12-25, implementation pending); **WP-R3C research complete (2026-12-27) —
+  NO-GO for M6/production pairing on current evidence, CONDITIONAL GO only for RFC 9382
+  P-256 research direction** ([WP_R3C report](reviews/WP_R3C_CRYPTOGRAPHIC_REMEDIATION_REPORT.md);
+  legacy PAKE candidates rejected; `pakery-spake2 0.6.2` P-256 unaudited candidate only;
+  no approved PAKE/TLS provider; no production code/deps/schema changes).
 - **Phase 1 task list:** [PHASE_1_BACKLOG.md](PHASE_1_BACKLOG.md) (M0–M7).
-- **Environment observed at M0:** Linux x86_64 (Ubuntu 26.04.1 local; CI baseline Ubuntu
-  24.04), 8 logical CPUs, 18 GiB RAM, NVIDIA GeForce MX250 (2 GiB VRAM), Rust 1.95.0 pinned
-  + stable 1.100.1 at `~/.cargo/bin` (not on non-interactive `PATH`), `cargo-deny` 0.22.3
-  and `cargo-cyclonedx` 0.5.10 used from `/tmp/opencode`, `graphify` 0.9.115, Obsidian vault
-  config present. Global OpenCode config and the Python Desktop Release Auditor project were
-  not modified.
+- **Environment observed at WP-R4/WP-R5/WP-R6/WP-R6A (2026-12-27/28):** Linux x86_64 (Ubuntu 26.04.1 local;
+  CI baseline Ubuntu 24.04), 8 logical CPUs, 18 GiB RAM, NVIDIA GeForce MX250 (2 GiB VRAM);
+  Rust 1.95.0 pinned + `RUSTUP_TOOLCHAIN=stable` resolving to rustc 1.100.1 with clippy
+  0.1.100 and rustfmt 1.11.0-stable (named `1.100.1` toolchain lacks local clippy/rustfmt);
+  cargo-deny 0.22.2 at `~/.cargo/bin`; `graphify` 0.9.115; Obsidian vault config present.
+  Historical M0 environment: cargo-deny 0.22.3, cargo-cyclonedx 0.5.10, graphify 0.9.115.
+  Global OpenCode config and the Python Desktop Release Auditor project were not modified.
 
 ## 1. What Veyra is
 
@@ -190,7 +228,8 @@ Quick Invoke and Companions are not Phase 1 targets.
 - **Host–client (proposed, ADR-0010):** TLS 1.3 (rustls) + pinned host cert, Ed25519 device
   keys, QR high-entropy secret or SPAKE2 short code, per-device scopes, SSE streaming with
   `Last-Event-ID` resume, mDNS discovery + manual fallback, loopback default / LAN opt-in,
-  no remote exposure by default.
+  no remote exposure by default. WP-R3C (2026-12-27): NO-GO for M6/production pairing on
+  current evidence; D-06/D-21 OPEN; no approved PAKE/TLS provider; no production code.
 - **Storage (accepted, ADR-0006):** SQLite via `rusqlite`, WAL, forward-only migrations;
   model identity (`mid_<sha256>`, immutable) vs installation/display name vs assistant
   profile; secrets in OS secure storage; encryption at rest — D-07 conditionally approved
@@ -243,6 +282,13 @@ Quick Invoke and Companions are not Phase 1 targets.
   [reviews/SECURITY_OWNER_DECISION_BRIEF.md](reviews/SECURITY_OWNER_DECISION_BRIEF.md),
   [reviews/SECURITY_DECISIONS_APPROVAL_RECORD.md](reviews/SECURITY_DECISIONS_APPROVAL_RECORD.md),
   [reviews/PHASE_1_M1_06_PLATFORM_SECRET_STORAGE_REPORT.md](reviews/PHASE_1_M1_06_PLATFORM_SECRET_STORAGE_REPORT.md),
+  [reviews/WP_R3A_CARGO_DENY_VERIFICATION.md](reviews/WP_R3A_CARGO_DENY_VERIFICATION.md),
+  [reviews/WP_R3B_S2_PAIRING_TLS_COMPLETION_REPORT.md](reviews/WP_R3B_S2_PAIRING_TLS_COMPLETION_REPORT.md),
+  [reviews/WP_R3C_CRYPTOGRAPHIC_REMEDIATION_REPORT.md](reviews/WP_R3C_CRYPTOGRAPHIC_REMEDIATION_REPORT.md),
+  [reviews/WP_R4_M1_M2_INTEGRATION_REVIEW.md](reviews/WP_R4_M1_M2_INTEGRATION_REVIEW.md),
+  [reviews/WP_R5_GOVERNANCE_STATUS_RECONCILIATION_REPORT.md](reviews/WP_R5_GOVERNANCE_STATUS_RECONCILIATION_REPORT.md),
+  [reviews/WP_R6_M1_07_ACCEPTANCE_CLOSURE_REPORT.md](reviews/WP_R6_M1_07_ACCEPTANCE_CLOSURE_REPORT.md),
+  [reviews/WP_R6A_ZBUS_SECURITY_REMEDIATION_REPORT.md](reviews/WP_R6A_ZBUS_SECURITY_REMEDIATION_REPORT.md),
   [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md), [licenses/README.md](../licenses/README.md),
   [status/CURRENT_STATUS.md](status/CURRENT_STATUS.md), [phases/PHASE_0_FOUNDATION.md](phases/PHASE_0_FOUNDATION.md)
 - Process: [ENGINEERING_CONVENTIONS.md](ENGINEERING_CONVENTIONS.md), [Home.md](Home.md)
@@ -271,45 +317,52 @@ Quick Invoke and Companions are not Phase 1 targets.
 
 ## 5. Next action
 
-M0 is complete; WP-R1 completed P1-M2-01 and WP-R2 completed P1-M1-04/P1-M1-05 as a
-provisional, unfrozen, plaintext-at-rest baseline (2026-12-25); **M1-06 D-15 secret-storage
-implementation is complete with conditions (2026-12-25)** — see
-[reviews/PHASE_1_M1_06_PLATFORM_SECRET_STORAGE_REPORT.md](reviews/PHASE_1_M1_06_PLATFORM_SECRET_STORAGE_REPORT.md).
-**M1 and M2 are not complete** (M1 remains blocked on the D-07/schema-freeze gate and M1-06
-conditions; **S-2/WP-R3B investigation is complete (2026-12-26) with CONDITIONAL GO —
-see [reviews/WP_R3B report](reviews/WP_R3B_S2_PAIRING_TLS_COMPLETION_REPORT.md)**; ADR-0009/
-0010/0011 remain Proposed; D-06 and D-21 remain OPEN; D-07 conditionally approved but NOT
-closed). Owner decisions were recorded 2026-12-25: **D-15 approved, D-22 approved, D-07
-conditionally approved** — see
+**WP-R5 (2026-12-27) reconciled governance/status docs with WP-R3C/WP-R4 and WP-R6
+(2026-12-27) closed the M1-07 contract/storage acceptance evidence gaps; no decision changed
+and no milestone was promoted.** M0 is complete; WP-R1 completed P1-M2-01 and WP-R2
+completed P1-M1-04/P1-M1-05 as a provisional, unfrozen, plaintext-at-rest baseline
+(2026-12-25); M1-06 D-15 secret-storage implementation is complete with conditions
+(2026-12-25); WP-R3A cargo-deny verification is complete; WP-R3B S-2 investigation is
+complete with CONDITIONAL GO (2026-12-26); **WP-R3C research is complete (2026-12-27) —
+NO-GO for M6/production pairing on current evidence, CONDITIONAL GO for RFC 9382 P-256
+research direction only**; **WP-R4 independent integration review is complete (2026-12-27) —
+M1 PARTIAL/NOT COMPLETE, M2 PARTIAL/NOT COMPLETE, integration PASS WITH CONDITIONS for
+implemented foundations, Wave 1A NOT READY for exit, no new authorization**. See
+[reviews/WP_R3C_CRYPTOGRAPHIC_REMEDIATION_REPORT.md](reviews/WP_R3C_CRYPTOGRAPHIC_REMEDIATION_REPORT.md),
+[reviews/WP_R4_M1_M2_INTEGRATION_REVIEW.md](reviews/WP_R4_M1_M2_INTEGRATION_REVIEW.md) and
+[reviews/WP_R5_GOVERNANCE_STATUS_RECONCILIATION_REPORT.md](reviews/WP_R5_GOVERNANCE_STATUS_RECONCILIATION_REPORT.md).
+
+**M1 and M2 are NOT complete** (M1 remains blocked on D-07/schema-freeze, schema v1
+conflicts/reconciliation and M1-06 conditions — WP-R6 closed the M1-07 contract/storage
+acceptance evidence gaps; M2 remains blocked on S-1/D-05, S-2/D-06/D-21/WP-R3C conditions
+and S-3/D-07/ADR-0011; no M2 exit criterion was previously explicit — WP-R5 added proposed
+wording for owner confirmation in `PHASE_1_BACKLOG.md`). ADR-0009/0010/0011 remain Proposed; D-05/D-06/D-21 remain OPEN;
+D-07 conditionally approved but NOT closed; schema v1 unfrozen. Owner decisions recorded
+2026-12-25: **D-15 approved, D-22 approved, D-07 conditionally approved** — see
 [reviews/SECURITY_DECISIONS_APPROVAL_RECORD.md](reviews/SECURITY_DECISIONS_APPROVAL_RECORD.md);
 no database encryption/recovery implementation is authorized by that record.
 
-M1-06 remaining conditions/verification: owner push + remote CI verification of the M1-06
-commit (owner handles all pushes); Windows owner-only ACL/reparse-point hardening before
-enabling Windows file fallback (currently fail-closed) and native Windows 11 macOS 14+
-keychain/fallback evidence (M7-06); macOS extended-ACL checking; M6-02 passphrase-strength
-and unlock UX; D-22 host-key reset/revocation/re-pair/recovery implementation remains M6/M7;
-resolve the schema-visible `host_identity.key_storage` label/key-metadata question before
-schema v1 freeze. **S-2/WP-R3B is now complete (2026-12-26) with CONDITIONAL GO** — next
-owner actions: push M1-06 and WP-R3B commits + verify remote CI (owner handles all pushes);
-review report/conditions and decide D-06/D-21; resolve the `spake2` RUSTSEC-2026-0620 advisory
-and TLS `aws-lc-rs` provider/build validation; reconcile memory-only pairing schema and
-contract/DTO additions; close WP-R3B and M1-06 conditions before M6. **No M6/Wave 1B/M4–M7
-work is authorized.** Before any SQLCipher/M7-01
-activation, complete D-07 condition 7 (key-check and cryptographic hardening design),
-activate/pin the dependency, run `cargo-deny` (WP-R3A local 0.22.2 check passed; remote CI
-must verify), verify `sqlcipher-src 422.0.0` is not graphed by default-feature CI, and
-complete Windows/macOS builds plus M7-06 native evidence; schema v1 must remain unfrozen
-until D-07 is closed and ADR-0011 accepted. D-06/D-21 remain open.
+**Recommended next package:** WP-R8 (M1-06 platform conditions) or WP-R7 (M2 contract-suite/
+integration hardening) only if owner authorizes; WP-R6 and WP-R6A are complete; no package
+is authorized by WP-R4/WP-R5/WP-R6/WP-R6A. Owner actions still required: push
+`40fb029`/`3e51dbb`/`616c961` and verify remote CI on current HEAD (owner handles all pushes;
+remote CI run #3 succeeded only on `4c5bd3d`); review/decide D-06/D-21 and WP-R3C conditions;
+resolve schema reconciliation/migration `0002` design and `host_identity.key_storage` label
+before schema freeze; close M1-06 Windows ACL/reparse, macOS extended ACL and native
+Windows/macOS evidence/M6-02 UX conditions; do not implement production pairing/TLS/auth
+code, SQLCipher, schema freeze or real user data before their gates. WP-R6A resolved the
+zbus advisory; no owner decision is required for WP-R6A.
 
 Gates: D-07 conditionally approved but NOT closed — mandatory conditions + ADR-0011
 acceptance before schema v1 freeze / real user data / M7 (current live database is plaintext
 at rest and stores no real user data; no `StorageCipher` exists); S-1 + D-05 before M4;
-**S-2/WP-R3B complete CONDITIONAL GO (2026-12-26), but D-06 + D-21 remain OPEN and WP-R3B
-conditions (PAKE advisory/provider/schema/contract/UX/native evidence) must close before
-M6**; D-15/D-22 approved 2026-12-25 — M1-06 storage implementation
-complete with conditions, D-22 and M6-02/M6/M7 remain; D-09 before M5-07; D-18 before M3-08.
-Read
+**S-2/WP-R3B complete CONDITIONAL GO (2026-12-26) + WP-R3C NO-GO for M6/production
+(2026-12-27); D-06 + D-21 remain OPEN and WP-R3C conditions (no approved PAKE/TLS provider;
+`pakery-spake2 0.6.2` P-256 unaudited candidate only; audit/risk acceptance, provider
+validation, memory-only schema reconciliation, contract/DTO/secret-hygiene, local-admin
+host pinning/reset bootstrap, client one-shot/no-retry, native evidence) must close before
+M6**; D-15/D-22 approved 2026-12-25 — M1-06 storage implementation complete with conditions,
+D-22 and M6-02/M6/M7 remain; D-09 before M5-07; D-18 before M3-08. Read
 [PHASE_1_BACKLOG.md](PHASE_1_BACKLOG.md),
 [reviews/SECURITY_DECISIONS_APPROVAL_RECORD.md](reviews/SECURITY_DECISIONS_APPROVAL_RECORD.md),
 [reviews/PHASE_1_WP_R2_STORAGE_REPORT.md](reviews/PHASE_1_WP_R2_STORAGE_REPORT.md),

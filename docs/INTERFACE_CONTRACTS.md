@@ -1,7 +1,7 @@
 # Veyra — Interface Contracts
 
-- **Status:** Phase 0 baseline; **Proposed** — M1/M2 core, protocol and platform contracts implemented and tested where gates allow; storage schema remains provisional/unfrozen, and spikes S-1/S-2/S-3 have not accepted or changed any owner decision
-- **Date:** 2026-12-25 (Wave 1A reconciliation)
+- **Status:** Phase 0 baseline; **Proposed** — M1/M2 core, protocol and platform contracts implemented and tested where gates allow (WP-R4: M1/M2 PARTIAL/NOT COMPLETE; **WP-R6 closed M1-07 contract/storage acceptance evidence 2026-12-27** — selection/estimate/model-card golden fixtures/tests, dedicated `ModelCardData` tests and voice-profile storage tests added; runtime voice-blocked-only behavior remains M5-09; pairing DTO validation/secret-hygiene/additive-field gaps confirmed by WP-R3C); storage schema remains provisional/unfrozen, and spikes S-1/S-2/S-3 have not accepted or changed any owner decision; WP-R3C research (2026-12-27) records NO-GO for M6/production pairing on current evidence and CONDITIONAL GO only for RFC 9382 P-256 research; no approved PAKE/TLS provider; WP-R5 reconciled stale Wave 1A statements 2026-12-27; WP-R6 clarified the `ModelRepoInfo`/`RepositoryInfo` Phase 1 contract subset and corrected stale source comments 2026-12-27
+- **Date:** 2026-12-25 (Wave 1A reconciliation; WP-R3C/WP-R4/WP-R5/WP-R6 reconciled 2026-12-27)
 - **Related:** [ARCHITECTURE.md](ARCHITECTURE.md), [RUST_WORKSPACE_DESIGN.md](RUST_WORKSPACE_DESIGN.md), [DATA_FLOW.md](DATA_FLOW.md), [STORAGE_DESIGN.md](STORAGE_DESIGN.md)
 
 This document is the canonical contract reference for Phase 1. Signatures are indicative
@@ -369,16 +369,18 @@ Adapter contract rules (tested by a shared suite):
 
 ### 3.1 Runtime manager
 
-`RuntimeManager` implements `InferenceRuntime` (the engine-facing port) and wraps one or
-more `RuntimeBackend` adapters (llama.cpp sidecar, OpenAI-compatible HTTP, mock). It owns:
-
-- `ensure_loaded(installation)`: memory reservation, load, capability probe, health check;
-- bounded queue per loaded model and a single writer to the backend generation endpoint;
-- `generate`/`count_tokens`/`unload`/`health`; cancellation; lazy restart with backoff.
+`RuntimeManager` implements `InferenceRuntime` (the engine-facing port). **Target (M4-04):
+wraps one or more `RuntimeBackend` adapters and owns** memory reservation, load/capability/
+health checks, a bounded single-writer queue per model, cancellation and lazy restart with
+backoff. **M2-01 implemented scope:** a pass-through over exactly one configured
+`RuntimeBackend` plus testing-only mock/contract suite; the target manager features above
+are **not implemented** and must not be assumed present.
 
 `RuntimeBackend` (internal to `veyra-inference`) has `descriptor`, `probe`, `capabilities`,
-`load`, `unload`, `generate`, optional `embed`; backend-specific flags and parsing stay in
-the adapter. The engine never depends on `veyra-inference` or on a concrete backend.
+`load`, `unload`, `generate`, `count_tokens` (default `Ok(None)`), and optional `embed`
+(default `Unsupported`); backend-specific flags and parsing stay in the adapter. The engine
+never depends on `veyra-inference` or on a concrete backend. No production `llama.cpp` or
+OpenAI-compatible adapter exists in M1/M2.
 
 ## 4. Other ports (summary)
 
@@ -481,10 +483,13 @@ included. `SecretPassphrase` is opaque/redacted/zeroized; selection uses
 closure and no automatic plaintext mode; capability reporting exposes OS-store probe status
 and `detect_with_secret_capability`/`detect_for_secret_store` project an active fallback.
 See [reviews/PHASE_1_M1_06_PLATFORM_SECRET_STORAGE_REPORT.md](reviews/PHASE_1_M1_06_PLATFORM_SECRET_STORAGE_REPORT.md).
-Other platform service traits/implementations in `veyra-platform` (Phase 1) are `Paths`
-(including `secret_fallback_dir`), `OsInfo` (platform trait; distinct from the core `OsInfo`
-data struct), `SecureRandom`, `SingleInstance`, `PowerHints` and `LocalNetworkInfo`;
-unsupported operations report `PlatformError::Unsupported`/`Unavailable`.
+Other platform services **implemented in `veyra-platform` (M1-06)** are `Paths` (including
+`secret_fallback_dir`), `PlatformOsInfo`/`detect_os_info` (a concrete platform type distinct
+from the core `OsInfo` data struct — there is no `OsInfo` trait), `SecureRandom`/
+`secure_random`, and `PlatformCapabilities` reporting; unsupported OSes/operations report
+`PlatformError::Unsupported`/`Unavailable`. **Not implemented (planned later work):**
+`SingleInstance`, `PowerHints`, `LocalNetworkInfo` and other OS integrations (M6+); they
+were previously listed here as if present and are corrected by WP-R5.
 
 `HardwareProfile`, `OsInfo`, `PlatformCapability`, `ToolDescriptor`, `ToolOutput`,
 `ModelSearchQuery`, `ModelRepoInfo` and `ResolvedArtifact` are defined in `veyra-core`
@@ -935,7 +940,8 @@ Stable codes (all 43):
   `integrity_mismatch`, `runtime_load_failed`, `voice_model_missing`, `selection_stale`,
   `storage_path_invalid`, `local_admin_required`, `origin_device_mismatch`,
   `hash_source_unavailable`.
-- Pairing (additive, S-2/WP-R3B; pending D-06): `pairing_failed`, `pairing_unavailable`.
+- Pairing (additive, S-2/WP-R3B/WP-R3C; pending D-06; WP-R3C records NO-GO for M6/production
+  on current evidence — no approved PAKE/TLS provider): `pairing_failed`, `pairing_unavailable`.
   `pairing_failed` (403) is the generic failure for window/claim/confirm rejection (unknown/
   expired/locked/consumed/wrong proof/wrong code/duplicate/replay) with no details; malformed
   syntax is 422 `validation_failed` before window lookup; `pairing_unavailable` (403) is
@@ -1081,10 +1087,13 @@ canonical decoding before M6.
 
 ### 5.5.2 Session bootstrap authentication contract (WP-R3B proposal; pending D-06)
 
-**Status:** proposal only; endpoints are not implemented. D-06/D-21 remain open. Pairing
-claim/confirm and routine device auth are distinct: pairing uses the short-lived window
-secret/SPAKE2 and issues only a non-secret signed device credential; routine auth requires an
-already-paired device key and issues a short-lived bearer session token.
+**Status:** proposal only; endpoints are not implemented; **WP-R3C (2026-12-27) records
+NO-GO for M6/production pairing on current evidence and D-06/D-21 remain open; no `/v1/auth/*`
+DTOs exist yet.** Pairing claim/confirm and routine device auth are distinct: pairing uses
+the short-lived window secret/SPAKE2 and issues only a non-secret signed device credential;
+routine auth requires an already-paired device key and issues a short-lived bearer session
+token. Schema v1 `session` has no token-hash column; WP-R3C recommends in-memory sessions
+(restart invalidation) or a future persisted token-hash schema.
 
 `POST /v1/auth/challenge` (TLS-only; no bearer/device session required):
 
@@ -1204,6 +1213,19 @@ byte-exact grammar, test evidence and conditions.
    SPAKE2 dependency (`spake2 0.4.0` RUSTSEC-2026-0620; unaudited/non-constant-time)
    remain D-06 conditions. No production implementation is claimed.
 
+**WP-R3C research update (2026-12-27; no decision/status change):** research is complete with
+verdict **NO-GO for M6/production pairing on current evidence; CONDITIONAL GO only for the
+RFC 9382 P-256 research direction**. `spake2 0.4.0`, `spake2 0.5.0-pre.0`, `spake2-conflux
+0.6.0`, `cpace 0.1.0` and `opaque-ke 5.0.0-pre.0` are rejected for the SPAKE2 pairing path;
+`pakery-spake2 0.6.2` P-256 is an **unaudited candidate only** (4/4 RFC 9382 P-256 Appendix B
+vectors, 9/9 harness checks; requires a strict Veyra wrapper, independent audit or explicit
+owner risk acceptance, exact pins/notices/CI). No production PAKE or TLS provider
+(`aws-lc-rs`/CMake/PQ unvalidated) is approved. Confirmed gaps remain: strict canonical
+validation, additive fields (`protocol_version`/`host_nonce`/credential fields), secret-DTO
+redaction/zeroization, `/v1/auth/*` DTOs, memory-only pairing schema reconciliation (future
+additive migration `0002`, not implemented), local-admin host pinning/reset bootstrap and
+native evidence. See [WP_R3C report](reviews/WP_R3C_CRYPTOGRAPHIC_REMEDIATION_REPORT.md).
+
 ### 5.6 Versioning rules
 
 1. `protocol_version` is `MAJOR.MINOR`; the HTTP path uses the major version (`/v1`).
@@ -1249,7 +1271,13 @@ fingerprint algorithm is versioned with the profile contract; calibration record
 ### 6.1 Model card contract (addendum, proposed)
 
 `ModelCardData` is the presentation-agnostic contract for cards, detail views, comparison
-and the accessible list view. Fields (all optional values carry `source` + `confidence`):
+and the accessible list view. The Rust type is implemented in `veyra-core::selection`
+(M1-07). **WP-R6 (2026-12-27) closed the M1-07 contract/storage evidence gaps:** protocol
+golden fixtures/tests cover selection/estimate/model-card contracts (including `Unrated`
+ratings and optional-field/additive-field behavior), dedicated `ModelCardData` tests exist
+in `veyra-core::selection`, and the current `ModelRepoInfo`/`RepositoryInfo` are explicitly
+documented as the Phase 1 subset of the fields described here (§7/§6.1); real card assembly
+remains M3-10. Fields (all optional values carry `source` + `confidence`):
 
 ```rust
 pub struct ModelCardData {
@@ -1258,8 +1286,10 @@ pub struct ModelCardData {
     pub target: TargetDeviceRef,             // rating/estimates relative to target hardware
     pub model_name: String,
     pub display_name_after_install: String,  // default; user-editable, not identity
-    pub repository: RepositoryInfo,          // repo_id, revision_sha, publisher, commit_date,
-                                             // base_model, signed_commit?, provenance
+    pub repository: RepositoryInfo,          // Phase 1 subset: repo_id, revision_sha, publisher,
+                                             // commit_date, base_model, signed_commit? (repository-level
+                                             // provenance deferred M3-06/M3-10; artifact provenance is
+                                             // the top-level `provenance` field below)
     pub intended_purpose: PurposeInfo,       // role, task fit, declared vs inferred
     pub rating: RatingInfo,                  // tier (may be Unrated for discovery-only) + reasons + confidence + breakdown
     pub capabilities: CapabilitySummary,     // streaming, tools (evidence tier), reasoning, vision,
@@ -1304,6 +1334,19 @@ when available; otherwise heuristic/lower confidence), `chat_template_present: b
 Search/tree pagination limits and rate-limit/backoff behavior are documented; results are
 discovery-only and never ranked. Full normalization and security rules:
 [MODEL_INTELLIGENCE_RESEARCH.md](MODEL_INTELLIGENCE_RESEARCH.md).
+
+**Implementation note (WP-R4 I-13; clarified by WP-R6 2026-12-27):** current
+`veyra-core::selection::ModelRepoInfo` intentionally implements the Phase 1 discovery subset
+(`repo_id`, `revision_sha`, `last_modified`, `gated`, `private`, `license`, `tags`,
+`pipeline_tag`); the richer fields listed above (`library_name`, `base_models`, `languages`,
+`downloads`/`likes`, `artifacts`, `chat_template_present`, `readme_excerpt`,
+`metadata_sources`) are deferred to M3 metadata normalization (M3-06) and card assembly
+(M3-10). `RepositoryInfo` implements the Phase 1 subset (`repo_id`, `revision_sha`,
+`publisher`, `commit_date`, `base_model`, `signed_commit`) and does not yet include a
+repository-level `provenance` block; artifact verification provenance is carried by the
+top-level `ModelCardData::provenance` field. These are documented Phase 1 subsets, not
+wire/type changes; no network or metadata fetching exists in M1. Align types or contract
+text when M3 metadata normalization is implemented.
 
 ## 8. Contract test obligations
 
