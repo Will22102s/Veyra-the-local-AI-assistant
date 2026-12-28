@@ -11,3 +11,10 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+
+[dev-dependencies]
+# Test-only: engine tests may depend only on core (architecture guard), so the
+# scripted runtime fake lives in `veyra_core::testing` behind `test-util`.
+futures = { workspace = true }
+tokio-util = { workspace = true }
+veyra-core = { workspace = true, features = ["test-util"] }

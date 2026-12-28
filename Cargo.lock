@@ -1188,6 +1188,11 @@ dependencies = [
 [[package]]
 name = "veyra-engine"
 version = "0.1.0"
+dependencies = [
+ "futures",
+ "tokio-util",
+ "veyra-core",
+]
 
 [[package]]
 name = "veyra-hardware"
@@ -1196,6 +1201,17 @@ version = "0.1.0"
 [[package]]
 name = "veyra-host"
 version = "0.1.0"
+dependencies = [
+ "futures",
+ "serde_json",
+ "tokio",
+ "tokio-util",
+ "veyra-core",
+ "veyra-inference",
+ "veyra-platform",
+ "veyra-protocol",
+ "veyra-storage",
+]
 
 [[package]]
 name = "veyra-hostd"

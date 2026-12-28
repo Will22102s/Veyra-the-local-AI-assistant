@@ -1,4 +1,5 @@
 //! `RuntimeManager` delegation tests through the engine-facing `InferenceRuntime` port.
+#![cfg(feature = "mock")]
 
 use std::future::poll_fn;
 use std::sync::Arc;

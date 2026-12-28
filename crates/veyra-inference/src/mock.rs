@@ -252,6 +252,7 @@ struct MockState {
     embed_result: Result<EmbedResponse, VeyraError>,
     generate_error: Option<VeyraError>,
     generate_calls: u64,
+    injected_errors: BTreeMap<ContractErrorTarget, VeyraError>,
 }
 
 /// Deterministic scripted mock backend implementing [`RuntimeBackend`].
@@ -296,6 +297,7 @@ impl MockBackend {
                 embed_result: Err(VeyraError::Unsupported("embeddings".to_owned())),
                 generate_error: None,
                 generate_calls: 0,
+                injected_errors: BTreeMap::new(),
             }),
         }
     }
@@ -422,16 +424,12 @@ impl ContractHooks for MockBackend {
         target: ContractErrorTarget,
         error: &VeyraError,
     ) -> Result<(), VeyraError> {
-        match target {
-            ContractErrorTarget::Probe => self.set_probe_result(Err(error.clone())),
-            ContractErrorTarget::Generate => self.set_generate_error(Some(error.clone())),
-        }
+        self.lock().injected_errors.insert(target, error.clone());
         Ok(())
     }
 
     fn reset_errors(&self) -> Result<(), VeyraError> {
-        self.set_probe_result(Ok(RuntimeHealth::healthy()));
-        self.set_generate_error(None);
+        self.lock().injected_errors.clear();
         Ok(())
     }
 }
@@ -443,26 +441,36 @@ impl RuntimeBackend for MockBackend {
     }
 
     async fn probe(&self) -> Result<RuntimeHealth, VeyraError> {
-        self.lock().probe_result.clone()
+        let state = self.lock();
+        if let Some(error) = state.injected_errors.get(&ContractErrorTarget::Probe) {
+            return Err(error.clone());
+        }
+        state.probe_result.clone()
     }
 
     async fn capabilities(&self, model: &ModelIdentity) -> Result<RuntimeCapabilities, VeyraError> {
-        self.lock()
-            .capabilities
-            .get(&model.id)
-            .cloned()
-            .ok_or_else(|| {
-                VeyraError::ModelNotFound(format!(
-                    "no mock capabilities configured for model {}",
-                    model.id
-                ))
-            })
+        let state = self.lock();
+        if let Some(error) = state
+            .injected_errors
+            .get(&ContractErrorTarget::Capabilities)
+        {
+            return Err(error.clone());
+        }
+        state.capabilities.get(&model.id).cloned().ok_or_else(|| {
+            VeyraError::ModelNotFound(format!(
+                "no mock capabilities configured for model {}",
+                model.id
+            ))
+        })
     }
 
     async fn load(&self, installation: &Installation) -> Result<ModelHandle, VeyraError> {
         installation.validate()?;
         let mut guard = self.lock();
         let state = &mut *guard;
+        if let Some(error) = state.injected_errors.get(&ContractErrorTarget::Load) {
+            return Err(error.clone());
+        }
         let handle = {
             let MockState {
                 load_behavior,
@@ -487,6 +495,9 @@ impl RuntimeBackend for MockBackend {
 
     async fn unload(&self, handle: &ModelHandle) -> Result<(), VeyraError> {
         let mut state = self.lock();
+        if let Some(error) = state.injected_errors.get(&ContractErrorTarget::Unload) {
+            return Err(error.clone());
+        }
         let is_loaded = state
             .loaded
             .get(&handle.id)
@@ -512,6 +523,13 @@ impl RuntimeBackend for MockBackend {
         if cancel.is_cancelled() {
             return Ok(Box::pin(MockInferenceStream::new(Vec::new(), cancel)));
         }
+        if let Some(error) = state
+            .injected_errors
+            .get(&ContractErrorTarget::Generate)
+            .cloned()
+        {
+            return Err(error);
+        }
         if let Some(error) = state.generate_error.clone() {
             return Err(error);
         }
@@ -531,6 +549,9 @@ impl RuntimeBackend for MockBackend {
     ) -> Result<Option<u32>, VeyraError> {
         let state = self.lock();
         ensure_loaded(&state.loaded, handle)?;
+        if let Some(error) = state.injected_errors.get(&ContractErrorTarget::CountTokens) {
+            return Err(error.clone());
+        }
         state.count_tokens_result.clone()
     }
 
@@ -541,6 +562,9 @@ impl RuntimeBackend for MockBackend {
     ) -> Result<EmbedResponse, VeyraError> {
         let state = self.lock();
         ensure_loaded(&state.loaded, handle)?;
+        if let Some(error) = state.injected_errors.get(&ContractErrorTarget::Embed) {
+            return Err(error.clone());
+        }
         state.embed_result.clone()
     }
 }

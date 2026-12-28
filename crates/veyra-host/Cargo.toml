@@ -11,3 +11,17 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+veyra-platform = { workspace = true }
+veyra-protocol = { workspace = true }
+
+[dev-dependencies]
+# Test-only composition edges: integration tests exercise storage -> core port ->
+# inference and platform -> protocol reconciliation. Production host dependencies
+# are added with the M6 host composition code.
+futures = { workspace = true }
+serde_json = { workspace = true }
+tokio = { workspace = true }
+tokio-util = { workspace = true }
+veyra-core = { workspace = true, features = ["test-util"] }
+veyra-inference = { workspace = true, features = ["mock"] }
+veyra-storage = { workspace = true }

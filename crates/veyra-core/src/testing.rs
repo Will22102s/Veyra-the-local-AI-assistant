@@ -5,7 +5,7 @@
 //! the canonical ports so the engine, storage and inference layers can be tested
 //! without network, GPU, a real model or an OS keychain.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, VecDeque};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -22,9 +22,12 @@ use crate::conversation::{
 use crate::error::{PlatformError, VeyraError};
 use crate::ids::{
     ConfirmationId, ConversationId, DownloadJobId, GrantId, InstallationId, MemoryId, MessageId,
-    ModelIdentityId, ProfileId, ProfileSnapshotId, SelectionSessionId, TurnId,
+    ModelHandleId, ModelIdentityId, ProfileId, ProfileSnapshotId, SelectionSessionId, TurnId,
 };
-use crate::inference::{InferenceEvent, InferenceRequest, InferenceStream};
+use crate::inference::{
+    ChatMessage, EmbedRequest, EmbedResponse, InferenceEvent, InferenceRequest, InferenceStream,
+    ToolSchema,
+};
 use crate::installation::{Installation, TaskProfile, VerificationState};
 use crate::memory::{
     MemoryFilter, MemoryItem, MemoryPatch, NewMemoryItem, RetrievalRequest, ScoredMemoryItem,
@@ -1911,6 +1914,407 @@ impl InferenceRuntime for StubInferenceRuntime {
     }
 }
 
+/// Scripted in-memory [`InferenceRuntime`] for engine and port tests.
+///
+/// Unlike [`StubInferenceRuntime`], which emits one fixed event, this fake supports
+/// queued scripted streams (including cancellation, tool-call and stream-error
+/// scenarios), configurable health/capability/token/embedding results, injected
+/// operation errors and inspection of requests and loaded handles. It is available in
+/// unit tests and behind the non-default `test-util` feature so `veyra-engine` — which
+/// may depend only on `veyra-core` — can exercise streaming, cancellation and tool-call
+/// behavior without depending on `veyra-inference` or its `MockBackend`.
+///
+/// It performs no I/O, loads no model and is never a production runtime. A pre-cancelled
+/// `generate` returns a stream containing only `Finished { reason: Cancelled }` without
+/// consuming a queued script; mid-stream cancellation discards buffered events and emits
+/// `Finished { reason: Cancelled }` next. Malformed `ToolCallCompleted` JSON normalizes
+/// to a terminal [`VeyraError::Protocol`] error.
+#[derive(Debug, Clone)]
+pub struct ScriptedInferenceRuntime {
+    descriptor: RuntimeDescriptor,
+    state: Arc<Mutex<ScriptedRuntimeState>>,
+}
+
+#[derive(Debug)]
+struct ScriptedRuntimeState {
+    probe_result: Result<RuntimeHealth, VeyraError>,
+    capabilities_result: Result<RuntimeCapabilities, VeyraError>,
+    load_error: Option<VeyraError>,
+    unload_error: Option<VeyraError>,
+    generate_error: Option<VeyraError>,
+    count_tokens_result: Result<Option<u32>, VeyraError>,
+    embed_result: Result<EmbedResponse, VeyraError>,
+    next_handle_sequence: u64,
+    loaded: BTreeMap<ModelHandleId, ModelHandle>,
+    scripts: VecDeque<Vec<InferenceEvent>>,
+    requests: Vec<InferenceRequest>,
+    generate_calls: u64,
+}
+
+impl ScriptedInferenceRuntime {
+    /// Creates a scripted runtime with `descriptor`.
+    ///
+    /// Defaults: healthy probe, conservative `RuntimeCapabilities::minimal(4096)`,
+    /// deterministic unique load handles, `Ok(None)` token counting and unsupported
+    /// embeddings.
+    #[must_use]
+    pub fn new(descriptor: RuntimeDescriptor) -> Self {
+        Self {
+            descriptor,
+            state: Arc::new(Mutex::new(ScriptedRuntimeState {
+                probe_result: Ok(RuntimeHealth::healthy()),
+                capabilities_result: Ok(RuntimeCapabilities::minimal(4096)),
+                load_error: None,
+                unload_error: None,
+                generate_error: None,
+                count_tokens_result: Ok(None),
+                embed_result: Err(VeyraError::Unsupported("embeddings".to_owned())),
+                next_handle_sequence: 0,
+                loaded: BTreeMap::new(),
+                scripts: VecDeque::new(),
+                requests: Vec::new(),
+                generate_calls: 0,
+            })),
+        }
+    }
+
+    fn lock(&self) -> std::sync::MutexGuard<'_, ScriptedRuntimeState> {
+        self.state
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
+    /// Sets the result returned by [`InferenceRuntime::probe`].
+    pub fn set_probe_result(&self, result: Result<RuntimeHealth, VeyraError>) {
+        self.lock().probe_result = result;
+    }
+
+    /// Sets a successful probe health report.
+    pub fn set_health(&self, health: RuntimeHealth) {
+        self.set_probe_result(Ok(health));
+    }
+
+    /// Sets the result returned by [`InferenceRuntime::capabilities`].
+    pub fn set_capabilities_result(&self, result: Result<RuntimeCapabilities, VeyraError>) {
+        self.lock().capabilities_result = result;
+    }
+
+    /// Sets successful capabilities returned for any model.
+    pub fn set_capabilities(&self, capabilities: RuntimeCapabilities) {
+        self.set_capabilities_result(Ok(capabilities));
+    }
+
+    /// Configures an error returned by [`InferenceRuntime::ensure_loaded`].
+    pub fn set_load_error(&self, error: Option<VeyraError>) {
+        self.lock().load_error = error;
+    }
+
+    /// Configures an error returned by [`InferenceRuntime::unload`].
+    pub fn set_unload_error(&self, error: Option<VeyraError>) {
+        self.lock().unload_error = error;
+    }
+
+    /// Configures an error returned by [`InferenceRuntime::generate`] before a script is
+    /// consumed.
+    pub fn set_generate_error(&self, error: Option<VeyraError>) {
+        self.lock().generate_error = error;
+    }
+
+    /// Sets the result returned by [`InferenceRuntime::count_tokens`].
+    pub fn set_count_tokens_result(&self, result: Result<Option<u32>, VeyraError>) {
+        self.lock().count_tokens_result = result;
+    }
+
+    /// Sets the result returned by [`InferenceRuntime::embed`].
+    pub fn set_embed_result(&self, result: Result<EmbedResponse, VeyraError>) {
+        self.lock().embed_result = result;
+    }
+
+    /// Enqueues a scripted event sequence, validated by the single-terminal rule.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`VeyraError::Validation`] when the script is empty, has no terminal
+    /// `Finished`/`Error` event, has multiple terminal events or has events after one.
+    pub fn enqueue_events(&self, events: Vec<InferenceEvent>) -> Result<(), VeyraError> {
+        validate_scripted_events(&events)?;
+        self.lock().scripts.push_back(events);
+        Ok(())
+    }
+
+    /// Enqueues a single terminal stream error.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`VeyraError::Validation`] if the generated script fails validation.
+    pub fn enqueue_error(&self, error: VeyraError) -> Result<(), VeyraError> {
+        self.enqueue_events(vec![InferenceEvent::Error { error }])
+    }
+
+    /// Returns the number of queued scripts not yet consumed.
+    #[must_use]
+    pub fn queued_script_count(&self) -> usize {
+        self.lock().scripts.len()
+    }
+
+    /// Returns all requests passed to [`InferenceRuntime::generate`] in call order.
+    #[must_use]
+    pub fn requests(&self) -> Vec<InferenceRequest> {
+        self.lock().requests.clone()
+    }
+
+    /// Returns the most recent request passed to [`InferenceRuntime::generate`].
+    #[must_use]
+    pub fn last_request(&self) -> Option<InferenceRequest> {
+        self.lock().requests.last().cloned()
+    }
+
+    /// Returns all currently loaded handles in identifier order.
+    #[must_use]
+    pub fn loaded_handles(&self) -> Vec<ModelHandle> {
+        self.lock().loaded.values().cloned().collect()
+    }
+
+    /// Returns how many times `generate` was invoked with a loaded handle (including
+    /// pre-cancelled calls and calls rejected by a configured generate error).
+    #[must_use]
+    pub fn generate_call_count(&self) -> u64 {
+        self.lock().generate_calls
+    }
+}
+
+impl Default for ScriptedInferenceRuntime {
+    /// Creates a scripted runtime using [`fixture_runtime_descriptor`].
+    fn default() -> Self {
+        Self::new(fixture_runtime_descriptor())
+    }
+}
+
+#[async_trait]
+impl InferenceRuntime for ScriptedInferenceRuntime {
+    fn descriptor(&self) -> RuntimeDescriptor {
+        self.descriptor.clone()
+    }
+
+    async fn probe(&self) -> Result<RuntimeHealth, VeyraError> {
+        self.lock().probe_result.clone()
+    }
+
+    async fn capabilities(
+        &self,
+        _model: &ModelIdentity,
+    ) -> Result<RuntimeCapabilities, VeyraError> {
+        self.lock().capabilities_result.clone()
+    }
+
+    async fn ensure_loaded(&self, installation: &Installation) -> Result<ModelHandle, VeyraError> {
+        installation.validate()?;
+        let mut state = self.lock();
+        if let Some(error) = state.load_error.clone() {
+            return Err(error);
+        }
+        let handle = next_scripted_handle(&mut state.next_handle_sequence, installation)?;
+        state.loaded.insert(handle.id.clone(), handle.clone());
+        Ok(handle)
+    }
+
+    async fn unload(&self, handle: &ModelHandle) -> Result<(), VeyraError> {
+        let mut state = self.lock();
+        if let Some(error) = state.unload_error.clone() {
+            return Err(error);
+        }
+        if state
+            .loaded
+            .get(&handle.id)
+            .is_some_and(|loaded| loaded == handle)
+        {
+            state.loaded.remove(&handle.id);
+            Ok(())
+        } else {
+            Err(VeyraError::ModelNotFound(format!(
+                "model handle {} is not loaded",
+                handle.id
+            )))
+        }
+    }
+
+    async fn generate(
+        &self,
+        handle: &ModelHandle,
+        request: InferenceRequest,
+        cancel: CancellationToken,
+    ) -> Result<InferenceStream, VeyraError> {
+        let mut state = self.lock();
+        if !state
+            .loaded
+            .get(&handle.id)
+            .is_some_and(|loaded| loaded == handle)
+        {
+            return Err(VeyraError::ModelNotFound(format!(
+                "model handle {} is not loaded",
+                handle.id
+            )));
+        }
+        state.requests.push(request);
+        state.generate_calls = state.generate_calls.saturating_add(1);
+        if cancel.is_cancelled() {
+            return Ok(Box::pin(ScriptedInferenceStream::new(Vec::new(), cancel)));
+        }
+        if let Some(error) = state.generate_error.clone() {
+            return Err(error);
+        }
+        let Some(events) = state.scripts.pop_front() else {
+            return Err(VeyraError::Internal(
+                "scripted runtime has no queued scripted response".to_owned(),
+            ));
+        };
+        Ok(Box::pin(ScriptedInferenceStream::new(events, cancel)))
+    }
+
+    async fn count_tokens(
+        &self,
+        handle: &ModelHandle,
+        _messages: &[ChatMessage],
+        _tools: &[ToolSchema],
+    ) -> Result<Option<u32>, VeyraError> {
+        let state = self.lock();
+        ensure_scripted_loaded(&state.loaded, handle)?;
+        state.count_tokens_result.clone()
+    }
+
+    async fn embed(
+        &self,
+        handle: &ModelHandle,
+        _request: EmbedRequest,
+    ) -> Result<EmbedResponse, VeyraError> {
+        let state = self.lock();
+        ensure_scripted_loaded(&state.loaded, handle)?;
+        state.embed_result.clone()
+    }
+}
+
+fn validate_scripted_events(events: &[InferenceEvent]) -> Result<(), VeyraError> {
+    if events.is_empty() {
+        return Err(VeyraError::Validation(
+            "scripted runtime script must contain at least one event".to_owned(),
+        ));
+    }
+    let terminal_count = events
+        .iter()
+        .filter(|event| scripted_is_terminal(event))
+        .count();
+    if terminal_count != 1 {
+        return Err(VeyraError::Validation(
+            "scripted runtime script must contain exactly one terminal event".to_owned(),
+        ));
+    }
+    let Some(last) = events.last() else {
+        return Err(VeyraError::Validation(
+            "scripted runtime script must contain at least one event".to_owned(),
+        ));
+    };
+    if !scripted_is_terminal(last) {
+        return Err(VeyraError::Validation(
+            "scripted runtime script must end with its terminal event".to_owned(),
+        ));
+    }
+    Ok(())
+}
+
+fn scripted_is_terminal(event: &InferenceEvent) -> bool {
+    matches!(
+        event,
+        InferenceEvent::Finished { .. } | InferenceEvent::Error { .. }
+    )
+}
+
+fn next_scripted_handle(
+    counter: &mut u64,
+    installation: &Installation,
+) -> Result<ModelHandle, VeyraError> {
+    let next = counter.checked_add(1).ok_or_else(|| {
+        VeyraError::ResourceExhausted("scripted handle sequence exhausted".to_owned())
+    })?;
+    let id = ModelHandleId::parse(format!("mh_00000000-0000-7000-8000-{next:012x}"))?;
+    *counter = next;
+    Ok(ModelHandle {
+        id,
+        installation_id: installation.id.clone(),
+        model_identity_id: installation.identity_id.clone(),
+    })
+}
+
+fn ensure_scripted_loaded(
+    loaded: &BTreeMap<ModelHandleId, ModelHandle>,
+    handle: &ModelHandle,
+) -> Result<(), VeyraError> {
+    if loaded
+        .get(&handle.id)
+        .is_some_and(|existing| existing == handle)
+    {
+        Ok(())
+    } else {
+        Err(VeyraError::ModelNotFound(format!(
+            "model handle {} is not loaded",
+            handle.id
+        )))
+    }
+}
+
+struct ScriptedInferenceStream {
+    pending: VecDeque<InferenceEvent>,
+    cancel: CancellationToken,
+    terminal_emitted: bool,
+}
+
+impl ScriptedInferenceStream {
+    fn new(events: Vec<InferenceEvent>, cancel: CancellationToken) -> Self {
+        Self {
+            pending: events.into(),
+            cancel,
+            terminal_emitted: false,
+        }
+    }
+}
+
+impl futures_core::Stream for ScriptedInferenceStream {
+    type Item = InferenceEvent;
+
+    fn poll_next(
+        self: std::pin::Pin<&mut Self>,
+        _context: &mut std::task::Context<'_>,
+    ) -> std::task::Poll<Option<Self::Item>> {
+        let this = self.get_mut();
+        if this.terminal_emitted {
+            return std::task::Poll::Ready(None);
+        }
+        if this.cancel.is_cancelled() {
+            this.terminal_emitted = true;
+            this.pending.clear();
+            return std::task::Poll::Ready(Some(InferenceEvent::Finished {
+                reason: crate::conversation::FinishReason::Cancelled,
+            }));
+        }
+        let Some(event) = this.pending.pop_front() else {
+            this.terminal_emitted = true;
+            return std::task::Poll::Ready(None);
+        };
+        if let InferenceEvent::ToolCallCompleted { arguments_json, .. } = &event
+            && serde_json::from_str::<serde_json::Value>(arguments_json).is_err()
+        {
+            this.terminal_emitted = true;
+            this.pending.clear();
+            return std::task::Poll::Ready(Some(InferenceEvent::Error {
+                error: VeyraError::Protocol("malformed tool arguments".to_owned()),
+            }));
+        }
+        if scripted_is_terminal(&event) {
+            this.terminal_emitted = true;
+        }
+        std::task::Poll::Ready(Some(event))
+    }
+}
+
 /// A fixture candidate referencing a Hugging Face artifact with a known size and hash.
 #[must_use]
 pub fn fixture_candidate() -> CandidateRef {
@@ -2080,5 +2484,358 @@ mod tests {
         assert_eq!(uuid, "00000000-0000-7000-8000-000000000001");
         let parsed = crate::ids::ConversationId::parse(&uuid).expect("valid uuid v7");
         assert_eq!(parsed.as_str(), uuid);
+    }
+
+    mod scripted_runtime {
+        use futures::StreamExt;
+        use futures::executor::block_on;
+        use tokio_util::sync::CancellationToken;
+
+        use crate::capabilities::RuntimeCapabilities;
+        use crate::conversation::FinishReason;
+        use crate::error::VeyraError;
+        use crate::ids::{InstallationId, RequestId};
+        use crate::inference::{
+            ChatMessage, InferenceEvent, InferenceRequest, SamplingParams, ToolChoice,
+        };
+        use crate::installation::Installation;
+        use crate::ports::InferenceRuntime;
+        use crate::testing::{
+            FakeIdGenerator, ScriptedInferenceRuntime, fixture_installation,
+            fixture_model_identity, fixture_runtime_descriptor,
+        };
+        use crate::time::Timestamp;
+
+        fn installation() -> Installation {
+            let now = Timestamp::from_unix_millis(1_000);
+            let identity = fixture_model_identity(now);
+            let id = InstallationId::new_v7(&FakeIdGenerator::new("inst"));
+            fixture_installation(id, identity.id, now)
+        }
+
+        fn request() -> InferenceRequest {
+            InferenceRequest {
+                request_id: RequestId::parse("req_00000000-0000-7000-8000-000000000001")
+                    .expect("request id"),
+                messages: vec![ChatMessage::user("hello")],
+                tools: Vec::new(),
+                tool_choice: ToolChoice::Auto,
+                response_format: None,
+                sampling: SamplingParams::default(),
+                context_window: None,
+            }
+        }
+
+        #[test]
+        fn scripted_runtime_streams_queued_scripts_and_tracks_state() {
+            block_on(async {
+                let runtime = ScriptedInferenceRuntime::default();
+                assert_eq!(runtime.descriptor(), fixture_runtime_descriptor());
+                assert_eq!(
+                    runtime.descriptor().kind,
+                    crate::capabilities::RuntimeKind::Mock
+                );
+                assert!(runtime.probe().await.expect("probe").healthy);
+
+                let installation = installation();
+                let model = fixture_model_identity(Timestamp::from_unix_millis(1_000));
+                assert_eq!(
+                    runtime.capabilities(&model).await.expect("capabilities"),
+                    RuntimeCapabilities::minimal(4096)
+                );
+
+                let handle = runtime.ensure_loaded(&installation).await.expect("load");
+                assert!(handle.id.as_str().starts_with("mh_"));
+                assert_eq!(runtime.loaded_handles(), vec![handle.clone()]);
+
+                runtime
+                    .enqueue_events(vec![
+                        InferenceEvent::TextDelta {
+                            text: "hi".to_owned(),
+                        },
+                        InferenceEvent::Finished {
+                            reason: FinishReason::Stop,
+                        },
+                    ])
+                    .expect("enqueue");
+                assert_eq!(runtime.queued_script_count(), 1);
+                let stream = runtime
+                    .generate(&handle, request(), CancellationToken::new())
+                    .await
+                    .expect("generate");
+                let events: Vec<InferenceEvent> = stream.collect().await;
+                assert_eq!(
+                    events,
+                    vec![
+                        InferenceEvent::TextDelta {
+                            text: "hi".to_owned(),
+                        },
+                        InferenceEvent::Finished {
+                            reason: FinishReason::Stop,
+                        },
+                    ]
+                );
+                assert_eq!(runtime.queued_script_count(), 0);
+                assert_eq!(runtime.generate_call_count(), 1);
+                assert_eq!(runtime.requests(), vec![request()]);
+                assert_eq!(runtime.last_request(), Some(request()));
+
+                assert!(matches!(
+                    runtime
+                        .generate(&handle, request(), CancellationToken::new())
+                        .await,
+                    Err(VeyraError::Internal(_))
+                ));
+
+                runtime.unload(&handle).await.expect("unload");
+                assert_eq!(runtime.loaded_handles(), Vec::new());
+                assert!(matches!(
+                    runtime
+                        .generate(&handle, request(), CancellationToken::new())
+                        .await,
+                    Err(VeyraError::ModelNotFound(_))
+                ));
+                assert!(matches!(
+                    runtime.unload(&handle).await,
+                    Err(VeyraError::ModelNotFound(_))
+                ));
+            });
+        }
+
+        #[test]
+        fn scripted_runtime_handles_cancellation_and_injected_errors() {
+            block_on(async {
+                let runtime = ScriptedInferenceRuntime::new(fixture_runtime_descriptor());
+                let handle = runtime.ensure_loaded(&installation()).await.expect("load");
+
+                runtime
+                    .enqueue_events(vec![
+                        InferenceEvent::TextDelta {
+                            text: "buffered".to_owned(),
+                        },
+                        InferenceEvent::Finished {
+                            reason: FinishReason::Stop,
+                        },
+                    ])
+                    .expect("enqueue");
+                let cancelled = CancellationToken::new();
+                cancelled.cancel();
+                let stream = runtime
+                    .generate(&handle, request(), cancelled)
+                    .await
+                    .expect("pre-cancelled generate");
+                let events: Vec<InferenceEvent> = stream.collect().await;
+                assert_eq!(
+                    events,
+                    vec![InferenceEvent::Finished {
+                        reason: FinishReason::Cancelled,
+                    }]
+                );
+                assert_eq!(
+                    runtime.queued_script_count(),
+                    1,
+                    "pre-cancelled call must not consume a queued script"
+                );
+
+                let token = CancellationToken::new();
+                let mut stream = runtime
+                    .generate(&handle, request(), token.clone())
+                    .await
+                    .expect("generate");
+                assert_eq!(
+                    stream.next().await,
+                    Some(InferenceEvent::TextDelta {
+                        text: "buffered".to_owned(),
+                    })
+                );
+                token.cancel();
+                assert_eq!(
+                    stream.next().await,
+                    Some(InferenceEvent::Finished {
+                        reason: FinishReason::Cancelled,
+                    })
+                );
+                assert_eq!(stream.next().await, None);
+
+                runtime
+                    .enqueue_error(VeyraError::RuntimeUnavailable("offline".to_owned()))
+                    .expect("enqueue error");
+                let stream = runtime
+                    .generate(&handle, request(), CancellationToken::new())
+                    .await
+                    .expect("error stream");
+                let events: Vec<InferenceEvent> = stream.collect().await;
+                assert_eq!(
+                    events,
+                    vec![InferenceEvent::Error {
+                        error: VeyraError::RuntimeUnavailable("offline".to_owned()),
+                    }]
+                );
+
+                runtime.set_generate_error(Some(VeyraError::Timeout("slow".to_owned())));
+                assert!(matches!(
+                    runtime
+                        .generate(&handle, request(), CancellationToken::new())
+                        .await,
+                    Err(VeyraError::Timeout(_))
+                ));
+                assert_eq!(runtime.generate_call_count(), 4);
+            });
+        }
+
+        #[test]
+        fn scripted_runtime_validates_scripts_and_normalizes_malformed_tool_json() {
+            block_on(async {
+                let runtime = ScriptedInferenceRuntime::default();
+                assert!(matches!(
+                    runtime.enqueue_events(Vec::new()),
+                    Err(VeyraError::Validation(_))
+                ));
+                assert!(matches!(
+                    runtime.enqueue_events(vec![InferenceEvent::TextDelta {
+                        text: "no terminal".to_owned(),
+                    }]),
+                    Err(VeyraError::Validation(_))
+                ));
+                assert!(matches!(
+                    runtime.enqueue_events(vec![
+                        InferenceEvent::Finished {
+                            reason: FinishReason::Stop,
+                        },
+                        InferenceEvent::Finished {
+                            reason: FinishReason::Stop,
+                        },
+                    ]),
+                    Err(VeyraError::Validation(_))
+                ));
+                assert!(matches!(
+                    runtime.enqueue_events(vec![
+                        InferenceEvent::Finished {
+                            reason: FinishReason::Stop,
+                        },
+                        InferenceEvent::TextDelta {
+                            text: "late".to_owned(),
+                        },
+                    ]),
+                    Err(VeyraError::Validation(_))
+                ));
+                assert_eq!(runtime.queued_script_count(), 0);
+
+                let handle = runtime.ensure_loaded(&installation()).await.expect("load");
+                runtime
+                    .enqueue_events(vec![
+                        InferenceEvent::TextDelta {
+                            text: "calling".to_owned(),
+                        },
+                        InferenceEvent::ToolCallCompleted {
+                            index: 0,
+                            id: "call_bad".to_owned(),
+                            name: "time.now".to_owned(),
+                            arguments_json: "{\"tz\":".to_owned(),
+                        },
+                        InferenceEvent::Finished {
+                            reason: FinishReason::ToolCalls,
+                        },
+                    ])
+                    .expect("enqueue malformed tool script");
+                let stream = runtime
+                    .generate(&handle, request(), CancellationToken::new())
+                    .await
+                    .expect("generate");
+                let events: Vec<InferenceEvent> = stream.collect().await;
+                assert_eq!(events.len(), 2);
+                assert_eq!(
+                    events[0],
+                    InferenceEvent::TextDelta {
+                        text: "calling".to_owned(),
+                    }
+                );
+                assert!(matches!(
+                    &events[1],
+                    InferenceEvent::Error {
+                        error: VeyraError::Protocol(message),
+                    } if message == "malformed tool arguments"
+                ));
+            });
+        }
+
+        #[test]
+        fn scripted_runtime_configures_results_and_rejects_unloaded_handles() {
+            block_on(async {
+                let runtime = ScriptedInferenceRuntime::default();
+                let handle = runtime.ensure_loaded(&installation()).await.expect("load");
+                assert_eq!(
+                    runtime
+                        .count_tokens(&handle, &[], &[])
+                        .await
+                        .expect("count tokens"),
+                    None
+                );
+                assert!(matches!(
+                    runtime
+                        .embed(
+                            &handle,
+                            crate::inference::EmbedRequest {
+                                input: vec!["x".to_owned()],
+                            }
+                        )
+                        .await,
+                    Err(VeyraError::Unsupported(_))
+                ));
+                runtime.set_count_tokens_result(Ok(Some(7)));
+                assert_eq!(
+                    runtime
+                        .count_tokens(&handle, &[], &[])
+                        .await
+                        .expect("configured count tokens"),
+                    Some(7)
+                );
+                let embed_response = crate::inference::EmbedResponse {
+                    vectors: vec![vec![0.5]],
+                    usage: None,
+                };
+                runtime.set_embed_result(Ok(embed_response.clone()));
+                assert_eq!(
+                    runtime
+                        .embed(
+                            &handle,
+                            crate::inference::EmbedRequest {
+                                input: vec!["x".to_owned()],
+                            }
+                        )
+                        .await
+                        .expect("configured embed"),
+                    embed_response
+                );
+
+                runtime.set_load_error(Some(VeyraError::RuntimeUnavailable("load".to_owned())));
+                assert!(matches!(
+                    runtime.ensure_loaded(&installation()).await,
+                    Err(VeyraError::RuntimeUnavailable(_))
+                ));
+                runtime.set_unload_error(Some(VeyraError::Internal("unload".to_owned())));
+                assert!(matches!(
+                    runtime.unload(&handle).await,
+                    Err(VeyraError::Internal(_))
+                ));
+                runtime.set_unload_error(None);
+                runtime.unload(&handle).await.expect("unload");
+                assert!(matches!(
+                    runtime.count_tokens(&handle, &[], &[]).await,
+                    Err(VeyraError::ModelNotFound(_))
+                ));
+                assert!(matches!(
+                    runtime
+                        .embed(
+                            &handle,
+                            crate::inference::EmbedRequest {
+                                input: vec!["x".to_owned()],
+                            }
+                        )
+                        .await,
+                    Err(VeyraError::ModelNotFound(_))
+                ));
+            });
+        }
     }
 }

@@ -10,6 +10,13 @@ publish.workspace = true
 [lints]
 workspace = true
 
+[features]
+# Deterministic testing-only mock runtime and scripted replay. Enabled by default so
+# workspace tests can use it; disable with `--no-default-features` for a mock-free
+# library build. Never enable the mock as a production runtime.
+default = ["mock"]
+mock = []
+
 [dependencies]
 veyra-core = { workspace = true }
 async-trait = { workspace = true }

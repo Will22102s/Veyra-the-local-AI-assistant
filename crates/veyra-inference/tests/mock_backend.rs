@@ -1,17 +1,18 @@
 //! Testing-only `MockBackend` integrity and behavior tests.
+#![cfg(feature = "mock")]
 
 use std::collections::VecDeque;
 use std::future::poll_fn;
 
 use tokio_util::sync::CancellationToken;
-use veyra_core::capabilities::{ModelHandle, RuntimeCapabilities, RuntimeKind};
+use veyra_core::capabilities::{ModelHandle, RuntimeCapabilities, RuntimeHealth, RuntimeKind};
 use veyra_core::conversation::FinishReason;
 use veyra_core::error::VeyraError;
 use veyra_core::ids::{ModelHandleId, ModelIdentityId};
-use veyra_core::inference::{EmbedRequest, InferenceEvent, InferenceStream};
+use veyra_core::inference::{EmbedRequest, EmbedResponse, InferenceEvent, InferenceStream};
 use veyra_inference::{
-    ContractFixture, MockBackend, MockLoadBehavior, MockScript, RuntimeBackend, mock_descriptor,
-    validate_script,
+    ContractErrorTarget, ContractFixture, ContractHooks, MockBackend, MockLoadBehavior, MockScript,
+    RuntimeBackend, mock_descriptor, validate_script,
 };
 
 fn standard_fixture() -> Result<ContractFixture, VeyraError> {
@@ -333,5 +334,267 @@ async fn generate_consumes_queued_scripts_and_validates_handles() -> Result<(), 
     )?;
     assert!(matches!(error, VeyraError::ModelNotFound(_)));
     assert_eq!(backend.last_request(), Some(fixture.request));
+    Ok(())
+}
+
+#[tokio::test]
+async fn contract_hooks_inject_and_reset_target_errors_without_clobbering_state()
+-> Result<(), VeyraError> {
+    let fixture = standard_fixture()?;
+    let backend = MockBackend::default();
+    let capabilities = RuntimeCapabilities::minimal(4096);
+    backend.set_capabilities(fixture.model.id.clone(), capabilities.clone());
+    backend.enqueue_script(
+        MockScript::new()
+            .text_delta("ok")
+            .finished(FinishReason::Stop),
+    )?;
+
+    backend.configure_error(
+        ContractErrorTarget::Probe,
+        &VeyraError::RuntimeUnavailable("injected probe".to_owned()),
+    )?;
+    let error = backend.probe().await.expect_err("injected probe error");
+    assert_eq!(error.code(), "runtime_unavailable");
+    assert_eq!(
+        backend
+            .capabilities(&fixture.model)
+            .await
+            .expect("capabilities unaffected"),
+        capabilities
+    );
+    let handle = backend.load(&fixture.installation).await.expect("load");
+    let mut stream = backend
+        .generate(&handle, fixture.request.clone(), CancellationToken::new())
+        .await
+        .expect("generate unaffected by probe injection");
+    assert_eq!(
+        collect_events(&mut stream).await,
+        vec![
+            InferenceEvent::TextDelta {
+                text: "ok".to_owned(),
+            },
+            InferenceEvent::Finished {
+                reason: FinishReason::Stop,
+            },
+        ]
+    );
+
+    backend.configure_error(
+        ContractErrorTarget::Unload,
+        &VeyraError::Internal("injected unload".to_owned()),
+    )?;
+    assert!(matches!(
+        backend.unload(&handle).await,
+        Err(VeyraError::Internal(_))
+    ));
+    assert_eq!(backend.loaded_handles(), vec![handle.clone()]);
+
+    backend.reset_errors()?;
+    assert_eq!(
+        backend.probe().await.expect("reset probe"),
+        RuntimeHealth::healthy()
+    );
+    assert_eq!(
+        backend
+            .capabilities(&fixture.model)
+            .await
+            .expect("capabilities survive reset"),
+        capabilities
+    );
+    backend.unload(&handle).await.expect("unload after reset");
+    assert_eq!(backend.loaded_handles(), Vec::new());
+    Ok(())
+}
+
+#[allow(clippy::expect_used)]
+async fn assert_target_error(
+    backend: &MockBackend,
+    target: ContractErrorTarget,
+    fixture: &ContractFixture,
+    preloaded: Option<&ModelHandle>,
+    expected_code: &str,
+) -> Result<(), VeyraError> {
+    match target {
+        ContractErrorTarget::Probe => {
+            let error = backend.probe().await.expect_err("injected probe");
+            assert_eq!(error.code(), expected_code);
+        }
+        ContractErrorTarget::Capabilities => {
+            let error = backend
+                .capabilities(&fixture.model)
+                .await
+                .expect_err("injected capabilities");
+            assert_eq!(error.code(), expected_code);
+        }
+        ContractErrorTarget::Load => {
+            let error = backend
+                .load(&fixture.installation)
+                .await
+                .expect_err("injected load");
+            assert_eq!(error.code(), expected_code);
+        }
+        ContractErrorTarget::Generate => {
+            let handle = preloaded.expect("preloaded handle");
+            let error = expect_generate_error(
+                backend
+                    .generate(handle, fixture.request.clone(), CancellationToken::new())
+                    .await,
+                "injected generate",
+            )?;
+            assert_eq!(error.code(), expected_code);
+        }
+        ContractErrorTarget::Unload => {
+            let handle = preloaded.expect("preloaded handle");
+            let error = backend.unload(handle).await.expect_err("injected unload");
+            assert_eq!(error.code(), expected_code);
+        }
+        ContractErrorTarget::CountTokens => {
+            let handle = preloaded.expect("preloaded handle");
+            let error = backend
+                .count_tokens(handle, &fixture.request.messages, &fixture.request.tools)
+                .await
+                .expect_err("injected count_tokens");
+            assert_eq!(error.code(), expected_code);
+        }
+        ContractErrorTarget::Embed => {
+            let handle = preloaded.expect("preloaded handle");
+            let error = backend
+                .embed(
+                    handle,
+                    EmbedRequest {
+                        input: vec!["x".to_owned()],
+                    },
+                )
+                .await
+                .expect_err("injected embed");
+            assert_eq!(error.code(), expected_code);
+        }
+    }
+    Ok(())
+}
+
+#[allow(clippy::expect_used)]
+async fn assert_target_reset(
+    backend: &MockBackend,
+    target: ContractErrorTarget,
+    fixture: &ContractFixture,
+    preloaded: Option<&ModelHandle>,
+    capabilities: &RuntimeCapabilities,
+    embed_response: &EmbedResponse,
+) -> Result<(), VeyraError> {
+    match target {
+        ContractErrorTarget::Probe => {
+            assert_eq!(backend.probe().await?, RuntimeHealth::healthy());
+        }
+        ContractErrorTarget::Capabilities => {
+            assert_eq!(backend.capabilities(&fixture.model).await?, *capabilities);
+        }
+        ContractErrorTarget::Load => {
+            let handle = backend.load(&fixture.installation).await?;
+            backend.unload(&handle).await?;
+        }
+        ContractErrorTarget::Generate => {
+            let handle = preloaded.expect("preloaded handle");
+            let mut stream = backend
+                .generate(handle, fixture.request.clone(), CancellationToken::new())
+                .await?;
+            assert_eq!(
+                collect_events(&mut stream).await,
+                vec![
+                    InferenceEvent::TextDelta {
+                        text: "ok".to_owned(),
+                    },
+                    InferenceEvent::Finished {
+                        reason: FinishReason::Stop,
+                    },
+                ]
+            );
+        }
+        ContractErrorTarget::Unload => {
+            let handle = preloaded.expect("preloaded handle");
+            backend.unload(handle).await?;
+        }
+        ContractErrorTarget::CountTokens => {
+            let handle = preloaded.expect("preloaded handle");
+            assert_eq!(
+                backend
+                    .count_tokens(handle, &fixture.request.messages, &fixture.request.tools)
+                    .await?,
+                Some(3)
+            );
+        }
+        ContractErrorTarget::Embed => {
+            let handle = preloaded.expect("preloaded handle");
+            assert_eq!(
+                backend
+                    .embed(
+                        handle,
+                        EmbedRequest {
+                            input: vec!["x".to_owned()],
+                        }
+                    )
+                    .await?,
+                *embed_response
+            );
+        }
+    }
+    Ok(())
+}
+
+#[tokio::test]
+async fn contract_hooks_cover_all_error_targets_and_reset_each_one() -> Result<(), VeyraError> {
+    let fixture = standard_fixture()?;
+    let targets = [
+        ContractErrorTarget::Probe,
+        ContractErrorTarget::Capabilities,
+        ContractErrorTarget::Load,
+        ContractErrorTarget::Generate,
+        ContractErrorTarget::Unload,
+        ContractErrorTarget::CountTokens,
+        ContractErrorTarget::Embed,
+    ];
+    for target in targets {
+        let backend = MockBackend::default();
+        let capabilities = RuntimeCapabilities::minimal(4096);
+        backend.set_capabilities(fixture.model.id.clone(), capabilities.clone());
+        backend.set_count_tokens_result(Ok(Some(3)));
+        let embed_response = EmbedResponse {
+            vectors: vec![vec![0.1]],
+            usage: None,
+        };
+        backend.set_embed_result(Ok(embed_response.clone()));
+        backend.enqueue_script(
+            MockScript::new()
+                .text_delta("ok")
+                .finished(FinishReason::Stop),
+        )?;
+        let injected = VeyraError::RuntimeUnavailable(format!("injected {}", target.name()));
+        backend.configure_error(target, &injected)?;
+        let preloaded = match target {
+            ContractErrorTarget::Probe
+            | ContractErrorTarget::Capabilities
+            | ContractErrorTarget::Load => None,
+            _ => Some(backend.load(&fixture.installation).await?),
+        };
+        assert_target_error(
+            &backend,
+            target,
+            &fixture,
+            preloaded.as_ref(),
+            injected.code(),
+        )
+        .await?;
+        backend.reset_errors()?;
+        assert_target_reset(
+            &backend,
+            target,
+            &fixture,
+            preloaded.as_ref(),
+            &capabilities,
+            &embed_response,
+        )
+        .await?;
+    }
     Ok(())
 }
