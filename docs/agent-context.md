@@ -4,7 +4,7 @@
 > Keep this file current at the end of every phase and after major decisions.
 > Instructions are model-independent; do not assume a particular coding model.
 
-## 0. Resume snapshot (2026-12-27)
+## 0. Resume snapshot (2026-12-28)
 
 - **Phase 1 Wave 1A in progress — M0 COMPLETE (2026-12-24; external CI closure
   2026-12-25); WP-R1 (P1-M2-01) COMPLETE (2026-12-25); WP-R2 (P1-M1-04/P1-M1-05 storage
@@ -24,7 +24,14 @@
   security advisory remediation COMPLETE (2026-12-28) — `zbus-secret-service-keyring-store
   2.0.0` / `secret-service 6.0.0` / `zbus 6.9.0`; RUSTSEC-2026-0724 removed; `cargo deny`
   passes; real Linux Secret Service round-trip passes; no decision/schema/milestone
-  changes.** Owner decisions recorded 2026-12-25: D-15 approved, D-22
+  changes; WP-R7 M2 contract-suite and integration hardening COMPLETE (2026-12-28) —
+  22-case contract suite (descriptor/R3 assembly/R5 all-target+stream-error exact
+  code+retryable mapping/buffered cancellation/cooperative event cap), default-on
+  testing-only `mock` feature with mock-free `--no-default-features` verification, core
+  `ScriptedInferenceRuntime` behind `test-util` with engine-only-core test proof,
+  `veyra-host` storage→inference and platform→protocol integration tests/helper, and a
+  documentation-only CI no-default proposal (no workflow edit); no real adapter/M3–M7/
+  schema/SQLCipher/ADR/owner-decision changes.** Owner decisions recorded 2026-12-25: D-15 approved, D-22
   approved (implementation pending M6/M7), D-07 conditionally approved (Option A SQLCipher
   direction; NOT closed; ADR-0011 remains Proposed; schema v1 unfrozen). D-06/D-21 remain
   OPEN; ADR-0009/0010/0011 remain Proposed; D-05 open. **M1 and M2 are NOT complete**; no
@@ -46,9 +53,14 @@
   (`pairing_session.secret_hash`/`short_code_hash`), D-22 (`put_host_identity` upsert), and
   has device/session/audit/origin gaps; future additive migration `0002` is design-only and
   blocked**); `veyra-inference` internal `RuntimeBackend`, pass-through `RuntimeManager`
-  implementing `InferenceRuntime`, testing-only `MockBackend` and 14-case contract suite
-  passing on mock (19 inference tests). Engine, hardware, models, host, client and both
-  binaries remain M0 skeletons; no production execution path.
+  implementing `InferenceRuntime`, testing-only `MockBackend` behind the default-on
+  `mock` feature and 22-case contract suite passing on mock (29 inference tests;
+  mock-free build via `-p veyra-inference --no-default-features`); `veyra-core::testing`
+  `ScriptedInferenceRuntime` behind `test-util` for core-only engine tests (engine has 2
+  WP-R7 port tests; no `veyra-inference` edge); `veyra-host` has the typed
+  `platform_capabilities_dto` helper and WP-R7 integration tests only (3 platform/protocol
+  + 1 storage/inference), not M6 host behavior. Engine, hardware, models, client, CLI and
+  UI remain skeletons; no production execution path.
 - **WP-R3C/WP-R4 key findings:** WP-R3C rejects `spake2 0.4.0`, `spake2 0.5.0-pre.0`,
   `spake2-conflux 0.6.0`, `cpace 0.1.0` and `opaque-ke 5.0.0-pre.0` for the SPAKE2 pairing
   path; `pakery-spake2 0.6.2` P-256 is an unaudited conditional research candidate only
@@ -62,10 +74,13 @@
   duplicate platform/protocol capability shapes, M2 engine-test fake access limitation,
   contract-suite coverage limits, selection storage state-machine guards absent), and
   documentation drift now reconciled by WP-R5.
-- **Verification at current HEAD (Linux only; WP-R6A):** Rust 1.95.0 and Rust 1.100.1
-  (`RUSTUP_TOOLCHAIN=stable`) fmt/clippy/tests/docs pass — **232 passed, 0 failed, 1 ignored**
-  default and `--no-default-features`; platform-only `-p veyra-platform --no-default-features`
-  **59 passed, 0 failed, 0 ignored**; `git diff --check` exit 0. `cargo deny check` (0.22.2)
+- **Verification at current working tree (Linux only; WP-R7, 2026-12-28):** Rust 1.95.0 and
+  Rust 1.100.1 (`RUSTUP_TOOLCHAIN=stable`) fmt/clippy/tests/docs pass — **252 passed, 0
+  failed, 1 ignored** default and `--no-default-features` (feature unification caveat:
+  workspace no-default still enables `keychain`/`mock`/`test-util` via composition/dev-deps); platform-only
+  `-p veyra-platform --no-default-features` **59 passed, 0 failed, 0 ignored**; inference-only
+  `-p veyra-inference --no-default-features` **3 passed, 0 failed, 0 ignored**; `git diff
+  --check` exit 0. `cargo deny check` (0.22.2)
   **passes** (`advisories ok, bans ok, licenses ok, sources ok`) after WP-R6A upgraded
   `zbus-secret-service-keyring-store` to 2.0.0 (`secret-service 6.0.0`, `zbus 6.9.0`,
   `keyring-core 1.0.0`); `zbus 5.19.0` and RUSTSEC-2026-0724 are removed. Non-fatal deny
@@ -80,18 +95,20 @@
 - **CI state:** GitHub Actions run #1 (`51626324679`, `8ffe06c`) succeeded; run #2
   (`51824249881`, `d3385aa`) failed four Rust 1.100.1 Clippy jobs; remediation `4c5bd3d` was
   pushed and remote CI run #3 (`51891443224`) succeeded on `4c5bd3d` (six executed jobs
-  succeeded; Optional SQLCipher and Dependency review skipped by design). Local `main` is
-  ahead 3 of `origin/main` with `40fb029` (M1-06), `3e51dbb` (WP-R3B), `616c961` (WP-R3C);
-  **current HEAD has no remote CI evidence** and the new keyring dependency graph/Windows/
-  macOS keyring code has never been CI-built. `windows-2025` is a Windows Server 2025 proxy,
+  succeeded; Optional SQLCipher and Dependency review skipped by design). HEAD `41f201de`
+  equals `origin/main`; remote CI run `52205441715` succeeded on `41f201de` (session
+  baseline). **WP-R7 local commits (owner push pending) have no remote CI evidence**;
+  WP-R7 did not edit `.github/workflows/ci.yml` and proposes platform-only and
+  inference-only `--no-default-features` CI steps in `RUST_WORKSPACE_DESIGN.md` §12. `windows-2025` is a Windows Server 2025 proxy,
   not Windows 11 verification; `macos-15` CI is not M7 native evidence. See
   [reviews/CI_CLIPPY_REMEDIATION.md](reviews/CI_CLIPPY_REMEDIATION.md),
   [reviews/WP_R3A_CARGO_DENY_VERIFICATION.md](reviews/WP_R3A_CARGO_DENY_VERIFICATION.md),
   [reviews/WP_R3C_CRYPTOGRAPHIC_REMEDIATION_REPORT.md](reviews/WP_R3C_CRYPTOGRAPHIC_REMEDIATION_REPORT.md),
   [reviews/WP_R4_M1_M2_INTEGRATION_REVIEW.md](reviews/WP_R4_M1_M2_INTEGRATION_REVIEW.md),
   [reviews/WP_R5_GOVERNANCE_STATUS_RECONCILIATION_REPORT.md](reviews/WP_R5_GOVERNANCE_STATUS_RECONCILIATION_REPORT.md),
-  [reviews/WP_R6_M1_07_ACCEPTANCE_CLOSURE_REPORT.md](reviews/WP_R6_M1_07_ACCEPTANCE_CLOSURE_REPORT.md)
-  and [reviews/WP_R6A_ZBUS_SECURITY_REMEDIATION_REPORT.md](reviews/WP_R6A_ZBUS_SECURITY_REMEDIATION_REPORT.md).
+  [reviews/WP_R6_M1_07_ACCEPTANCE_CLOSURE_REPORT.md](reviews/WP_R6_M1_07_ACCEPTANCE_CLOSURE_REPORT.md),
+  [reviews/WP_R6A_ZBUS_SECURITY_REMEDIATION_REPORT.md](reviews/WP_R6A_ZBUS_SECURITY_REMEDIATION_REPORT.md)
+  and [reviews/WP_R7_M2_CONTRACT_INTEGRATION_HARDENING_REPORT.md](reviews/WP_R7_M2_CONTRACT_INTEGRATION_HARDENING_REPORT.md).
 - **Phase 0 finalized; owner approvals recorded 2026-12-24:** D-01 Apache-2.0 core license
   (ADR-0013); D-02 platform priorities — Windows 11 x64, Linux x64 Ubuntu 24.04
   primary/22.04 where practical, macOS 14+ Apple Silicon primary/Intel best-effort; future
@@ -214,12 +231,14 @@ Quick Invoke and Companions are not Phase 1 targets.
   DTO/event/SSE/error/pairing contracts; `veyra-platform` holds path/OS-info/secure-random/
   capability reporting plus OS secure-storage secret storage and explicit D-15 wrapped
   fallback (M1-06 complete with conditions); `veyra-inference` holds the internal
-  `RuntimeBackend`, pass-through `RuntimeManager`, testing-only `MockBackend` and shared
-  contract suite; `veyra-storage` holds the provisional unfrozen SQLite schema v1, migrations,
-  repositories, export/passphrase archive baseline (plaintext at rest; no `StorageCipher`).
-  `veyra-engine`, `veyra-hardware`, `veyra-models`, `veyra-host`, `veyra-client` and both
-  binaries remain M0 skeletons. Architecture guard tests live in
-  `crates/veyra-core/tests/architecture.rs`.
+  `RuntimeBackend`, pass-through `RuntimeManager`, testing-only `MockBackend` behind the
+  default-on `mock` feature and 22-case shared contract suite; `veyra-core::testing` adds
+  `ScriptedInferenceRuntime` behind `test-util` (WP-R7); `veyra-host` adds only the typed
+  platform→protocol capability helper and WP-R7 integration tests; `veyra-storage` holds the
+  provisional unfrozen SQLite schema v1, migrations, repositories, export/passphrase archive
+  baseline (plaintext at rest; no `StorageCipher`). `veyra-engine`, `veyra-hardware`,
+  `veyra-models`, `veyra-client` and both binaries remain M0 skeletons (engine has WP-R7
+  port tests only). Architecture guard tests live in `crates/veyra-core/tests/architecture.rs`.
 - **Engine depends only on `veyra-core` ports.** Runtime adapters live in `veyra-inference`.
 - **Initial inference (proposed, ADR-0009):** managed `llama-server` (llama.cpp) sidecar over
   loopback HTTP with per-launch token and built-in tools/UI/MCP disabled; generic
@@ -289,6 +308,7 @@ Quick Invoke and Companions are not Phase 1 targets.
   [reviews/WP_R5_GOVERNANCE_STATUS_RECONCILIATION_REPORT.md](reviews/WP_R5_GOVERNANCE_STATUS_RECONCILIATION_REPORT.md),
   [reviews/WP_R6_M1_07_ACCEPTANCE_CLOSURE_REPORT.md](reviews/WP_R6_M1_07_ACCEPTANCE_CLOSURE_REPORT.md),
   [reviews/WP_R6A_ZBUS_SECURITY_REMEDIATION_REPORT.md](reviews/WP_R6A_ZBUS_SECURITY_REMEDIATION_REPORT.md),
+  [reviews/WP_R7_M2_CONTRACT_INTEGRATION_HARDENING_REPORT.md](reviews/WP_R7_M2_CONTRACT_INTEGRATION_HARDENING_REPORT.md),
   [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md), [licenses/README.md](../licenses/README.md),
   [status/CURRENT_STATUS.md](status/CURRENT_STATUS.md), [phases/PHASE_0_FOUNDATION.md](phases/PHASE_0_FOUNDATION.md)
 - Process: [ENGINEERING_CONVENTIONS.md](ENGINEERING_CONVENTIONS.md), [Home.md](Home.md)
@@ -342,11 +362,12 @@ D-07 conditionally approved but NOT closed; schema v1 unfrozen. Owner decisions 
 [reviews/SECURITY_DECISIONS_APPROVAL_RECORD.md](reviews/SECURITY_DECISIONS_APPROVAL_RECORD.md);
 no database encryption/recovery implementation is authorized by that record.
 
-**Recommended next package:** WP-R8 (M1-06 platform conditions) or WP-R7 (M2 contract-suite/
-integration hardening) only if owner authorizes; WP-R6 and WP-R6A are complete; no package
-is authorized by WP-R4/WP-R5/WP-R6/WP-R6A. Owner actions still required: push
-`40fb029`/`3e51dbb`/`616c961` and verify remote CI on current HEAD (owner handles all pushes;
-remote CI run #3 succeeded only on `4c5bd3d`); review/decide D-06/D-21 and WP-R3C conditions;
+**Recommended next package:** WP-R8 (M1-06 platform conditions) or a future CI package
+implementing the WP-R7 no-default proposal only if owner authorizes; WP-R6, WP-R6A and
+WP-R7 are complete; no package is authorized by WP-R4/WP-R5/WP-R6/WP-R6A/WP-R7. Owner
+actions still required: commit/push the unstaged WP-R7 work and verify remote CI on the
+resulting HEAD (HEAD `41f201de` equals `origin/main`; remote CI run `52205441715` succeeded
+on `41f201de`); review/decide D-06/D-21 and WP-R3C conditions;
 resolve schema reconciliation/migration `0002` design and `host_identity.key_storage` label
 before schema freeze; close M1-06 Windows ACL/reparse, macOS extended ACL and native
 Windows/macOS evidence/M6-02 UX conditions; do not implement production pairing/TLS/auth

@@ -360,12 +360,45 @@ Adapter contract rules (tested by a shared suite):
 1. `generate` returns once generation is accepted; events stream until exactly one
    `Finished` or `Error`; nothing follows it.
 2. Cancellation via `cancel` produces `Finished { reason: Cancelled }` promptly and stops
-   upstream work.
+   upstream work. A pre-cancelled token yields only `Finished { reason: Cancelled }` and no
+   other event. For mid-stream cancellation, buffered events that have not been yielded are
+   discarded: after `cancel` is signalled, the next event yielded by the stream must be
+   `Finished { reason: Cancelled }`, and the stream must then end with no leftover events.
 3. Tool-call arguments are emitted as valid JSON by `ToolCallCompleted`; malformed JSON is an
-   `Error`, never executed.
+   `Error`, never executed. For a valid tool-call stream, `ToolCallDelta` fragments must
+   arrive before the corresponding `ToolCallCompleted`, provide non-empty stable id/name
+   values (at least once per index; later fragments may omit them) and concatenate to the
+   completed arguments JSON; completed indexes must have delta fragments, ids/names must not
+   change for an index, duplicate completed indexes are rejected, and the terminal event must
+   be `Finished { reason: ToolCalls }`.
 4. `Usage` is emitted when the runtime provides it; absent usage is `None`, never fabricated.
-5. Adapter errors map to `VeyraError`; no runtime-specific error strings leak as codes.
+5. Adapter errors map to `VeyraError`; no runtime-specific error strings leak as codes. The
+   shared suite checks exact mapping for `probe`, `capabilities`, `load`, `unload`,
+   `generate`, `count_tokens`, `embed` and a generic stream `Error` terminal: the returned
+   error must have a stable snake_case `code()` exactly equal to the expected error's
+   `code()` and the same `retryable()` value. A same-category error with a different code
+   (for example `Timeout` where `RuntimeUnavailable` is expected) fails the contract check;
+   "same category" is not accepted as sufficient.
 6. The mock runtime can replay scripted event sequences for every test case.
+
+**WP-R7 contract-suite hardening (2026-12-28):** the shared suite now records 22 cases:
+setup, descriptor well-formedness/expected-descriptor equality, R1/R6 scripted replay
+(text+usage, reasoning, tool call; R1 no-usage plus R4 missing-usage), R2 pre-cancelled and mid-stream cancellation,
+R3 malformed tool call, R4 missing usage, R5 mapped errors for all seven operations plus the
+generic stream `Error`, R6 tool-call replay, and final unload. Negative tests use faulty
+adapters to prove descriptor, tool-call assembly, exact-error, stream-error and
+buffered-after-cancel detectors actually fail. Stream polling has no wall-clock deadline in
+library code (callers supply a harness timeout); instead the suite enforces an optional
+cooperative event cap (default 1024, configurable via
+`ContractFixture::with_max_stream_events`) and documents that a stream stuck in
+`Poll::Pending` still relies on the caller's timeout. The testing-only `MockBackend` and
+mock-dependent suite hooks live behind the default-on `mock` feature in `veyra-inference`
+(`--no-default-features` builds the library without the mock; future production dependencies
+should use `default-features = false`, or the workspace should make `mock` non-default,
+before M4/M6 composition). `veyra-core::testing` now
+includes `ScriptedInferenceRuntime` behind the non-default `test-util` feature so
+`veyra-engine` tests can exercise streaming/cancellation/tool-call/error behavior while
+still depending only on `veyra-core`.
 
 ### 3.1 Runtime manager
 
@@ -381,6 +414,17 @@ are **not implemented** and must not be assumed present.
 (default `Unsupported`); backend-specific flags and parsing stay in the adapter. The engine
 never depends on `veyra-inference` or on a concrete backend. No production `llama.cpp` or
 OpenAI-compatible adapter exists in M1/M2.
+
+**WP-R7 integration coverage (2026-12-28):** `crates/veyra-host/tests/storage_inference.rs`
+verifies the persisted-storage → inference path (`SqliteStorage::register`/`get_installation`
+→ `RuntimeManager` → testing-only `MockBackend`: capabilities, load, generate/collect,
+request capture, unload and unloaded-handle rejection). `veyra-host` exposes the explicit
+typed helper `platform_capabilities_dto(&PlatformCapabilities) -> PlatformCapabilitiesDto`,
+and `crates/veyra-host/tests/platform_protocol_capabilities.rs` reconciles the 9-capability
+ordered platform report with the protocol DTO shape while accepting the sparse 2-capability
+protocol fixture without fabrication. `crates/veyra-engine/tests/scripted_runtime.rs` proves
+engine-level tests can use the core `ScriptedInferenceRuntime` fake without violating the
+engine→core-only architecture guard.
 
 ## 4. Other ports (summary)
 
@@ -1352,7 +1396,7 @@ text when M3 metadata normalization is implemented.
 
 | Contract | Test type | Phase 1 gate |
 |---|---|---|
-| `InferenceRuntime` | Shared contract suite run against mock + llama.cpp (env-gated) + OpenAI-compat stub | Required |
+| `InferenceRuntime` | Shared contract suite run against mock + llama.cpp (env-gated) + OpenAI-compat stub; WP-R7 hardened 22-case suite with negative detector tests, exact error mapping, buffered cancellation rule, cooperative event cap, core scripted engine fake and storage→inference/platform→protocol integration tests | Required (real adapters remain gated; M2 not complete) |
 | Protocol DTO/SSE | Golden JSON fixtures, additive-change compatibility, SSE resume | Required |
 | Storage repositories | CRUD, sequence monotonicity, transaction rollback, migration from v0 | Required |
 | Pairing/authz | Wrong code, expired window, replay, revoked device, scope denial | Required |

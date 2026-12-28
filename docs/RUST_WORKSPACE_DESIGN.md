@@ -1,7 +1,7 @@
 # Veyra — Rust Workspace Design
 
-- **Status:** Phase 1 Wave 1A in progress — M0 complete; WP-R1 (M2-01) and WP-R2 (M1-04/M1-05) implemented; workspace layout **Accepted** (ADR-0001); other crates remain M0 skeletons
-- **Date:** 2026-12-25 (WP-R2 storage baseline update)
+- **Status:** Phase 1 Wave 1A in progress — M0 complete; WP-R1 (M2-01), WP-R2 (M1-04/M1-05), M1-06 (with conditions) and WP-R7 (M2 contract/integration hardening) implemented; workspace layout **Accepted** (ADR-0001); other crates remain M0 skeletons/gated
+- **Date:** 2026-12-28 (WP-R7 feature/testing/CI-proposal update)
 - **Related:** [ARCHITECTURE.md](ARCHITECTURE.md), [SYSTEM_COMPONENTS.md](SYSTEM_COMPONENTS.md), [INTERFACE_CONTRACTS.md](INTERFACE_CONTRACTS.md), [ENGINEERING_CONVENTIONS.md](ENGINEERING_CONVENTIONS.md), [reviews/PHASE_1_M0_COMPLETION_REPORT.md](reviews/PHASE_1_M0_COMPLETION_REPORT.md)
 
 ## 1. Goals
@@ -32,13 +32,13 @@ Project_Veyra/
 ├── crates/
 │   ├── veyra-core/             # error taxonomy skeleton + test fakes + architecture guard tests (M0)
 │   ├── veyra-protocol/         # skeleton (M1-03)
-│   ├── veyra-engine/           # skeleton (M5)
-│   ├── veyra-inference/        # skeleton (M2/M4)
+│   ├── veyra-engine/           # skeleton (M5); WP-R7 core-only scripted-runtime port tests
+│   ├── veyra-inference/        # M2-01 RuntimeManager/contract suite; mock feature; real adapters gated (M4)
 │   ├── veyra-hardware/         # skeleton (M3, Wave 1B)
 │   ├── veyra-models/           # skeleton (M1/M3, Wave 1B)
 │   ├── veyra-storage/          # provisional unfrozen SQLite schema v1, repos, export, encrypted archive (M1-04/M1-05, WP-R2); no at-rest encryption/StorageCipher (D-07)
 │   ├── veyra-platform/         # logging init scaffold (M0); OS services in M1-06/M3
-│   ├── veyra-host/             # skeleton (M6)
+│   ├── veyra-host/             # skeleton (M6); WP-R7 typed capability helper + integration tests
 │   └── veyra-client/           # skeleton (M6)
 ├── apps/
 │   ├── veyra-hostd/            # skeleton binary; exits with honest not-implemented message
@@ -212,7 +212,7 @@ Feature flags are used for optional capability and build isolation, not for prod
 | `veyra-core` | `test-util` | off | Deterministic test clock/ID fakes (`veyra_core::testing`); unit tests get them automatically; non-test crates must opt in for tests only |
 | `veyra-inference` | `llamacpp` | on | Managed `llama-server` adapter (no C++ linkage; process supervision + HTTP) |
 | `veyra-inference` | `openai-compat` | on | External local OpenAI-compatible endpoints |
-| `veyra-inference` | `mock` | dev/test | Deterministic mock runtime |
+| `veyra-inference` | `mock` | on (testing-only) | Deterministic mock runtime and mock-dependent contract-suite hooks; default-on for workspace tests, `--no-default-features` builds a mock-free library; never a production runtime |
 | `veyra-models` | `huggingface` | on | HF Hub client |
 | `veyra-storage` | `sqlcipher` | off until D-07 | Encrypted database build (pulls OpenSSL/SQLCipher) |
 | `veyra-platform` | `keychain` | on | OS secure storage integration (Windows Credential Manager/macOS Keychain/Linux Secret Service via keyring-rs components; M1-06 implemented; `--no-default-features` disables OS store and leaves explicit fallback/fail-closed behavior) |
@@ -221,15 +221,24 @@ Rules: features are additive and never change wire formats; mutually exclusive b
 runtime configuration, not compile-time exclusivity; CI builds default and
 `--no-default-features` for core crates.
 
-**Status (2026-12-25):** `veyra-core`'s non-default `test-util` feature and
-`veyra-platform`'s default-on `keychain` feature (M1-06) are implemented; `keychain` enables
-opt-in `keyring-core` plus target-specific native store crates, while
-`cargo test --workspace --no-default-features` runs across all members, but feature
-unification through `veyra-hostd`'s default `veyra-platform` dependency still enables the
-keychain feature in that workspace-wide build; the **platform-only**
-`cargo test -p veyra-platform --no-default-features` build verifies the keyring-free path
-(59 tests passed, 0 ignored). Remaining features in the table enter with their consuming
-milestone. `sqlcipher` remains gated by S-3/D-07 (ADR-0011; ADR-0019).
+**Status (updated 2026-12-28 after WP-R7):** `veyra-core`'s non-default `test-util`
+feature (now including `ScriptedInferenceRuntime` for core-only engine tests),
+`veyra-inference`'s default-on testing-only `mock` feature (WP-R7) and `veyra-platform`'s
+default-on `keychain` feature (M1-06) are implemented; `keychain` enables opt-in
+`keyring-core` plus target-specific native store crates. `cargo test --workspace
+--no-default-features` runs across all members, but feature unification still enables
+features requested by test dev-dependencies or workspace composition: `veyra-host`'s
+default `veyra-platform` dependency enables `keychain` in the workspace-wide build,
+`veyra-host`'s test-only `veyra-inference` dev-dependency explicitly requests `mock` for
+integration tests, and `veyra-engine`/`veyra-host` test dev-dependencies enable
+`veyra-core/test-util` in workspace test builds. The **platform-only** `cargo test -p veyra-platform --no-default-features`
+build verifies the keyring-free path (59 tests passed, 0 ignored at WP-R6A), and
+`cargo test -p veyra-inference --no-default-features` verifies the mock-free inference
+library/test build (only mock-independent metadata tests run; 3 passed at WP-R7), and `RUSTDOCFLAGS="-D warnings" cargo doc -p veyra-inference --no-default-features --no-deps --locked` passes at WP-R7. Remaining
+features in the table enter with their consuming milestone. `sqlcipher` remains gated by
+S-3/D-07 (ADR-0011; ADR-0019). Future production dependencies on `veyra-inference` should
+use `default-features = false` (or `mock` should become non-default) before M4/M6
+composition so the testing-only mock cannot enter a production binary by default.
 
 ## 6. Async and concurrency conventions
 
@@ -410,6 +419,18 @@ milestone adds them; no version is claimed here without the same metadata check.
 - Integration tests in `tests/` per crate; contract suites as reusable test crates/modules.
 - `veyra-core::testing` (or `veyra-testkit`, introduced only if shared fixtures warrant a
   crate) provides deterministic clock/IDs, fake stores, fake permission gate, mock runtime.
+  WP-R7 added `ScriptedInferenceRuntime` behind the non-default `test-util` feature: it
+  scripts streams (text/reasoning/tool calls/errors/cancellation), validates the
+  single-terminal rule, tracks requests/loaded handles and normalizes malformed tool JSON.
+  Because `veyra-engine` may depend only on `veyra-core`, engine tests use this fake rather
+  than `veyra-inference::MockBackend`; `crates/veyra-engine/tests/scripted_runtime.rs`
+  proves the boundary.
+- `veyra-inference` keeps the reusable adapter contract suite in the library (22 cases,
+  negative detector tests) and the testing-only `MockBackend` behind the default-on `mock`
+  feature; `cargo test -p veyra-inference --no-default-features` verifies the mock-free
+  build. `veyra-host` integration tests cover persisted storage → inference
+  (`tests/storage_inference.rs`) and typed platform capability → protocol DTO
+  reconciliation (`tests/platform_protocol_capabilities.rs`).
 - No default test needs network, GPU or a real model; `#[ignore]`/env-gated tests cover
   llama.cpp binary integration and GPU smoke tests.
 - Full strategy: [ENGINEERING_CONVENTIONS.md](ENGINEERING_CONVENTIONS.md) §3.
@@ -430,6 +451,20 @@ cargo deny check        # requires cargo-deny 0.22.x (cargo install cargo-deny -
 `rust-toolchain.toml` pins `1.95.0`; `RUSTUP_TOOLCHAIN=stable` (1.100.1 at M0) or
 `cargo +stable` runs the current stable toolchain. Default commands never use
 `--all-features` because `sqlcipher` pulls OpenSSL/SQLCipher before D-07.
+
+**WP-R7 CI proposal (documentation only; `.github/workflows/ci.yml` was not modified):**
+because workspace-wide `--no-default-features` still enables features via composition/test
+dev-dependencies (`keychain`, `mock`), add a dedicated platform-only no-default job/step in a
+future CI package:
+`cargo test -p veyra-platform --no-default-features --locked` and
+`cargo test -p veyra-inference --no-default-features --locked`,
+`cargo clippy -p veyra-inference --no-default-features --all-targets --locked -- -D
+warnings`, and `RUSTDOCFLAGS="-D warnings" cargo doc -p veyra-inference
+--no-default-features --no-deps --locked`. Keep `cargo test --workspace --locked --no-default-features` as the workspace
+compatibility check, but do not treat it as proof that `keychain` or `mock` are disabled.
+The optional SQLCipher job remains a placeholder until D-07 conditions are closed and
+ADR-0011 is accepted; the real Linux Secret Service test remains opt-in/manual or separately
+recorded evidence, and release SBOM verification remains a release-pipeline follow-up.
 
 **CI workflow (`.github/workflows/ci.yml`, authored and statically validated in M0; remote
 GitHub Actions `CI` run #1 on commit `8ffe06c` concluded `success` at attempt 4 on

@@ -47,7 +47,14 @@ corrections, no decision/schema/pairing/milestone changes; WP-R6A zbus security 
 remediation complete 2026-12-28 — `zbus-secret-service-keyring-store 2.0.0` /
 `secret-service 6.0.0` / `zbus 6.9.0`; `RUSTSEC-2026-0724` removed from active graph;
 `cargo deny check` passes without exception/suppression; Linux Secret Service real round-trip
-passes; no decision/schema/milestone changes). ADR-0009/0010/0011 remain Proposed; D-05/D-06/D-21
+passes; no decision/schema/milestone changes; WP-R7 M2 contract-suite and integration
+hardening complete 2026-12-28 — 22-case contract suite (descriptor, R3 assembly, R5
+all-target/stream-error exact code+retryable mapping, buffered cancellation, cooperative
+event cap), default-on testing-only `mock` feature with mock-free `--no-default-features`
+verification, core `ScriptedInferenceRuntime` behind `test-util` with engine-only-core test
+proof, `veyra-host` storage→inference and platform→protocol integration tests/helper, and
+CI no-default proposal only (no workflow edit); no real adapter/M3–M7/schema/SQLCipher/ADR/
+owner-decision changes). ADR-0009/0010/0011 remain Proposed; D-05/D-06/D-21
 remain OPEN; D-07 conditionally approved but NOT closed; schema v1 unfrozen; M1/M2 milestones
 NOT complete. Wave 1B/M3 and gated milestones M4–M7 remain gated; Phase 1 completion is not
 yet authorized.**
@@ -68,13 +75,13 @@ secret storage/M2-01 inference abstraction and a provisional, unfrozen,
 **plaintext-at-rest** `veyra-storage` baseline (schema v1 not frozen; no `StorageCipher`/
 SQLCipher; no real user data until D-07 conditions are closed), plus architecture guard
 tests, CI/SBOM workflows, `LICENSE`/`NOTICE`, `THIRD_PARTY_NOTICES.md`/`licenses/`, and
-M0/WP-R1/WP-R2/M1-06/WP-R3A/WP-R3B/WP-R3C/WP-R4/WP-R5/WP-R6/WP-R6A/approval-record reports. Engine,
-hardware, models, host, client, CLI commands, real runtime adapters, production pairing and
-UI remain unimplemented or gated (M3–M7). Remote CI run #3 (`51891443224`) succeeded on
-`4c5bd3d`; commits `40fb029` (M1-06), `3e51dbb` (WP-R3B) and `616c961` (WP-R3C) are local
-and unpushed (ahead 3), so current HEAD has no remote CI evidence; `windows-2025` is a
-Windows Server 2025 proxy, not Windows 11 verification, and `macos-15` CI is not M7 native
-evidence. Do not describe planned behavior as implemented.
+M0/WP-R1/WP-R2/M1-06/WP-R3A/WP-R3B/WP-R3C/WP-R4/WP-R5/WP-R6/WP-R6A/WP-R7/approval-record reports. Engine,
+hardware, models, client, CLI commands, real runtime adapters, production pairing and
+UI remain unimplemented or gated (M3–M7); host has only a typed capability helper and
+integration tests. HEAD `41f201de` equals `origin/main`; remote CI run `52205441715`
+succeeded on `41f201de`; WP-R7 local commits (owner push pending) have no remote CI
+evidence; `windows-2025` is a Windows Server 2025 proxy, not Windows 11 verification, and
+`macos-15` CI is not M7 native evidence. Do not describe planned behavior as implemented.
 
 ## Non-negotiables
 
@@ -146,6 +153,7 @@ evidence. Do not describe planned behavior as implemented.
 | What is the latest M1/M2 integration verdict? | `docs/reviews/WP_R4_M1_M2_INTEGRATION_REVIEW.md` + `docs/reviews/WP_R5_GOVERNANCE_STATUS_RECONCILIATION_REPORT.md` |
 | What closed the M1-07 evidence gaps? | `docs/reviews/WP_R6_M1_07_ACCEPTANCE_CLOSURE_REPORT.md` |
 | How was the zbus advisory remediated? | `docs/reviews/WP_R6A_ZBUS_SECURITY_REMEDIATION_REPORT.md` |
+| What hardened M2 contract/integration coverage? | `docs/reviews/WP_R7_M2_CONTRACT_INTEGRATION_HARDENING_REPORT.md` |
 | What did M0 deliver and how was it verified? | `docs/reviews/PHASE_1_M0_COMPLETION_REPORT.md` + `docs/reviews/PHASE_1_M0_CLOSURE_UPDATE.md` |
 | How do I write docs, test, and govern architecture? | `docs/ENGINEERING_CONVENTIONS.md` |
 | Where do I start in the vault? | `docs/Home.md` |
@@ -306,7 +314,7 @@ Never claim a check passed unless you ran it and saw the output.
   (`51626324679`) on commit `8ffe06c` concluded `success` (attempt 4; six executed jobs
   succeeded, two skipped by design). `windows-2025` is a Windows Server 2025 proxy, not
   Windows 11 verification; `macos-15` CI is not M7 native evidence.
-- **Phase 1 — Wave 1A in progress (updated 2026-12-28 after WP-R4/WP-R5/WP-R6/WP-R6A).** M0 complete;
+- **Phase 1 — Wave 1A in progress (updated 2026-12-28 after WP-R4/WP-R5/WP-R6/WP-R6A/WP-R7).** M0 complete;
   **WP-R1 (P1-M2-01) complete** — `veyra-inference` runtime port helpers, `RuntimeManager`,
   testing-only mock and contract suite; **WP-R2 (P1-M1-04/P1-M1-05) complete** —
   `veyra-storage` provisional, unfrozen, plaintext-at-rest SQLite schema v1, migration
@@ -348,7 +356,14 @@ Never claim a check passed unless you ran it and saw the output.
   2026-12-28** — `zbus-secret-service-keyring-store 2.0.0` / `secret-service 6.0.0` /
   `zbus 6.9.0`; `RUSTSEC-2026-0724` removed from active graph; `cargo deny check` passes
   without exception/suppression; real Linux Secret Service round-trip passes on the new
-  stack; no decision/schema/milestone changes. **Owner decisions
+  stack; no decision/schema/milestone changes; **WP-R7 M2 contract-suite and integration
+  hardening complete 2026-12-28** — 22-case contract suite (descriptor/R3 assembly/R5
+  all-target+stream-error exact code+retryable mapping/buffered cancellation/cooperative
+  event cap), default-on testing-only `mock` feature with mock-free `--no-default-features`
+  verification, core `ScriptedInferenceRuntime` behind `test-util` with engine-only-core
+  test proof, `veyra-host` storage→inference and platform→protocol integration tests/helper,
+  and a documentation-only CI no-default proposal (no workflow edit); no real adapter/
+  M3–M7/schema/SQLCipher/ADR/owner-decision changes. **Owner decisions
   recorded 2026-12-25:** D-15 approved (OS secure storage primary; versioned Argon2id +
   XChaCha20-Poly1305 passphrase-wrapped key fallback in owner-only file outside DB;
   production fails closed; no ordinary plaintext production fallback; no dev-only
@@ -364,10 +379,11 @@ Never claim a check passed unless you ran it and saw the output.
   keyring-rs/rustix notices), narrow `deny.toml` exception for `sqlcipher-src =421.0.0`
   only; schema v1 remains unfrozen and the live DB plaintext at rest (no `StorageCipher`/
   SQLCipher; no real user data until D-07 conditions are closed). **Verification at current
-  HEAD (Linux only; WP-R6A):** Rust 1.95.0 and Rust 1.100.1 (`RUSTUP_TOOLCHAIN=stable`)
-  fmt/clippy/tests/docs pass — **232 passed, 0 failed, 1 ignored** default and
-  `--no-default-features`; platform-only `-p veyra-platform --no-default-features` 59 passed,
-  0 ignored; `git diff --check` exit 0. `cargo deny check` (0.22.2) **passes** (`advisories
+  working tree (Linux only; WP-R7):** Rust 1.95.0 and Rust 1.100.1 (`RUSTUP_TOOLCHAIN=stable`)
+  fmt/clippy/tests/docs pass — **252 passed, 0 failed, 1 ignored** default and
+  `--no-default-features` (feature unification caveat documented); platform-only
+  `-p veyra-platform --no-default-features` 59 passed, 0 ignored; inference-only
+  `-p veyra-inference --no-default-features` 3 passed, 0 ignored; `git diff --check` exit 0. `cargo deny check` (0.22.2) **passes** (`advisories
   ok, bans ok, licenses ok, sources ok`) after WP-R6A upgraded `zbus-secret-service-keyring-store`
   to 2.0.0 (`secret-service 6.0.0`, `zbus 6.9.0`, `keyring-core 1.0.0`); `zbus 5.19.0` and
   RUSTSEC-2026-0724 are removed. Non-fatal deny warnings remain: unmatched
@@ -375,8 +391,9 @@ Never claim a check passed unless you ran it and saw the output.
   `windows-link`/`windows-sys` (the prior `syn` duplicate was removed). Real Linux Secret
   Service round-trip passed explicitly on the new stack (1 passed); Windows/macOS
   `cargo check` pass. WP-R4 baseline was 222 passed/1 ignored. **CI:** run #3 (`51891443224`) succeeded on
-  `4c5bd3d`; `40fb029`/`3e51dbb`/`616c961` are local/unpushed (ahead 3) — current HEAD has
-  no remote CI evidence. Never bypass gates (D-07 conditions + ADR-0011 acceptance before
+  `4c5bd3d`; HEAD `41f201de` equals `origin/main` and remote CI run `52205441715` succeeded
+  on `41f201de`; WP-R7 local commits (owner push pending) have no remote CI evidence.
+  Never bypass gates (D-07 conditions + ADR-0011 acceptance before
   M1-04 schema v1 freeze / real user data; S-1 + D-05 before M4; **S-2/WP-R3B/WP-R3C
   evidence + D-06/D-21 owner approvals + PAKE/provider/schema/contract/secret-DTO/
   local-admin/native conditions before M6**; D-15/D-22 remaining conditions at M1-06/M6/M7;
@@ -386,8 +403,9 @@ Never claim a check passed unless you ran it and saw the output.
   `docs/reviews/WP_R3C_CRYPTOGRAPHIC_REMEDIATION_REPORT.md`,
   `docs/reviews/WP_R4_M1_M2_INTEGRATION_REVIEW.md`,
   `docs/reviews/WP_R5_GOVERNANCE_STATUS_RECONCILIATION_REPORT.md`,
-  `docs/reviews/WP_R6_M1_07_ACCEPTANCE_CLOSURE_REPORT.md` and
-  `docs/reviews/WP_R6A_ZBUS_SECURITY_REMEDIATION_REPORT.md`.
+  `docs/reviews/WP_R6_M1_07_ACCEPTANCE_CLOSURE_REPORT.md`,
+  `docs/reviews/WP_R6A_ZBUS_SECURITY_REMEDIATION_REPORT.md` and
+  `docs/reviews/WP_R7_M2_CONTRACT_INTEGRATION_HARDENING_REPORT.md`.
 - Environment observed at M0 (historical): Linux x86_64 (Ubuntu 26.04.1 local; CI baseline
   Ubuntu 24.04), 8 logical CPUs, 18 GiB RAM, NVIDIA GeForce MX250 (2 GiB VRAM), Rust 1.95.0
   pinned + stable 1.100.1 at `~/.cargo/bin`, `cargo-deny` 0.22.3 used from `/tmp/opencode/bin`,

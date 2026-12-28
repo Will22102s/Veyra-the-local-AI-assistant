@@ -132,7 +132,7 @@ Decisions D-06 (transport crypto), D-10 (benchmark sources), D-16…D-20 (Phase 
 |---|---|---|---|
 | **M0** Workspace/CI/quality gates | 1A | **AUTHORIZED** | D-01/D-02/D-03/D-23 approved; M0-06/M0-07 license allowlist/CI |
 | **M1 core** domain/protocol/storage skeleton | 1A | **AUTHORIZED to begin** | M0 complete; WP-R1/R2/M1-06/WP-R3A/WP-R3B/WP-R3C/WP-R4/WP-R5/WP-R6/WP-R6A recorded; **M1 PARTIAL/NOT COMPLETE per WP-R4** (WP-R6 closed M1-07 contract/storage acceptance evidence; WP-R6A resolved zbus RUSTSEC-2026-0724 and cargo-deny passes; runtime voice-blocked-only behavior remains M5-09; schema v1 conflicts and M1-06 conditions remain); **M1-04 schema v1 freeze NOT authorized until S-3 + D-07 resolved** — D-07 conditionally approved Option A direction on 2026-12-25 but **NOT closed** (mandatory conditions outstanding; ADR-0011 remains Proposed); schema v1 remains unfrozen |
-| **M2** runtime abstraction/mock/contract suite + **S-1/S-2/S-3** | 1A | **AUTHORIZED to begin** | WP-R1 P1-M2-01 complete; **M2 PARTIAL/NOT COMPLETE per WP-R4** (S-1 conditional GO Linux; S-2/WP-R3B CONDITIONAL GO + WP-R3C NO-GO for M6/production; S-3 conditional recommendation/ADR-0011 Proposed); M2 exit wording proposed in `PHASE_1_BACKLOG.md` for owner confirmation; M4 real adapters remain separate gated work; S-3 result required before M1-04 freeze |
+| **M2** runtime abstraction/mock/contract suite + **S-1/S-2/S-3** | 1A | **AUTHORIZED to begin** | WP-R1 P1-M2-01 complete; WP-R7 (2026-12-28) hardened M2 contract-suite/mock/engine-fake/integration evidence; **M2 PARTIAL/NOT COMPLETE per WP-R4** (S-1 conditional GO Linux; S-2/WP-R3B CONDITIONAL GO + WP-R3C NO-GO for M6/production; S-3 conditional recommendation/ADR-0011 Proposed); M2 exit wording proposed in `PHASE_1_BACKLOG.md` for owner confirmation; M4 real adapters remain separate gated work; S-3 result required before M1-04 freeze |
 | **M3** hardware/model import/estimator/selection/profile (Wave 1B) | 1B | **NOT YET** | M2 contract suite/mock; M1 schema freeze required (S-3 complete; D-07 conditionally approved 2026-12-25 but **not closed** — mandatory conditions and ADR-0011 acceptance remain); D-18 provisional constants before M3-08; local-import pipeline |
 | **M4** inference adapters/runtime manager | 1A | **NOT YET** | M2/M3 prerequisites; **S-1 successful + D-05/ADR-0009 accepted**; D-04 before packaging |
 | **M5** engine/permissions/tools/minimal memory | 1A | **NOT YET** | M2/M4 prerequisites; **D-09** before M5-07; host prompt plumbing in M6 |
@@ -141,11 +141,13 @@ Decisions D-06 (transport crypto), D-10 (benchmark sources), D-16…D-20 (Phase 
 | **Wave 1B completion** | 1B | **NOT YET** | M3 exit + M1/M2 prerequisites; both waves required for Phase 1 completion |
 | **Phase 1 completion / exit** | — | **NOT YET** | All Phase 1 exit criteria in ROADMAP, backlog exit checklist, security review, real-OS evidence, approved encryption design |
 
-**Implementation snapshot (WP-R4/WP-R5/WP-R6, 2026-12-27):** M0 complete; M1 and M2 are
-**PARTIAL — NOT COMPLETE**; M1/M2 integration is PASS WITH CONDITIONS for implemented
-foundations; Wave 1A is **NOT READY for exit**. WP-R1 (M2-01), WP-R2 (M1-04/M1-05 provisional
-storage), M1-06 (with conditions), WP-R3A, WP-R3B, WP-R3C research, WP-R4 review and WP-R5
-docs reconciliation are recorded; M4–M7 and Wave 1B/M3 remain gated; no new authorization.
+**Implementation snapshot (WP-R4/WP-R5/WP-R6/WP-R6A/WP-R7, 2026-12-28):** M0 complete; M1
+and M2 are **PARTIAL — NOT COMPLETE**; M1/M2 integration is PASS WITH CONDITIONS for
+implemented foundations; Wave 1A is **NOT READY for exit**. WP-R1 (M2-01), WP-R2
+(M1-04/M1-05 provisional storage), M1-06 (with conditions), WP-R3A, WP-R3B, WP-R3C research,
+WP-R4 review, WP-R5 docs reconciliation, WP-R6 M1-07 evidence closure, WP-R6A zbus
+remediation and WP-R7 M2 contract/integration hardening are recorded; M4–M7 and Wave 1B/M3
+remain gated; no new authorization.
 See [status/CURRENT_STATUS.md](status/CURRENT_STATUS.md) and
 [reviews/WP_R4_M1_M2_INTEGRATION_REVIEW.md](reviews/WP_R4_M1_M2_INTEGRATION_REVIEW.md).
 
