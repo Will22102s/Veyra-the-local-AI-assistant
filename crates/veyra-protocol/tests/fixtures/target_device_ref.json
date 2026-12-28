@@ -1,0 +1,8 @@
+{
+  "target": {
+    "kind": "host",
+    "id": "host_0123456789abcdef0123456789abcdef"
+  },
+  "hardware_profile_id": "hws_00000000-0000-7000-8000-000000000001",
+  "hardware_fingerprint": "fixture-fingerprint"
+}

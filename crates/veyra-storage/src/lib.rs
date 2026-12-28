@@ -2,10 +2,12 @@
 //! baseline (`M1-04` / `M1-05`).
 //!
 //! **Provisional plaintext store — not encrypted at rest.** Database at-rest encryption is
-//! **not** implemented; D-07 / ADR-0011 remain open and schema v1 is provisional and
-//! unfrozen. No real user data may be stored until D-07 is decided. No `SQLCipher` dependency
-//! or `sqlcipher` feature exists, and no `StorageCipher` implementation is provided (the
-//! boundary is planned/pending D-07 / M7-01).
+//! **not** implemented; D-07 is conditionally approved (Option A `SQLCipher` direction,
+//! 2026-12-25) but **NOT closed**, ADR-0011 remains Proposed, and schema v1 is provisional
+//! and unfrozen. No real user data may be stored until D-07 conditions are closed and
+//! ADR-0011 is accepted. No `SQLCipher` dependency or `sqlcipher` feature exists, and no
+//! `StorageCipher` implementation is provided (the boundary is planned/pending D-07
+//! closure / M7-01).
 //!
 //! The passphrase-encrypted backup/export archive protects only archive files with a
 //! user-supplied passphrase and is deliberately isolated from database at-rest encryption.

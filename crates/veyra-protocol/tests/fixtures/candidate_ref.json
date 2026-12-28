@@ -1,0 +1,11 @@
+{
+  "source": "huggingface",
+  "repo_id": "Qwen/Qwen3-8B-GGUF",
+  "revision": "0123456789abcdef0123456789abcdef01234567",
+  "artifact_path": "model-Q4_K_M.gguf",
+  "role": "llm",
+  "format": "gguf",
+  "expected_size_bytes": 1024,
+  "expected_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "hash_source": "publisher_lfs"
+}

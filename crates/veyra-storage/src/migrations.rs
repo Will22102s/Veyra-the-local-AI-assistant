@@ -1,9 +1,10 @@
 //! Forward-only embedded migrations and checksum validation.
 //!
-//! Schema v1 is **provisional and unfrozen** (D-07 / ADR-0011 open). Migrations are
-//! applied in order inside `BEGIN IMMEDIATE` transactions and recorded with a SHA-256
-//! checksum in `schema_migrations`. Opening refuses databases newer than the binary and
-//! databases whose applied checksum does not match the embedded migration.
+//! Schema v1 is **provisional and unfrozen** (D-07 conditionally approved but NOT closed;
+//! ADR-0011 remains Proposed). Migrations are applied in order inside `BEGIN IMMEDIATE`
+//! transactions and recorded with a SHA-256 checksum in `schema_migrations`. Opening
+//! refuses databases newer than the binary and databases whose applied checksum does not
+//! match the embedded migration.
 
 use rusqlite::{Connection, TransactionBehavior, params};
 use sha2::{Digest, Sha256};

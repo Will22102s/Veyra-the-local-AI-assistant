@@ -2,7 +2,8 @@
 //!
 //! Memory remains off by default and its product scope (D-09) is open. Retrieval is a
 //! bounded Phase 1 keyword baseline (case-insensitive substring match) with no FTS5
-//! virtual table, keeping schema choices reversible while D-07 is undecided.
+//! virtual table, keeping schema choices reversible while schema v1 remains unfrozen
+//! (D-07 conditionally approved but not closed; ADR-0011 Proposed).
 
 use async_trait::async_trait;
 use rusqlite::{Connection, Row, params};

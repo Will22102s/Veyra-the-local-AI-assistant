@@ -2,8 +2,10 @@
 
 mod common;
 
+use std::path::Path;
+
 use rusqlite::Connection;
-use tempfile::tempdir;
+use tempfile::{TempDir, tempdir};
 use veyra_core::conversation::{InputModality, NewConversation, Turn, TurnStatus};
 use veyra_core::error::VeyraError;
 use veyra_core::ids::{InstallationId, ProfileId, TurnId};
@@ -271,6 +273,196 @@ async fn removing_installation_clears_turn_installation_reference() -> Result<()
         .ok_or_else(|| VeyraError::NotFound("turn".to_owned()))?;
     assert_eq!(stored.installation_id, None);
     assert_eq!(stored.model_identity_id, identity.id);
+    Ok(())
+}
+
+struct VoiceSeed {
+    llm_id: InstallationId,
+    stt_id: InstallationId,
+    tts_id: InstallationId,
+    profile_id: ProfileId,
+    profile: AssistantProfile,
+}
+
+async fn seed_voice_profile(dir: &TempDir) -> Result<VoiceSeed, VeyraError> {
+    let (storage, clock, ids) = common::file_storage(dir)?;
+    let now = common::now(&clock);
+    let llm_identity = fixture_model_identity(now);
+    let llm_installation = fixture_installation(
+        InstallationId::new_v7(ids.as_ref()),
+        llm_identity.id.clone(),
+        now,
+    );
+    storage
+        .register(registration(&llm_identity, &llm_installation, None))
+        .await?;
+
+    let stt_identity = role_identity(&llm_identity, ModelRole::Stt)?;
+    let stt_installation = fixture_installation(
+        InstallationId::new_v7(ids.as_ref()),
+        stt_identity.id.clone(),
+        now,
+    );
+    storage
+        .register(registration(&stt_identity, &stt_installation, None))
+        .await?;
+
+    let tts_identity = role_identity(&llm_identity, ModelRole::Tts)?;
+    let tts_installation = fixture_installation(
+        InstallationId::new_v7(ids.as_ref()),
+        tts_identity.id.clone(),
+        now,
+    );
+    storage
+        .register(registration(&tts_identity, &tts_installation, None))
+        .await?;
+
+    let profile_id = ProfileId::new_v7(ids.as_ref());
+    let mut profile = AssistantProfile::new_default(
+        profile_id.clone(),
+        ProfileKind::General,
+        "General Assistant",
+        now,
+    );
+    profile.bindings.llm = Some(llm_installation.id.clone());
+    profile.voice_input.enabled = true;
+    profile.voice_input.stt_installation_id = Some(stt_installation.id.clone());
+    profile.voice_output.enabled = true;
+    profile.voice_output.tts_installation_id = Some(tts_installation.id.clone());
+    storage.upsert_profile(&profile)?;
+    Ok(VoiceSeed {
+        llm_id: llm_installation.id,
+        stt_id: stt_installation.id,
+        tts_id: tts_installation.id,
+        profile_id,
+        profile,
+    })
+}
+
+fn set_installation_state(path: &Path, id: &InstallationId, state: &str) -> Result<(), VeyraError> {
+    let conn = Connection::open(path).map_err(|error| VeyraError::Storage(error.to_string()))?;
+    conn.execute(
+        "UPDATE installation SET verification_state = ?1, verified_sha256 = NULL, \
+         verified_at = NULL WHERE id = ?2",
+        rusqlite::params![state, id.as_str()],
+    )
+    .map_err(|error| VeyraError::Storage(error.to_string()))?;
+    Ok(())
+}
+
+async fn assert_stt_unavailable(
+    state: &str,
+    dir: &TempDir,
+    seed: &VoiceSeed,
+) -> Result<(), VeyraError> {
+    let (storage, clock, _ids) = common::file_storage(dir)?;
+    let stored_stt = storage
+        .get_installation(&seed.stt_id)
+        .await?
+        .ok_or_else(|| VeyraError::NotFound("installation".to_owned()))?;
+    assert_eq!(
+        stored_stt.verification,
+        if state == "missing" {
+            VerificationState::Missing
+        } else {
+            VerificationState::Corrupt
+        }
+    );
+    for id in [&seed.llm_id, &seed.tts_id] {
+        let stored = storage
+            .get_installation(id)
+            .await?
+            .ok_or_else(|| VeyraError::NotFound("installation".to_owned()))?;
+        assert!(matches!(
+            stored.verification,
+            VerificationState::Verified { .. }
+        ));
+    }
+
+    // Existing profile row still loads unchanged; the profile model itself stays valid.
+    let loaded = storage
+        .get_profile(&seed.profile_id)
+        .await?
+        .ok_or_else(|| VeyraError::NotFound("profile".to_owned()))?;
+    assert_eq!(loaded, seed.profile);
+    assert_eq!(loaded.bindings.llm, Some(seed.llm_id.clone()));
+    assert!(loaded.voice_input.enabled);
+    assert!(loaded.voice_output.enabled);
+
+    // Saving a profile update that still binds the unavailable STT is rejected.
+    let mut blocked_save = seed.profile.clone();
+    blocked_save.updated_at =
+        Timestamp::from_unix_millis(common::now(&clock).unix_millis() + 1_000);
+    assert!(matches!(
+        storage.upsert_profile(&blocked_save),
+        Err(VeyraError::Validation(_))
+    ));
+
+    // Text chat and the independent TTS binding remain saveable when voice input is
+    // disabled and unbound; the missing STT installation does not block them.
+    let mut text_and_tts = seed.profile.clone();
+    text_and_tts.voice_input.enabled = false;
+    text_and_tts.voice_input.stt_installation_id = None;
+    text_and_tts.updated_at = blocked_save.updated_at;
+    storage.upsert_profile(&text_and_tts)?;
+    let saved = storage
+        .get_profile(&seed.profile_id)
+        .await?
+        .ok_or_else(|| VeyraError::NotFound("profile".to_owned()))?;
+    assert_eq!(saved, text_and_tts);
+    assert_eq!(saved.bindings.llm, Some(seed.llm_id.clone()));
+    assert!(!saved.voice_input.enabled);
+    assert!(saved.voice_output.enabled);
+    assert_eq!(
+        saved.voice_output.tts_installation_id,
+        Some(seed.tts_id.clone())
+    );
+    Ok(())
+}
+
+async fn assert_tts_unavailable(dir: &TempDir, seed: &VoiceSeed) -> Result<(), VeyraError> {
+    let (storage, clock, _ids) = common::file_storage(dir)?;
+    let mut blocked_tts = seed.profile.clone();
+    blocked_tts.voice_input.enabled = false;
+    blocked_tts.voice_input.stt_installation_id = None;
+    blocked_tts.updated_at = Timestamp::from_unix_millis(common::now(&clock).unix_millis() + 2_000);
+    assert!(matches!(
+        storage.upsert_profile(&blocked_tts),
+        Err(VeyraError::Validation(_))
+    ));
+
+    // Text chat remains saveable with both optional voice capabilities disabled.
+    let mut text_only = blocked_tts;
+    text_only.voice_output.enabled = false;
+    text_only.voice_output.tts_installation_id = None;
+    storage.upsert_profile(&text_only)?;
+    let saved = storage
+        .get_profile(&seed.profile_id)
+        .await?
+        .ok_or_else(|| VeyraError::NotFound("profile".to_owned()))?;
+    assert_eq!(saved, text_only);
+    assert_eq!(saved.bindings.llm, Some(seed.llm_id.clone()));
+    assert!(!saved.voice_input.enabled);
+    assert!(!saved.voice_output.enabled);
+    Ok(())
+}
+
+#[tokio::test]
+async fn missing_or_corrupt_voice_installation_blocks_only_voice_binding_save()
+-> Result<(), VeyraError> {
+    for state in ["missing", "corrupt"] {
+        let dir = tempdir().expect("tempdir");
+        let path = dir.path().join("veyra.db");
+        let seed = seed_voice_profile(&dir).await?;
+
+        // Simulate the STT installation becoming missing/corrupt after profile save.
+        set_installation_state(&path, &seed.stt_id, state)?;
+        assert_stt_unavailable(state, &dir, &seed).await?;
+
+        // Simulate the TTS installation also becoming missing/corrupt.
+        set_installation_state(&path, &seed.tts_id, state)?;
+        assert_tts_unavailable(&dir, &seed).await?;
+    }
     Ok(())
 }
 

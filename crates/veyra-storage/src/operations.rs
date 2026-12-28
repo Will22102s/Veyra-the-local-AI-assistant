@@ -160,7 +160,9 @@ pub enum IdempotencyOutcome {
 pub enum KeyStorage {
     /// OS keychain/secure storage.
     OsKeychain,
-    /// Documented file fallback (D-15 open; not implemented in WP-R2).
+    /// Documented D-15 passphrase-wrapped file fallback storage label (D-15 approved
+    /// 2026-12-25; secret-store implementation lives in `veyra-platform`; host-identity
+    /// usage and D-22 reset/recovery remain M6/M7 work).
     FileFallback,
 }
 
@@ -445,8 +447,8 @@ fn permission_grant_from_row(row: &Row<'_>) -> Result<PermissionGrant, VeyraErro
 }
 
 impl SqliteStorage {
-    /// Stores (or returns an existing) non-secret setting value. Secret-like key names
-    /// and oversized values are rejected; settings are non-secret by contract.
+    /// Stores or replaces a non-secret setting value. Secret-like key names and oversized
+    /// values are rejected; settings are non-secret by contract.
     ///
     /// # Errors
     ///
@@ -768,7 +770,12 @@ impl SqliteStorage {
         .map_err(|error| map_sqlite(&error, "cleanup idempotency records"))
     }
 
-    /// Stores (or replaces) the singleton non-secret host identity metadata row.
+    /// Stores or replaces the singleton non-secret host identity metadata row.
+    ///
+    /// **Implementation note (WP-R4 I-02):** this is currently an UPSERT. D-22's approved
+    /// create-only/fail-closed host identity and reset/re-pairing semantics are not yet
+    /// implemented; replacing the host identity row without an explicit reset flow would
+    /// violate D-22 and remains gated (WP-R9/M6/M7).
     ///
     /// # Errors
     ///

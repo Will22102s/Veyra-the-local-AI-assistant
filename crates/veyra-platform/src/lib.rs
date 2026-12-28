@@ -15,8 +15,10 @@
 //! automatic plaintext fallback or development unencrypted mode. Pairing secrets
 //! remain memory-only. Windows file fallback is intentionally disabled pending
 //! owner-only ACL/reparse-point hardening; Windows uses Credential Manager as its
-//! primary mechanism. D-07 database encryption / `SQLCipher` / schema freeze remain
-//! out of scope, and D-22 reset/recovery flows remain M6/M7 work.
+//! primary mechanism. D-07 is conditionally approved (Option A `SQLCipher` direction,
+//! 2026-12-25) but **NOT closed**, ADR-0011 remains Proposed, and database encryption /
+//! `SQLCipher` / schema freeze remain out of scope; D-22 reset/recovery flows remain
+//! M6/M7 work.
 //!
 //! This crate is the single place for `cfg(target_os)` OS APIs and contains no `unsafe`.
 

@@ -1,0 +1,84 @@
+{
+  "estimator_version": "est-test-v1",
+  "policy_version": "policy-v1",
+  "candidate": {
+    "source": "huggingface",
+    "repo_id": "Qwen/Qwen3-8B-GGUF",
+    "revision": "0123456789abcdef0123456789abcdef01234567",
+    "artifact_path": "model-Q4_K_M.gguf",
+    "role": "llm",
+    "format": "gguf",
+    "expected_size_bytes": 1024,
+    "expected_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "hash_source": "publisher_lfs"
+  },
+  "target": {
+    "target": {
+      "kind": "host",
+      "id": "host_0123456789abcdef0123456789abcdef"
+    },
+    "hardware_profile_id": "hws_00000000-0000-7000-8000-000000000001",
+    "hardware_fingerprint": "fixture-fingerprint"
+  },
+  "download": {
+    "bytes": 1073741824,
+    "source": "estimated_class",
+    "confidence": "medium"
+  },
+  "installed_disk": {
+    "min_bytes": 1073741824,
+    "max_bytes": 1127428915,
+    "source": "estimated_class",
+    "confidence": "medium"
+  },
+  "staging_peak": {
+    "bytes": 1127428915,
+    "source": "estimated_class",
+    "confidence": "medium"
+  },
+  "free_space_required": {
+    "bytes": 1181116006,
+    "source": "estimated_class",
+    "confidence": "medium"
+  },
+  "ram": {
+    "min_bytes": 4294967296,
+    "recommended_bytes": 5368709120,
+    "source": "estimated_class",
+    "confidence": "medium",
+    "basis": "weights + KV + overhead + OS reserve"
+  },
+  "vram": {
+    "source": "unknown",
+    "confidence": "unknown",
+    "basis": "unified memory on target; dedicated VRAM not applicable"
+  },
+  "unified_memory": true,
+  "performance": {
+    "ttft_ms": {
+      "min": 200.0,
+      "max": 500.0
+    },
+    "decode_tokens_per_second": {
+      "min": 10.0,
+      "max": 20.0
+    },
+    "source": "estimated_class",
+    "confidence": "low",
+    "conditions": "CPU-only, Q4_K_M, batch=1"
+  },
+  "fit": "tight",
+  "assumptions": [
+    {
+      "code": "kv_f16",
+      "message": "KV cache assumed F16"
+    }
+  ],
+  "warnings": [
+    {
+      "code": "unmeasured_performance",
+      "message": "Performance has not been measured on this device"
+    }
+  ],
+  "computed_at": "2026-12-24T21:00:00.000Z"
+}

@@ -1,12 +1,18 @@
 //! Golden JSON fixtures and v1 compatibility tests (`INTERFACE_CONTRACTS` §5.6).
 
 use serde_json::Value;
+use veyra_core::capabilities::RuntimeKind;
 use veyra_core::conversation::{ContentPart, FinishReason, InputModality, MessageRole, TurnStatus};
 use veyra_core::error::{VeyraError, WireError};
 use veyra_core::ids::{
     ConversationId, InstallationId, MessageId, ModelIdentityId, ProfileId, RequestId, TurnId,
 };
 use veyra_core::inference::ToolChoice;
+use veyra_core::model::{ModelFormat, ModelRole, ModelSourceKind};
+use veyra_core::selection::{
+    CandidateRef, EstimateInputsSnapshot, EstimateSource, FitClass, ModelCardData, RatingTier,
+    ResourceEstimate, TargetDeviceId, TargetDeviceRef,
+};
 use veyra_core::time::Timestamp;
 use veyra_protocol::{
     ApiError, ConversationDto, ErrorCode, ErrorEnvelope, EventEnvelope, InfoResponse, MessageDto,
@@ -143,6 +149,157 @@ fn pairing_and_platform_capability_fixtures_parse() {
     let capabilities: PlatformCapabilitiesDto =
         serde_json::from_str(&fixture("platform_capabilities.json")).expect("parse caps");
     assert_eq!(capabilities.capabilities.len(), 2);
+}
+
+#[test]
+fn selection_candidate_target_and_snapshot_fixtures_roundtrip() {
+    let candidate: CandidateRef =
+        serde_json::from_str(&fixture("candidate_ref.json")).expect("parse candidate");
+    assert_eq!(candidate.source, ModelSourceKind::HuggingFace);
+    assert_eq!(candidate.role, ModelRole::Llm);
+    assert_eq!(candidate.format, ModelFormat::Gguf);
+    assert_eq!(candidate.repo_id.as_deref(), Some("Qwen/Qwen3-8B-GGUF"));
+    assert_eq!(candidate.expected_size_bytes, Some(1024));
+    let candidate_value = serde_json::to_value(&candidate).expect("serialize candidate");
+    let candidate_original: Value =
+        serde_json::from_str(&fixture("candidate_ref.json")).expect("fixture");
+    assert_eq!(candidate_value, candidate_original);
+
+    let target: TargetDeviceRef =
+        serde_json::from_str(&fixture("target_device_ref.json")).expect("parse target");
+    assert_eq!(
+        target.target,
+        TargetDeviceId::Host(
+            veyra_core::ids::HostId::parse("host_0123456789abcdef0123456789abcdef").expect("host")
+        )
+    );
+    assert_eq!(target.hardware_fingerprint, "fixture-fingerprint");
+    let target_value = serde_json::to_value(&target).expect("serialize target");
+    let target_original: Value =
+        serde_json::from_str(&fixture("target_device_ref.json")).expect("fixture");
+    assert_eq!(target_value, target_original);
+
+    let snapshot: EstimateInputsSnapshot =
+        serde_json::from_str(&fixture("estimate_inputs_snapshot.json")).expect("parse snapshot");
+    assert_eq!(snapshot.estimator_version, "est-test-v1");
+    assert_eq!(snapshot.policy_version, "policy-v1");
+    assert_eq!(snapshot.runtime_descriptor.kind, RuntimeKind::Mock);
+    assert!(!snapshot.is_stale(&snapshot.clone()));
+    let snapshot_value = serde_json::to_value(&snapshot).expect("serialize snapshot");
+    let snapshot_original: Value =
+        serde_json::from_str(&fixture("estimate_inputs_snapshot.json")).expect("fixture");
+    assert_eq!(snapshot_value, snapshot_original);
+
+    // Optional candidate fields may be omitted and additive fields are ignored.
+    let minimal_candidate = serde_json::json!({
+        "source": "local_file",
+        "artifact_path": "model-Q4_K_M.gguf",
+        "role": "llm",
+        "format": "gguf",
+        "future_candidate_field": { "ignored": true }
+    });
+    let parsed: CandidateRef =
+        serde_json::from_value(minimal_candidate).expect("minimal candidate");
+    assert_eq!(parsed.source, ModelSourceKind::LocalFile);
+    assert!(parsed.repo_id.is_none());
+    assert!(parsed.revision.is_none());
+    assert!(parsed.expected_size_bytes.is_none());
+    assert!(parsed.expected_sha256.is_none());
+    assert!(parsed.hash_source.is_none());
+
+    let mut bad_role = candidate_original;
+    bad_role["role"] = Value::String("unknown_role".to_owned());
+    assert!(serde_json::from_value::<CandidateRef>(bad_role).is_err());
+}
+
+#[test]
+fn model_role_and_rating_tier_use_stable_snake_case() {
+    for (role, wire) in [
+        (ModelRole::Llm, "llm"),
+        (ModelRole::Stt, "stt"),
+        (ModelRole::Tts, "tts"),
+        (ModelRole::Embedding, "embedding"),
+        (ModelRole::VisionProjector, "vision_projector"),
+    ] {
+        assert_eq!(
+            serde_json::to_value(role).expect("role"),
+            Value::String(wire.to_owned())
+        );
+        assert_eq!(
+            serde_json::from_value::<ModelRole>(Value::String(wire.to_owned())).expect("parse"),
+            role
+        );
+    }
+    for (tier, wire) in [
+        (RatingTier::BestMatch, "best_match"),
+        (RatingTier::GoodMatch, "good_match"),
+        (RatingTier::Acceptable, "acceptable"),
+        (RatingTier::NotRecommended, "not_recommended"),
+        (RatingTier::Unrated, "unrated"),
+    ] {
+        assert_eq!(
+            serde_json::to_value(tier).expect("tier"),
+            Value::String(wire.to_owned())
+        );
+        assert_eq!(
+            serde_json::from_value::<RatingTier>(Value::String(wire.to_owned())).expect("parse"),
+            tier
+        );
+    }
+}
+
+#[test]
+fn resource_estimate_fixture_roundtrips() {
+    let estimate: ResourceEstimate =
+        serde_json::from_str(&fixture("resource_estimate.json")).expect("parse estimate");
+    assert_eq!(estimate.fit, FitClass::Tight);
+    assert_eq!(estimate.download.source, EstimateSource::EstimatedClass);
+    assert!(estimate.unified_memory);
+    assert_eq!(estimate.assumptions.len(), 1);
+    assert_eq!(estimate.warnings.len(), 1);
+    let value = serde_json::to_value(&estimate).expect("serialize estimate");
+    let original: Value =
+        serde_json::from_str(&fixture("resource_estimate.json")).expect("fixture");
+    assert_eq!(value, original);
+}
+
+#[test]
+fn model_card_fixture_roundtrips_and_tolerates_additive_fields() {
+    let card: ModelCardData =
+        serde_json::from_str(&fixture("model_card_data.json")).expect("parse model card");
+    assert_eq!(card.rating.tier, RatingTier::Unrated);
+    assert_eq!(card.candidate.role, ModelRole::Llm);
+    assert_eq!(card.intended_purpose.role, ModelRole::Llm);
+    assert_eq!(
+        card.repository.repo_id.as_deref(),
+        Some("Qwen/Qwen3-8B-GGUF")
+    );
+    assert_eq!(card.provenance.source, ModelSourceKind::HuggingFace);
+    assert!(!card.provenance.verified);
+    assert!(card.capabilities.streaming);
+    assert!(card.assumptions.len() == 1 && card.warnings.len() == 1);
+    let value = serde_json::to_value(&card).expect("serialize model card");
+    assert_eq!(value["rating"]["tier"], Value::String("unrated".to_owned()));
+    let original: Value = serde_json::from_str(&fixture("model_card_data.json")).expect("fixture");
+    assert_eq!(value, original);
+
+    let mut additive = original;
+    additive["future_card_field"] = Value::Bool(true);
+    additive["capabilities"]["future_capability"] = Value::Bool(true);
+    additive["repository"]["future_provenance_field"] = Value::String("ignored".to_owned());
+    let parsed: ModelCardData = serde_json::from_value(additive).expect("additive fields ignored");
+    assert_eq!(parsed, card);
+
+    // Optional fields may be omitted; defaults never fabricate ratings or scores.
+    let mut minimal = serde_json::to_value(&card).expect("serialize");
+    minimal
+        .as_object_mut()
+        .expect("object")
+        .remove("profile_id");
+    let minimal_parsed: ModelCardData =
+        serde_json::from_value(minimal).expect("profile_id optional");
+    assert!(minimal_parsed.profile_id.is_none());
+    assert_eq!(minimal_parsed.rating.tier, RatingTier::Unrated);
 }
 
 #[test]

@@ -296,7 +296,10 @@ impl fmt::Display for SecretKey {
 
 /// Secret bytes with redacted `Debug`/`Display`.
 ///
-/// The bytes are zeroized on drop. Never serialize or log this type.
+/// On drop the bytes are overwritten with zeros on a best-effort basis by a manual
+/// non-volatile loop (`veyra-core` stays dependency-light and does not use the `zeroize`
+/// crate); this is not a hard guarantee against compiler dead-store elimination. Never
+/// serialize or log this type.
 pub struct SecretBytes(Vec<u8>);
 
 impl SecretBytes {
@@ -337,7 +340,8 @@ impl Drop for SecretBytes {
 pub enum SecretStoreCapability {
     /// OS keychain/secure storage is available.
     OsKeychain,
-    /// A documented fallback store is in use (D-15 decides the fallback UX).
+    /// A documented D-15 passphrase-wrapped fallback store is in use (D-15 approved
+    /// 2026-12-25; M6-02 unlock/passphrase UX and platform conditions remain).
     FileFallback,
     /// No secure storage is available.
     None,
@@ -346,7 +350,9 @@ pub enum SecretStoreCapability {
 /// Secure storage port for device keys, data keys and tokens.
 ///
 /// Secrets never enter `SQLite` (`STORAGE_DESIGN` §2.5). Implementations live in
-/// `veyra-platform`; the D-15 headless fallback remains an owner decision.
+/// `veyra-platform`; D-15 was approved (2026-12-25) and the wrapped fallback is
+/// implemented with conditions (M6-02 unlock/passphrase UX and platform conditions
+/// remain). Pairing secrets remain memory-only.
 pub trait SecretStore: Send + Sync {
     /// Reads a secret.
     ///

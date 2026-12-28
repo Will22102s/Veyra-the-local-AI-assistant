@@ -15,7 +15,7 @@ use veyra_core::error::VeyraError;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ErrorCode {
-    /// Request/input validation failed (HTTP 400/422).
+    /// Request/input validation failed (HTTP 422; `INTERFACE_CONTRACTS` §5.4).
     ValidationFailed,
     /// Authentication is missing or invalid (HTTP 401).
     Unauthenticated,
@@ -31,17 +31,17 @@ pub enum ErrorCode {
     ModelIncompatible,
     /// Inference runtime is unavailable (HTTP 503).
     RuntimeUnavailable,
-    /// Bounded resource exhausted (HTTP 429/503).
+    /// Bounded resource exhausted (HTTP 429; `INTERFACE_CONTRACTS` §5.4).
     ResourceExhausted,
     /// Turn was cancelled (HTTP 409).
     TurnCancelled,
-    /// Operation timed out (HTTP 504).
+    /// Operation timed out (HTTP 503; `INTERFACE_CONTRACTS` §5.4).
     Timeout,
     /// Storage/persistence failure (HTTP 500).
     StorageError,
-    /// Transport/network failure (HTTP 502/503).
+    /// Transport/network failure (HTTP 503; `INTERFACE_CONTRACTS` §5.4).
     TransportError,
-    /// Protocol/frame error (HTTP 400).
+    /// Protocol/frame error (HTTP 422; `INTERFACE_CONTRACTS` §5.4).
     ProtocolError,
     /// Capability/operation not supported (HTTP 501).
     Unsupported,
@@ -97,9 +97,11 @@ pub enum ErrorCode {
     OriginDeviceMismatch,
     /// Hash source is unavailable.
     HashSourceUnavailable,
-    /// Pairing failed (generic failure; additive, pending D-06).
+    /// Pairing failed (generic failure; additive wire code; D-06 pairing behavior is not
+    /// implemented and ADR-0010 remains Proposed).
     PairingFailed,
-    /// Pairing is unavailable (additive, pending D-06).
+    /// Pairing is unavailable (additive wire code; D-06 pairing behavior is not implemented
+    /// and ADR-0010 remains Proposed).
     PairingUnavailable,
 }
 
@@ -523,6 +525,25 @@ mod tests {
             ErrorCode::TransportError
         );
         assert!(ApiError::from_veyra_error(&VeyraError::Timeout("x".to_owned())).retryable);
+    }
+
+    #[test]
+    fn http_status_and_retryability_match_contract_docs() {
+        for (code, status) in [
+            (ErrorCode::ValidationFailed, 422),
+            (ErrorCode::ResourceExhausted, 429),
+            (ErrorCode::Timeout, 503),
+            (ErrorCode::TransportError, 503),
+            (ErrorCode::ProtocolError, 422),
+            (ErrorCode::VoiceModelMissing, 409),
+        ] {
+            assert_eq!(code.http_status(), status, "status for {}", code.as_str());
+        }
+        assert!(!ErrorCode::VoiceModelMissing.retryable());
+        assert_eq!(
+            ErrorCode::VoiceModelMissing.default_message(),
+            "The voice model is missing or corrupt."
+        );
     }
 
     #[test]

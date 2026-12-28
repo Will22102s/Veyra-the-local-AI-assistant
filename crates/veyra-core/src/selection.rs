@@ -1060,6 +1060,13 @@ pub struct VerifiedRegistration {
 }
 
 /// Repository provenance shown on a model card.
+///
+/// **Phase 1 contract subset (`INTERFACE_CONTRACTS` §6.1/§7):** this struct carries the
+/// implemented provenance fields (`repo_id`, `revision_sha`, `publisher`, `commit_date`,
+/// `base_model`, `signed_commit`). Repository-level metadata normalization fields listed in
+/// the broader addendum (for example a separate repository `provenance` block) are
+/// deferred to M3 metadata normalization (M3-06) and card assembly (M3-10); artifact
+/// verification provenance is carried separately by [`ModelCardData::provenance`].
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RepositoryInfo {
     /// Repository identifier.
@@ -1285,6 +1292,15 @@ pub struct ModelSearchQuery {
 }
 
 /// Normalized repository metadata returned by `ModelSource`.
+///
+/// **Phase 1 contract subset (`INTERFACE_CONTRACTS` §7):** this struct implements the
+/// discovery fields needed by the M1 [`crate::ports::ModelSource`] port (`repo_id`,
+/// `revision_sha`, `last_modified`, `gated`, `private`, `license`, `tags`, `pipeline_tag`).
+/// The richer metadata fields in `INTERFACE_CONTRACTS` §7 (`library_name`, `base_models`,
+/// `languages`, `downloads`/`likes`, `artifacts`, `chat_template_present`,
+/// `readme_excerpt`, `metadata_sources`) are intentionally deferred to M3 metadata
+/// normalization (M3-06) and card assembly (M3-10); no network or metadata fetching exists
+/// in M1.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ModelRepoInfo {
     /// Repository identifier.
@@ -1353,12 +1369,20 @@ pub struct ResolvedArtifact {
 #[cfg(test)]
 mod tests {
     use super::{
-        Actor, CandidateRef, Confidence, EstimateInputsSnapshot, EstimateSource, FitClass,
-        MemoryRange, PerformanceEstimate, SizeRange, SizeValue, TargetDeviceId, TargetDeviceRef,
+        Actor, CandidateRef, CapabilitySummary, Confidence, ContextInfo, EstimateAssumption,
+        EstimateInputsSnapshot, EstimateSource, FitClass, MemoryRange, ModelCardData,
+        ModelCardWarning, ModelRepoInfo, PerformanceEstimate, ProvenanceInfo, PurposeInfo,
+        QuantizationInfo, Range, RatingInfo, RatingTier, RepositoryInfo, RuntimeCompatibility,
+        SizeRange, SizeValue, TargetDeviceId, TargetDeviceRef,
     };
-    use crate::capabilities::{RuntimeDescriptor, RuntimeKind};
-    use crate::ids::{DeviceId, HostId, ProfileSnapshotId};
-    use crate::model::{ModelFormat, ModelRole, ModelSourceKind};
+    use crate::capabilities::{
+        AccelerationBackend, RuntimeDescriptor, RuntimeKind, ToolCallingSupport,
+    };
+    use crate::ids::{DeviceId, HostId, ProfileId, ProfileSnapshotId};
+    use crate::model::{
+        GatedState, HashSource, LicenseInfo, ModelFormat, ModelRole, ModelSourceKind,
+    };
+    use crate::time::Timestamp;
     use serde_json::json;
 
     #[test]
@@ -1370,6 +1394,10 @@ mod tests {
             json!({ "kind": "host", "id": "host_0123456789abcdef0123456789abcdef" })
         );
         let device = DeviceId::parse("dev_0123456789abcdef0123456789abcdef").expect("device");
+        assert_eq!(
+            serde_json::to_value(TargetDeviceId::Device(device.clone())).expect("serialize"),
+            json!({ "kind": "device", "id": "dev_0123456789abcdef0123456789abcdef" })
+        );
         assert_eq!(
             serde_json::to_value(Actor::Device(device)).expect("serialize"),
             json!({ "kind": "device", "device_id": "dev_0123456789abcdef0123456789abcdef" })
@@ -1456,5 +1484,332 @@ mod tests {
         changed_revision.candidate.revision =
             Some("89abcdef0123456789abcdef0123456789abcdef".to_owned());
         assert!(snapshot.is_stale(&changed_revision));
+    }
+
+    fn sample_candidate() -> CandidateRef {
+        CandidateRef {
+            source: ModelSourceKind::HuggingFace,
+            repo_id: Some("Qwen/Qwen3-8B-GGUF".to_owned()),
+            revision: Some("0123456789abcdef0123456789abcdef01234567".to_owned()),
+            artifact_path: "model-Q4_K_M.gguf".to_owned(),
+            role: ModelRole::Llm,
+            format: ModelFormat::Gguf,
+            expected_size_bytes: Some(1024),
+            expected_sha256: Some("a".repeat(64)),
+            hash_source: Some(HashSource::PublisherLfs),
+        }
+    }
+
+    fn sample_target() -> TargetDeviceRef {
+        TargetDeviceRef {
+            target: TargetDeviceId::Host(
+                HostId::parse("host_0123456789abcdef0123456789abcdef").expect("host"),
+            ),
+            hardware_profile_id: ProfileSnapshotId::parse(
+                "hws_00000000-0000-7000-8000-000000000001",
+            )
+            .expect("snapshot"),
+            hardware_fingerprint: "fixture-fingerprint".to_owned(),
+        }
+    }
+
+    fn sample_repository() -> RepositoryInfo {
+        RepositoryInfo {
+            repo_id: Some("Qwen/Qwen3-8B-GGUF".to_owned()),
+            revision_sha: Some("0123456789abcdef0123456789abcdef01234567".to_owned()),
+            publisher: Some("Qwen".to_owned()),
+            commit_date: Some(Timestamp::from_unix_millis(1_766_169_600_000)),
+            base_model: Some("Qwen3-8B".to_owned()),
+            signed_commit: Some(false),
+        }
+    }
+
+    fn sample_capabilities() -> CapabilitySummary {
+        CapabilitySummary {
+            streaming: true,
+            tool_calling: ToolCallingSupport::Native { parallel: false },
+            reasoning: true,
+            vision: false,
+            languages: vec!["en".to_owned()],
+            context_window: Some(32_768),
+            voice_support: false,
+            quantizations: vec!["Q4_K_M".to_owned()],
+        }
+    }
+
+    fn sample_performance() -> PerformanceEstimate {
+        PerformanceEstimate {
+            ttft_ms: Some(Range {
+                min: Some(200.0),
+                max: Some(500.0),
+            }),
+            decode_tokens_per_second: Some(Range {
+                min: Some(10.0),
+                max: Some(20.0),
+            }),
+            source: EstimateSource::EstimatedClass,
+            confidence: Confidence::Low,
+            conditions: Some("CPU-only, Q4_K_M, batch=1".to_owned()),
+        }
+    }
+
+    fn sample_model_card() -> ModelCardData {
+        ModelCardData {
+            candidate: sample_candidate(),
+            profile_id: Some(
+                ProfileId::parse("prof_00000000-0000-7000-8000-000000000001").expect("profile"),
+            ),
+            target: sample_target(),
+            model_name: "Qwen3 8B".to_owned(),
+            display_name_after_install: "Qwen3 8B".to_owned(),
+            repository: sample_repository(),
+            intended_purpose: PurposeInfo {
+                role: ModelRole::Llm,
+                task_fit: vec![crate::installation::TaskProfile::Chat],
+                declared: true,
+            },
+            rating: RatingInfo {
+                tier: RatingTier::Unrated,
+                reasons: vec!["Discovery-only candidate".to_owned()],
+                confidence: Confidence::Unknown,
+                breakdown: super::ScoreBreakdown::default(),
+            },
+            capabilities: sample_capabilities(),
+            download: SizeValue {
+                bytes: Some(1_073_741_824),
+                source: EstimateSource::EstimatedClass,
+                confidence: Confidence::Medium,
+            },
+            installed_storage: SizeRange {
+                min_bytes: Some(1_073_741_824),
+                max_bytes: Some(1_127_428_915),
+                source: EstimateSource::EstimatedClass,
+                confidence: Confidence::Medium,
+            },
+            staging_peak: SizeValue {
+                bytes: Some(1_127_428_915),
+                source: EstimateSource::EstimatedClass,
+                confidence: Confidence::Medium,
+            },
+            free_space_required: SizeValue {
+                bytes: Some(1_181_116_006),
+                source: EstimateSource::EstimatedClass,
+                confidence: Confidence::Medium,
+            },
+            estimated_ram: MemoryRange {
+                min_bytes: Some(4_294_967_296),
+                recommended_bytes: Some(5_368_709_120),
+                source: EstimateSource::EstimatedClass,
+                confidence: Confidence::Medium,
+                basis: "weights + KV + overhead + OS reserve".to_owned(),
+            },
+            estimated_vram: MemoryRange::unknown("unified memory on target"),
+            unified_memory: true,
+            context_window: ContextInfo {
+                max_context_tokens: Some(32_768),
+                estimate_context_tokens: Some(8_192),
+            },
+            runtime_compatibility: sample_runtime_compatibility(),
+            quantization: sample_quantization(),
+            license: sample_license(),
+            provenance: sample_provenance(),
+            fit: FitClass::Tight,
+            performance: sample_performance(),
+            assumptions: vec![EstimateAssumption {
+                code: "kv_f16".to_owned(),
+                message: "KV cache assumed F16".to_owned(),
+            }],
+            warnings: vec![ModelCardWarning {
+                code: "unrated_discovery_only".to_owned(),
+                message: "Discovery-only candidate has no recommendation rating".to_owned(),
+            }],
+            estimator_version: "est-test-v1".to_owned(),
+            computed_at: Timestamp::from_unix_millis(1_767_225_600_000),
+        }
+    }
+
+    fn sample_runtime_compatibility() -> RuntimeCompatibility {
+        RuntimeCompatibility {
+            adapters: vec!["llama.cpp".to_owned()],
+            backends: vec![AccelerationBackend::Cpu, AccelerationBackend::Cuda],
+            required_version: Some("b13693".to_owned()),
+        }
+    }
+
+    fn sample_quantization() -> QuantizationInfo {
+        QuantizationInfo {
+            format: ModelFormat::Gguf,
+            quantization: Some("Q4_K_M".to_owned()),
+            bytes_per_parameter_hundredths: Some(450),
+        }
+    }
+
+    fn sample_license() -> LicenseInfo {
+        LicenseInfo {
+            id: "apache-2.0".to_owned(),
+            name: Some("Apache License 2.0".to_owned()),
+            url: Some("https://www.apache.org/licenses/LICENSE-2.0".to_owned()),
+            gated: GatedState::NotGated,
+        }
+    }
+
+    fn sample_provenance() -> ProvenanceInfo {
+        ProvenanceInfo {
+            hash_present: true,
+            hash_source: Some(HashSource::PublisherLfs),
+            verified: false,
+            source: ModelSourceKind::HuggingFace,
+            warnings: vec!["Not downloaded or verified yet".to_owned()],
+        }
+    }
+
+    #[test]
+    fn model_card_data_roundtrips_and_preserves_unrated() {
+        let card = sample_model_card();
+        assert_eq!(card.rating.tier, RatingTier::Unrated);
+        assert_eq!(card.candidate.role, ModelRole::Llm);
+        assert!(card.provenance.hash_present);
+        assert!(!card.provenance.verified);
+
+        let value = serde_json::to_value(&card).expect("serialize card");
+        assert_eq!(value["rating"]["tier"], json!("unrated"));
+        assert_eq!(value["candidate"]["role"], json!("llm"));
+        assert_eq!(value["repository"]["repo_id"], json!("Qwen/Qwen3-8B-GGUF"));
+        assert_eq!(value["provenance"]["hash_source"], json!("publisher_lfs"));
+        assert_eq!(value["fit"], json!("tight"));
+        assert_eq!(
+            value["warnings"][0]["code"],
+            json!("unrated_discovery_only")
+        );
+
+        let roundtrip: ModelCardData = serde_json::from_value(value).expect("deserialize card");
+        assert_eq!(roundtrip, card);
+
+        // Additive unknown fields are tolerated without changing the typed card.
+        let mut additive = serde_json::to_value(&card).expect("serialize card");
+        additive["future_card_field"] = json!(true);
+        additive["capabilities"]["future_capability"] = json!(true);
+        let parsed: ModelCardData =
+            serde_json::from_value(additive).expect("unknown fields ignored");
+        assert_eq!(parsed, card);
+    }
+
+    #[test]
+    fn model_card_data_optional_fields_omit_and_defaults_do_not_fabricate() {
+        let mut card = sample_model_card();
+        card.profile_id = None;
+        card.repository = RepositoryInfo::default();
+        card.capabilities.languages.clear();
+        card.capabilities.quantizations.clear();
+        card.capabilities.context_window = None;
+        card.download = SizeValue {
+            bytes: None,
+            source: EstimateSource::Unknown,
+            confidence: Confidence::Unknown,
+        };
+        card.installed_storage = SizeRange {
+            min_bytes: None,
+            max_bytes: None,
+            source: EstimateSource::Unknown,
+            confidence: Confidence::Unknown,
+        };
+        card.staging_peak = SizeValue {
+            bytes: None,
+            source: EstimateSource::Unknown,
+            confidence: Confidence::Unknown,
+        };
+        card.free_space_required = SizeValue {
+            bytes: None,
+            source: EstimateSource::Unknown,
+            confidence: Confidence::Unknown,
+        };
+        card.estimated_ram = MemoryRange::unknown("weights + KV + overhead");
+        card.estimated_vram = MemoryRange::unknown("unified memory on target");
+        card.context_window = ContextInfo::default();
+        card.runtime_compatibility = RuntimeCompatibility::default();
+        card.quantization.quantization = None;
+        card.quantization.bytes_per_parameter_hundredths = None;
+        card.license.name = None;
+        card.license.url = None;
+        card.provenance.hash_source = None;
+        card.performance = PerformanceEstimate::unknown();
+        card.assumptions.clear();
+        card.warnings.clear();
+
+        let value = serde_json::to_value(&card).expect("serialize minimal card");
+        assert!(value.get("profile_id").is_none());
+        assert_eq!(value["repository"], json!({}));
+        assert!(value["download"].get("bytes").is_none());
+        assert!(value["installed_storage"].get("min_bytes").is_none());
+        assert!(value["estimated_ram"].get("min_bytes").is_none());
+        assert!(value["context_window"].get("max_context_tokens").is_none());
+        assert!(value["performance"].get("ttft_ms").is_none());
+        assert!(
+            value["performance"]
+                .get("decode_tokens_per_second")
+                .is_none()
+        );
+        assert_eq!(value["performance"]["source"], json!("unknown"));
+        assert_eq!(value["estimated_ram"]["source"], json!("unknown"));
+        assert_eq!(value["rating"]["tier"], json!("unrated"));
+        assert_eq!(value["assumptions"], json!([]));
+        assert_eq!(value["warnings"], json!([]));
+
+        let roundtrip: ModelCardData =
+            serde_json::from_value(value.clone()).expect("deserialize minimal card");
+        assert_eq!(roundtrip, card);
+
+        // Defaulted collections may be omitted from wire input.
+        let mut omitted = value;
+        omitted
+            .as_object_mut()
+            .expect("object")
+            .remove("assumptions");
+        omitted.as_object_mut().expect("object").remove("warnings");
+        let parsed: ModelCardData =
+            serde_json::from_value(omitted).expect("defaulted fields omitted");
+        assert_eq!(parsed.assumptions, Vec::<EstimateAssumption>::new());
+        assert_eq!(parsed.warnings, Vec::<ModelCardWarning>::new());
+    }
+
+    #[test]
+    fn repository_and_model_repo_info_phase1_subset_roundtrip() {
+        let repository = RepositoryInfo {
+            repo_id: Some("Qwen/Qwen3-8B-GGUF".to_owned()),
+            revision_sha: Some("0123456789abcdef0123456789abcdef01234567".to_owned()),
+            publisher: Some("Qwen".to_owned()),
+            commit_date: Some(Timestamp::from_unix_millis(1_766_169_600_000)),
+            base_model: Some("Qwen3-8B".to_owned()),
+            signed_commit: None,
+        };
+        let value = serde_json::to_value(&repository).expect("serialize repository");
+        assert_eq!(value["repo_id"], json!("Qwen/Qwen3-8B-GGUF"));
+        assert!(value.get("signed_commit").is_none());
+        let roundtrip: RepositoryInfo =
+            serde_json::from_value(value).expect("deserialize repository");
+        assert_eq!(roundtrip, repository);
+
+        let repo_info = ModelRepoInfo {
+            repo_id: "Qwen/Qwen3-8B-GGUF".to_owned(),
+            revision_sha: Some("0123456789abcdef0123456789abcdef01234567".to_owned()),
+            last_modified: Some(Timestamp::from_unix_millis(1_766_169_600_000)),
+            gated: GatedState::NotGated,
+            private: false,
+            license: Some(LicenseInfo {
+                id: "apache-2.0".to_owned(),
+                name: None,
+                url: None,
+                gated: GatedState::NotGated,
+            }),
+            tags: vec!["gguf".to_owned()],
+            pipeline_tag: Some("text-generation".to_owned()),
+        };
+        let value = serde_json::to_value(&repo_info).expect("serialize repo info");
+        assert_eq!(value["gated"], json!("not_gated"));
+        assert_eq!(value["tags"], json!(["gguf"]));
+        assert!(value.get("library_name").is_none());
+        let roundtrip: ModelRepoInfo =
+            serde_json::from_value(value).expect("deserialize repo info");
+        assert_eq!(roundtrip, repo_info);
     }
 }

@@ -1,8 +1,10 @@
 //! Versioned v1 wire DTOs and explicit conversions from core domain types.
 //!
-//! `docs/INTERFACE_CONTRACTS.md` §5 and `docs/SYSTEM_COMPONENTS.md` §3: wire DTOs are
-//! separate structs from domain entities, with explicit conversion. Additive changes
-//! only within v1; unknown fields are ignored by serde defaults.
+//! `docs/INTERFACE_CONTRACTS.md` §5 and `docs/SYSTEM_COMPONENTS.md` §3: conversation,
+//! message and turn wire DTOs are separate structs from domain entities with explicit
+//! conversions; event payloads and selection/estimate/model-card contracts reuse core
+//! value types directly as shared vocabulary. Additive changes only within v1; unknown
+//! fields are ignored by serde defaults.
 
 use serde::{Deserialize, Serialize};
 

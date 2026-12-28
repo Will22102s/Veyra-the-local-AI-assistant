@@ -1,9 +1,13 @@
 //! Pairing message shapes (`INTERFACE_CONTRACTS` §5.5).
 //!
-//! Shapes only: cryptographic finalization (TLS suite, SPAKE2 group/transcript, token
-//! format) is pending spike S-2 and D-06; ADR-0010 remains Proposed. Validation here
-//! enforces format/length bounds so untrusted input cannot reach pairing state
-//! unchecked.
+//! Shapes only: no production pairing/TLS/authentication implementation or approved
+//! PAKE/TLS provider exists. S-2/WP-R3B investigation is complete (CONDITIONAL GO) and
+//! WP-R3C research (2026-12-27) is NO-GO for M6/production pairing on current evidence
+//! (CONDITIONAL GO only for the RFC 9382 P-256 research direction). D-06/D-21 remain
+//! OPEN, ADR-0010 remains Proposed, and cryptographic finalization (TLS suite, SPAKE2
+//! group/transcript, token format) and the WP-R3C DTO/validation/secret-hygiene
+//! hardening gaps remain gated. Validation here enforces only format/length/structural
+//! bounds so untrusted input cannot reach pairing state unchecked.
 
 use serde::{Deserialize, Serialize};
 

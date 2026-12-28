@@ -1,10 +1,11 @@
 //! Provisional `SQLite` connection management (`M1-04`).
 //!
 //! **Provisional plaintext store:** database at-rest encryption is **not** implemented.
-//! D-07 / ADR-0011 remain open, schema v1 is provisional and unfrozen, and no real user
-//! data may be stored until D-07 is decided. The passphrase-encrypted backup/export
-//! archive in [`crate::backup`] protects only archive files and is independent of
-//! database at-rest encryption.
+//! D-07 is conditionally approved (Option A `SQLCipher` direction, 2026-12-25) but **NOT
+//! closed**, ADR-0011 remains Proposed, schema v1 is provisional and unfrozen, and no real
+//! user data may be stored until D-07 conditions are closed and ADR-0011 is accepted. The
+//! passphrase-encrypted backup/export archive in [`crate::backup`] protects only archive
+//! files and is independent of database at-rest encryption.
 //!
 //! Concurrency baseline: a single `std::sync::Mutex`-guarded `rusqlite::Connection`.
 //! Synchronous helpers perform all SQL and the guard is never held across an `.await`;
@@ -22,9 +23,9 @@ use crate::migrations::apply_migrations;
 
 /// Provisional, unfrozen `SQLite` storage baseline.
 ///
-/// This type is **not** an encrypted store (D-07 open). Repositories use
-/// `std::sync::Mutex`-serialized synchronous `SQLite` calls and never hold the connection
-/// lock across an `.await`.
+/// This type is **not** an encrypted store (D-07 conditionally approved but not closed;
+/// schema v1 unfrozen). Repositories use `std::sync::Mutex`-serialized synchronous
+/// `SQLite` calls and never hold the connection lock across an `.await`.
 pub struct SqliteStorage {
     pub(crate) conn: Mutex<Connection>,
     pub(crate) clock: Arc<dyn Clock>,

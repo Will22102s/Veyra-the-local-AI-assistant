@@ -1,0 +1,164 @@
+{
+  "candidate": {
+    "source": "huggingface",
+    "repo_id": "Qwen/Qwen3-8B-GGUF",
+    "revision": "0123456789abcdef0123456789abcdef01234567",
+    "artifact_path": "model-Q4_K_M.gguf",
+    "role": "llm",
+    "format": "gguf",
+    "expected_size_bytes": 1024,
+    "expected_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "hash_source": "publisher_lfs"
+  },
+  "profile_id": "prof_00000000-0000-7000-8000-000000000001",
+  "target": {
+    "target": {
+      "kind": "host",
+      "id": "host_0123456789abcdef0123456789abcdef"
+    },
+    "hardware_profile_id": "hws_00000000-0000-7000-8000-000000000001",
+    "hardware_fingerprint": "fixture-fingerprint"
+  },
+  "model_name": "Qwen3 8B",
+  "display_name_after_install": "Qwen3 8B",
+  "repository": {
+    "repo_id": "Qwen/Qwen3-8B-GGUF",
+    "revision_sha": "0123456789abcdef0123456789abcdef01234567",
+    "publisher": "Qwen",
+    "commit_date": "2026-12-20T00:00:00.000Z",
+    "base_model": "Qwen3-8B",
+    "signed_commit": false
+  },
+  "intended_purpose": {
+    "role": "llm",
+    "task_fit": [
+      "chat",
+      "coding"
+    ],
+    "declared": true
+  },
+  "rating": {
+    "tier": "unrated",
+    "reasons": [
+      "Discovery-only candidate"
+    ],
+    "confidence": "unknown",
+    "breakdown": {
+      "components": [],
+      "notes": []
+    }
+  },
+  "capabilities": {
+    "streaming": true,
+    "tool_calling": {
+      "kind": "native",
+      "parallel": false
+    },
+    "reasoning": true,
+    "vision": false,
+    "languages": [
+      "en"
+    ],
+    "context_window": 32768,
+    "voice_support": false,
+    "quantizations": [
+      "Q4_K_M"
+    ]
+  },
+  "download": {
+    "bytes": 1073741824,
+    "source": "estimated_class",
+    "confidence": "medium"
+  },
+  "installed_storage": {
+    "min_bytes": 1073741824,
+    "max_bytes": 1127428915,
+    "source": "estimated_class",
+    "confidence": "medium"
+  },
+  "staging_peak": {
+    "bytes": 1127428915,
+    "source": "estimated_class",
+    "confidence": "medium"
+  },
+  "free_space_required": {
+    "bytes": 1181116006,
+    "source": "estimated_class",
+    "confidence": "medium"
+  },
+  "estimated_ram": {
+    "min_bytes": 4294967296,
+    "recommended_bytes": 5368709120,
+    "source": "estimated_class",
+    "confidence": "medium",
+    "basis": "weights + KV + overhead + OS reserve"
+  },
+  "estimated_vram": {
+    "source": "unknown",
+    "confidence": "unknown",
+    "basis": "unified memory on target; dedicated VRAM not applicable"
+  },
+  "unified_memory": true,
+  "context_window": {
+    "max_context_tokens": 32768,
+    "estimate_context_tokens": 8192
+  },
+  "runtime_compatibility": {
+    "adapters": [
+      "llama.cpp"
+    ],
+    "backends": [
+      "cpu",
+      "cuda"
+    ],
+    "required_version": "b13693"
+  },
+  "quantization": {
+    "format": "gguf",
+    "quantization": "Q4_K_M",
+    "bytes_per_parameter_hundredths": 450
+  },
+  "license": {
+    "id": "apache-2.0",
+    "name": "Apache License 2.0",
+    "url": "https://www.apache.org/licenses/LICENSE-2.0",
+    "gated": "not_gated"
+  },
+  "provenance": {
+    "hash_present": true,
+    "hash_source": "publisher_lfs",
+    "verified": false,
+    "source": "huggingface",
+    "warnings": [
+      "Not downloaded or verified yet"
+    ]
+  },
+  "fit": "tight",
+  "performance": {
+    "ttft_ms": {
+      "min": 200.0,
+      "max": 500.0
+    },
+    "decode_tokens_per_second": {
+      "min": 10.0,
+      "max": 20.0
+    },
+    "source": "estimated_class",
+    "confidence": "low",
+    "conditions": "CPU-only, Q4_K_M, batch=1"
+  },
+  "assumptions": [
+    {
+      "code": "kv_f16",
+      "message": "KV cache assumed F16"
+    }
+  ],
+  "warnings": [
+    {
+      "code": "unrated_discovery_only",
+      "message": "Discovery-only candidate has no recommendation rating"
+    }
+  ],
+  "estimator_version": "est-test-v1",
+  "computed_at": "2026-12-24T21:00:00.000Z"
+}

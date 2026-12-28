@@ -2,8 +2,8 @@
 //!
 //! This archive format is **independent of database at-rest encryption**: the live `SQLite`
 //! database, its WAL and the transient `VACUUM INTO` snapshot remain plaintext until D-07
-//! is decided. The archive protects only the exported archive file with a user-supplied
-//! passphrase.
+//! conditions are closed and ADR-0011 is accepted. The archive protects only the exported
+//! archive file with a user-supplied passphrase.
 //!
 //! A backup is a full database snapshot: inside the ciphertext it includes sensitive
 //! memory, conversations, settings and ephemeral tables (sessions/pairing metadata,
