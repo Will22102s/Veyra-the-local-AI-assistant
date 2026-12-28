@@ -1,6 +1,6 @@
 # Verbatim Upstream License Texts
 
-- **Status:** Maintained third-party license text archive (created 2026-12-25)
+- **Status:** Maintained third-party license text archive (created 2026-12-25; updated 2026-12-28 for WP-R6A `zbus-secret-service-keyring-store 2.0.0` — same MIT/Apache-2.0 texts)
 - **Index and obligations:** [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md)
 - **Related:** [NOTICE](../NOTICE), [LICENSE](../LICENSE), [docs/reviews/SECURITY_DECISIONS_APPROVAL_RECORD.md](../docs/reviews/SECURITY_DECISIONS_APPROVAL_RECORD.md)
 
@@ -33,8 +33,8 @@ its exact upstream files added here before distribution.
 | `windows-native-keyring-store/LICENSE-MIT` | `windows-native-keyring-store 1.1.0` (`LICENSE-MIT`) | MIT (Windows store-specific upstream copy) |
 | `apple-native-keyring-store/LICENSE-APACHE` | `apple-native-keyring-store 1.0.2` (`LICENSE-APACHE`) | Apache-2.0 |
 | `apple-native-keyring-store/LICENSE-MIT` | `apple-native-keyring-store 1.0.2` (`LICENSE-MIT`) | MIT |
-| `zbus-secret-service-keyring-store/LICENSE-APACHE` | `zbus-secret-service-keyring-store 1.0.1` (`LICENSE-APACHE`) | Apache-2.0 |
-| `zbus-secret-service-keyring-store/LICENSE-MIT` | `zbus-secret-service-keyring-store 1.0.1` (`LICENSE-MIT`) | MIT |
+| `zbus-secret-service-keyring-store/LICENSE-APACHE` | `zbus-secret-service-keyring-store 2.0.0` (`LICENSE-APACHE`; byte-identical to 1.0.1) | Apache-2.0 |
+| `zbus-secret-service-keyring-store/LICENSE-MIT` | `zbus-secret-service-keyring-store 2.0.0` (`LICENSE-MIT`; byte-identical to 1.0.1) | MIT |
 | `rustix/LICENSE-APACHE` | `rustix 1.1.7` (`LICENSE-APACHE`) | Apache-2.0 |
 | `rustix/LICENSE-Apache-2.0_WITH_LLVM-exception` | `rustix 1.1.7` (`LICENSE-Apache-2.0_WITH_LLVM-exception`) | Apache-2.0 WITH LLVM-exception alternative |
 | `rustix/LICENSE-MIT` | `rustix 1.1.7` (`LICENSE-MIT`) | MIT alternative |
@@ -44,6 +44,10 @@ The M1-06 files were copied verbatim from the cargo registry sources resolved in
 `windows-native-keyring-store`, `apple-native-keyring-store`,
 `zbus-secret-service-keyring-store`, and `rustix`); transitive crates are recorded in
 `Cargo.lock` and covered by the release notice-bundle process in `THIRD_PARTY_NOTICES.md`.
+WP-R6A (2026-12-28) re-verified the `zbus-secret-service-keyring-store 2.0.0` crate source
+and confirmed its `LICENSE-APACHE`/`LICENSE-MIT` files are byte-identical to the preserved
+1.0.1 files, so the checksums below remain unchanged; `secret-service 6.0.0` and `zbus 6.9.0`
+are transitive and recorded in `Cargo.lock` (MIT OR Apache-2.0 and MIT respectively).
 
 ## Integrity checksums (SHA-256, recorded 2026-12-25)
 

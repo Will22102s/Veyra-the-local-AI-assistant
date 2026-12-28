@@ -1,6 +1,6 @@
 # Veyra — Third-Party Notices and Licensing Information
 
-- **Status:** Maintained notice structure established 2026-12-25 (governance/compliance)
+- **Status:** Maintained notice structure established 2026-12-25 (governance/compliance); updated 2026-12-28 for WP-R6A (`zbus-secret-service-keyring-store 2.0.0` / `secret-service 6.0.0` / `zbus 6.9.0` security remediation)
 - **Related:** [LICENSE](LICENSE) (Apache-2.0), [NOTICE](NOTICE), [licenses/README.md](licenses/README.md), [docs/reviews/SECURITY_DECISIONS_APPROVAL_RECORD.md](docs/reviews/SECURITY_DECISIONS_APPROVAL_RECORD.md), [deny.toml](deny.toml)
 - **Decision context:** The owner conditionally approved D-07 (SQLCipher Community Edition
   direction) on 2026-12-25 subject to mandatory conditions. **SQLCipher is not yet enabled or
@@ -41,7 +41,7 @@
 | `keyring-core` | 1.0.0 (M1-06 keyring ecosystem; direct dependency) | MIT OR Apache-2.0 | copyright/permission/license text; verbatim `licenses/keyring-core/LICENSE-APACHE` and `LICENSE-MIT` |
 | `windows-native-keyring-store` | 1.1.0 (M1-06; Windows Credential Manager adapter) | MIT OR Apache-2.0 | verbatim `licenses/windows-native-keyring-store/LICENSE-APACHE` and `LICENSE-MIT` (store-specific upstream copies) |
 | `apple-native-keyring-store` | 1.0.2 (`keychain` feature; M1-06 macOS Keychain adapter) | MIT OR Apache-2.0 | verbatim `licenses/apple-native-keyring-store/LICENSE-APACHE` and `LICENSE-MIT` |
-| `zbus-secret-service-keyring-store` | 1.0.1 (`crypto-rust`; M1-06 Linux Secret Service adapter) | MIT OR Apache-2.0 | verbatim `licenses/zbus-secret-service-keyring-store/LICENSE-APACHE` and `LICENSE-MIT` |
+| `zbus-secret-service-keyring-store` | 2.0.0 (`crypto-rust`; M1-06/WP-R6A Linux Secret Service adapter; was 1.0.1) | MIT OR Apache-2.0 | verbatim `licenses/zbus-secret-service-keyring-store/LICENSE-APACHE` and `LICENSE-MIT` (identical upstream MIT/Apache-2.0 texts in 2.0.0; SHA-256 unchanged) |
 | `rustix` | 1.1.7 (M1-06 Unix directory-fd/permission operations) | Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT | verbatim `licenses/rustix/LICENSE-APACHE`, `LICENSE-Apache-2.0_WITH_LLVM-exception`, `LICENSE-MIT`; allowlist satisfied by the Apache-2.0/MIT alternatives |
 | Other third-party Rust crates | recorded in `Cargo.lock` | allowlisted permissive licenses per `deny.toml`; SQLCipher-only exception below | full notice inventory and license texts must be included for binary distributions; update when `Cargo.lock` or features change |
 
@@ -131,27 +131,40 @@ MPL-2.0 requires an explicit reviewed exception. When a new dependency or featur
 the change must update this notice index, the verbatim texts under `licenses/` where
 required, and `deny.toml`; CI must run `cargo deny check licenses`.
 
-## M1-06 platform secret-storage dependencies
+## M1-06/WP-R6A platform secret-storage dependencies
 
 M1-06 adds the maintained keyring-rs component crates directly so Veyra controls the native
 store per platform: `keyring-core 1.0.0`, `windows-native-keyring-store 1.1.0`
 (Credential Manager), `apple-native-keyring-store 1.0.2` with `keychain` (macOS Keychain),
-and `zbus-secret-service-keyring-store 1.0.1` with `crypto-rust` (Linux Secret Service),
-plus `rustix 1.1.7` for Linux/macOS directory-fd and permission operations. Direct crates
-carry `MIT OR Apache-2.0` (rustix also offers `Apache-2.0 WITH LLVM-exception` and
-`Apache-2.0`/`MIT` alternatives), already compatible with the `deny.toml` allowlist; no new
-license exception was added. The new `Cargo.lock` graph adds 71 packages in total (including
-transitive `zbus 5.19.0`, `secret-service 5.2.0`, `security-framework 3.7.0`, crypto and
-async dependencies); metadata audit found all license expressions allowlist-compatible
-(`MIT OR Apache-2.0`, `Apache-2.0 OR MIT`, `MIT`, and one `Unlicense OR MIT` satisfied by
-MIT). Verbatim upstream license texts for the direct keyring/rustix dependencies are
-preserved under `licenses/keyring-core/`, `licenses/windows-native-keyring-store/`,
-`licenses/apple-native-keyring-store/`, `licenses/zbus-secret-service-keyring-store/` and
-`licenses/rustix/`; `licenses/README.md` records provenance and SHA-256 checksums. Local
-`cargo deny check` on 2026-12-25 passed (`advisories ok, bans ok, licenses ok, sources ok`;
-expected duplicate-version informational warning only). The full lockfile-wide notice bundle
-for binary releases remains the release-checklist obligation described above. SQLCipher is
-not activated by these dependencies and D-07 remains conditionally approved / not closed.
+and `zbus-secret-service-keyring-store` with `crypto-rust` (Linux Secret Service), plus
+`rustix 1.1.7` for Linux/macOS directory-fd and permission operations. **WP-R6A (2026-12-28)
+upgraded `zbus-secret-service-keyring-store` from 1.0.1 to the published maintained 2.0.0
+release** to remediate `RUSTSEC-2026-0724` (zbus D-Bus unknown-header-field denial of
+service); 2.0.0 uses `secret-service 6.0.0` and `zbus 6.9.0` (patched `>= 6.9.0`) while
+retaining `keyring-core ^1` compatibility (pinned 1.0.0 unchanged) and the same
+`MIT OR Apache-2.0` license. Direct crates carry `MIT OR Apache-2.0` (rustix also offers
+`Apache-2.0 WITH LLVM-exception` and `Apache-2.0`/`MIT` alternatives), already compatible
+with the `deny.toml` allowlist; no new license exception was added. The current `Cargo.lock`
+graph contains 158 packages (M1-06's initial graph had 190; WP-R6A removed 39 old
+async-io/zbus-5/secret-service-5 packages and added 7 packages: `secret-service 6.0.0`,
+`zbus 6.9.0`, `zbus-secret-service-keyring-store 2.0.0`, `zbus_macros 6.9.0`,
+`zbus_utils 6.2.0`, `zocket 0.2.2`, `zruntime 0.2.5`); metadata audit found all selected
+license expressions allowlist-compatible (including `MIT`, `MIT OR Apache-2.0`, `Apache-2.0
+OR MIT`, `Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT`, `Unlicense OR MIT` satisfied
+by MIT, `MIT OR Apache-2.0 OR LGPL-2.1-or-later`, and `(MIT OR Apache-2.0) AND Unicode-3.0`;
+`cargo deny check licenses` passes with no new exception). Verbatim upstream license texts for the direct
+keyring/rustix dependencies are preserved under `licenses/keyring-core/`,
+`licenses/windows-native-keyring-store/`, `licenses/apple-native-keyring-store/`,
+`licenses/zbus-secret-service-keyring-store/` and `licenses/rustix/`; `licenses/README.md`
+records provenance and SHA-256 checksums. The 2.0.0 adapter's `LICENSE-APACHE` and
+`LICENSE-MIT` files are byte-identical to the preserved 1.0.1 texts (hashes unchanged).
+Local `cargo deny check` on 2026-12-28 (WP-R6A) passes with `advisories ok, bans ok,
+licenses ok, sources ok`; remaining informational warnings are the inactive SQLCipher
+exception, five unmatched global license allowances, and duplicate `windows-link`/
+`windows-sys` (the prior `syn` duplicate was removed with zbus 5). The full lockfile-wide
+notice bundle for binary releases remains the release-checklist obligation described above.
+SQLCipher is not activated by these dependencies and D-07 remains conditionally approved /
+not closed.
 
 ## Maintenance
 

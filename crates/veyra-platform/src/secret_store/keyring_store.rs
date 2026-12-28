@@ -697,6 +697,56 @@ mod tests {
             Err(PlatformError::Invalid(_))
         ));
     }
+
+    #[cfg(feature = "keychain")]
+    #[test]
+    fn mock_native_store_isolates_distinct_keys() {
+        let mock = keyring_core::mock::Store::new().expect("mock store");
+        let store = OsKeychainSecretStore::from_store("com.veyra.host.test.isolation", mock)
+            .expect("injected store");
+        let first_key = SecretKey::parse("first_key").expect("first key");
+        let second_key = SecretKey::parse("second_key").expect("second key");
+        store
+            .set(&first_key, &SecretBytes::new(b"first-value".to_vec()))
+            .expect("set first");
+        assert!(store.get(&second_key).expect("get second").is_none());
+        store
+            .set(&second_key, &SecretBytes::new(b"second-value".to_vec()))
+            .expect("set second");
+        assert_eq!(
+            store
+                .get(&first_key)
+                .expect("get first")
+                .expect("first present")
+                .expose_secret(),
+            b"first-value"
+        );
+        assert_eq!(
+            store
+                .get(&second_key)
+                .expect("get second")
+                .expect("second present")
+                .expose_secret(),
+            b"second-value"
+        );
+        store.delete(&first_key).expect("delete first");
+        assert!(store.get(&first_key).expect("get deleted first").is_none());
+        assert_eq!(
+            store
+                .get(&second_key)
+                .expect("get second after first delete")
+                .expect("second remains")
+                .expose_secret(),
+            b"second-value"
+        );
+        store.delete(&second_key).expect("delete second");
+        assert!(
+            store
+                .get(&second_key)
+                .expect("get deleted second")
+                .is_none()
+        );
+    }
 }
 
 #[cfg(all(test, not(feature = "keychain")))]

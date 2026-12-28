@@ -198,7 +198,9 @@ fn os_keychain_real_integration_round_trip() {
     let service = format!("com.veyra.host.test.{}", std::process::id());
     let store = OsKeychainSecretStore::with_service(&service).expect("OS keychain store");
     let key = SecretKey::parse("integration_test").expect("key");
+    let other_key = SecretKey::parse("integration_test_other").expect("other key");
     let _ = store.delete(&key);
+    let _ = store.delete(&other_key);
     store
         .set(
             &key,
@@ -212,6 +214,29 @@ fn os_keychain_real_integration_round_trip() {
             .expect("present")
             .expose_secret(),
         b"veYra-integration-secret"
+    );
+    assert!(store.get(&other_key).expect("get other").is_none());
+    store
+        .set(
+            &other_key,
+            &SecretBytes::new(b"veYra-integration-other".to_vec()),
+        )
+        .expect("set other");
+    assert_eq!(
+        store
+            .get(&key)
+            .expect("get first")
+            .expect("present")
+            .expose_secret(),
+        b"veYra-integration-secret"
+    );
+    assert_eq!(
+        store
+            .get(&other_key)
+            .expect("get other")
+            .expect("present")
+            .expose_secret(),
+        b"veYra-integration-other"
     );
     store
         .set(
@@ -227,6 +252,24 @@ fn os_keychain_real_integration_round_trip() {
             .expose_secret(),
         b"veYra-integration-replacement"
     );
+    assert_eq!(
+        store
+            .get(&other_key)
+            .expect("get other after replace")
+            .expect("present")
+            .expose_secret(),
+        b"veYra-integration-other"
+    );
     store.delete(&key).expect("delete");
     assert!(store.get(&key).expect("get deleted").is_none());
+    assert_eq!(
+        store
+            .get(&other_key)
+            .expect("get other after delete")
+            .expect("present")
+            .expose_secret(),
+        b"veYra-integration-other"
+    );
+    store.delete(&other_key).expect("delete other");
+    assert!(store.get(&other_key).expect("get deleted other").is_none());
 }

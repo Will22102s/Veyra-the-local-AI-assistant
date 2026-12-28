@@ -338,20 +338,27 @@ milestone. `sqlcipher` remains gated by S-3/D-07 (ADR-0011; ADR-0019).
 | `keyring-core` | 1.0.0 (`keychain` feature) | `veyra-platform` | Cross-platform keyring API; direct component selection (keyring-rs README recommends this for apps controlling stores) |
 | `windows-native-keyring-store` | 1.1.0 (`keychain` feature; Windows target) | `veyra-platform` | Windows Credential Manager generic credentials; explicit `persistence = "local"` and `/` target delimiter |
 | `apple-native-keyring-store` | 1.0.2 (`keychain` feature; macOS target, `keychain`) | `veyra-platform` | macOS login/User Keychain Services integration |
-| `zbus-secret-service-keyring-store` | 1.0.1 (`keychain` feature; Linux/other Unix target, `crypto-rust`) | `veyra-platform` | Linux Secret Service via D-Bus/zbus; pure-Rust crypto feature, no native libdbus linkage |
+| `zbus-secret-service-keyring-store` | 2.0.0 (`keychain` feature; Linux/other Unix target, `crypto-rust`) | `veyra-platform` | Linux Secret Service via D-Bus/zbus 6; pure-Rust crypto feature, no native libdbus linkage; WP-R6A upgrade for `RUSTSEC-2026-0724` |
 | `rustix` | 1.1.7 (`fs`, `process`; Linux/macOS target) | `veyra-platform` | Safe Unix directory-fd (`openat`/`linkat`/`renameat`/`unlinkat`), `O_NOFOLLOW`/`O_NONBLOCK`, euid and permission checks for M1-06 fallback |
 
 M1-06 adds the keyring-rs component crates directly instead of the `keyring` 4.2.0 wrapper so
 Windows can request local (non-roaming) Credential Manager persistence; the direct components
-are those locked by the audited `keyring` 4.2.0 candidate. The change adds 71 packages to
-`Cargo.lock` (including transitive `zbus 5.19.0`, `secret-service 5.2.0`,
-`security-framework 3.7.0`, crypto/async helpers); all selected license expressions are
+are those locked by the audited `keyring` 4.2.0 candidate. The initial M1-06 change added 71
+packages to `Cargo.lock` (including then-current transitive `zbus 5.19.0`, `secret-service
+5.2.0`, `security-framework 3.7.0`, crypto/async helpers); **WP-R6A (2026-12-28) upgraded
+`zbus-secret-service-keyring-store` to the published maintained 2.0.0 release, resolving
+`secret-service 6.0.0` and `zbus 6.9.0` (patched for `RUSTSEC-2026-0724`) while keeping
+`keyring-core 1.0.0`**. The current lockfile has 158 packages (39 old async-io/zbus-5/
+secret-service-5 packages removed; 7 packages added); all selected license expressions are
 allowlist-compatible (MIT/Apache/ISC; rustix's `Apache-2.0 WITH LLVM-exception` OR branch is
-satisfied by Apache-2.0/MIT), no new `deny.toml` exception was added, and
-`cargo deny check` passed on 2026-12-25. Direct license texts/provenance are in
-`licenses/` and `THIRD_PARTY_NOTICES.md`. MSRVs of the added dependencies are ≤1.95 and
-compile checks passed for Linux, Windows, and macOS targets (native Windows/macOS runtime
-evidence remains open).
+satisfied by Apache-2.0/MIT), no new `deny.toml` exception was added, and `cargo deny check`
+passed on 2026-12-28 (`advisories ok, bans ok, licenses ok, sources ok`; informational
+unmatched SQLCipher exception/allowance and `windows-link`/`windows-sys` duplicate warnings
+remain). Direct license texts/provenance are in `licenses/` and `THIRD_PARTY_NOTICES.md`.
+MSRVs of the added dependencies are ≤1.95 (zbus/secret-service/adapter 1.89, zocket/zruntime
+1.88, keyring-core 1.85, Windows/macOS stores 1.88/1.85) and compile checks passed for Linux,
+Windows (`x86_64-pc-windows-msvc`), and macOS (`aarch64-apple-darwin`) targets; native
+Windows/macOS runtime evidence remains open.
 
 `rusqlite`, `chacha20poly1305`, `argon2`, `zeroize`, `tempfile` (runtime) and `getrandom` are now actually consumed by `veyra-storage` and resolved in `Cargo.lock` (WP-R2). No `sqlcipher` feature/dependency and no `StorageCipher` implementation exist (pending D-07/M7-01).
 
