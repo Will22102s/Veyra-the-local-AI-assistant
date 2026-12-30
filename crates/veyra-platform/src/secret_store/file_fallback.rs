@@ -813,6 +813,7 @@ fn open_existing_root(root: &Path) -> Result<File, PlatformError> {
         Err(error) if error == Errno::LOOP || error == Errno::NOTDIR => {
             Err(PlatformError::Invalid(UNSAFE_PATH_REASON.to_owned()))
         }
+        Err(Errno::ACCESS) => Err(PlatformError::Invalid(UNSAFE_PERMISSIONS_REASON.to_owned())),
         Err(_) => Err(PlatformError::Io(FILE_READ_FAILED_REASON.to_owned())),
     }
 }
