@@ -1,6 +1,6 @@
 # Veyra — Third-Party Notices and Licensing Information
 
-- **Status:** Maintained notice structure established 2026-12-25 (governance/compliance); updated 2026-12-28 for WP-R6A (`zbus-secret-service-keyring-store 2.0.0` / `secret-service 6.0.0` / `zbus 6.9.0` security remediation)
+- **Status:** Maintained notice structure established 2026-12-25 (governance/compliance); updated 2026-12-28 for WP-R6A (`zbus-secret-service-keyring-store 2.0.0` / `secret-service 6.0.0` / `zbus 6.9.0` security remediation) and WP-R8 (direct `windows-sys 0.61.2` dependency for feature-gated Windows secret-store ACL/reparse hardening)
 - **Related:** [LICENSE](LICENSE) (Apache-2.0), [NOTICE](NOTICE), [licenses/README.md](licenses/README.md), [docs/reviews/SECURITY_DECISIONS_APPROVAL_RECORD.md](docs/reviews/SECURITY_DECISIONS_APPROVAL_RECORD.md), [deny.toml](deny.toml)
 - **Decision context:** The owner conditionally approved D-07 (SQLCipher Community Edition
   direction) on 2026-12-25 subject to mandatory conditions. **SQLCipher is not yet enabled or
@@ -43,6 +43,7 @@
 | `apple-native-keyring-store` | 1.0.2 (`keychain` feature; M1-06 macOS Keychain adapter) | MIT OR Apache-2.0 | verbatim `licenses/apple-native-keyring-store/LICENSE-APACHE` and `LICENSE-MIT` |
 | `zbus-secret-service-keyring-store` | 2.0.0 (`crypto-rust`; M1-06/WP-R6A Linux Secret Service adapter; was 1.0.1) | MIT OR Apache-2.0 | verbatim `licenses/zbus-secret-service-keyring-store/LICENSE-APACHE` and `LICENSE-MIT` (identical upstream MIT/Apache-2.0 texts in 2.0.0; SHA-256 unchanged) |
 | `rustix` | 1.1.7 (M1-06 Unix directory-fd/permission operations) | Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT | verbatim `licenses/rustix/LICENSE-APACHE`, `LICENSE-Apache-2.0_WITH_LLVM-exception`, `LICENSE-MIT`; allowlist satisfied by the Apache-2.0/MIT alternatives |
+| `windows-sys` | 0.61.2 (WP-R8 direct dependency; feature-gated Windows ACL/DACL/reparse FFI; already in the locked graph transitively) | MIT OR Apache-2.0 | verbatim `licenses/windows-sys/LICENSE-APACHE` and `LICENSE-MIT` (MIT — Copyright (c) Microsoft Corporation) |
 | Other third-party Rust crates | recorded in `Cargo.lock` | allowlisted permissive licenses per `deny.toml`; SQLCipher-only exception below | full notice inventory and license texts must be included for binary distributions; update when `Cargo.lock` or features change |
 
 ## SQLCipher Community Edition integration — prepared notices (effective when D-07 is activated)
@@ -152,11 +153,14 @@ async-io/zbus-5/secret-service-5 packages and added 7 packages: `secret-service 
 license expressions allowlist-compatible (including `MIT`, `MIT OR Apache-2.0`, `Apache-2.0
 OR MIT`, `Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT`, `Unlicense OR MIT` satisfied
 by MIT, `MIT OR Apache-2.0 OR LGPL-2.1-or-later`, and `(MIT OR Apache-2.0) AND Unicode-3.0`;
-`cargo deny check licenses` passes with no new exception). Verbatim upstream license texts for the direct
-keyring/rustix dependencies are preserved under `licenses/keyring-core/`,
+`cargo deny check licenses` passes with no new exception). WP-R8 added `windows-sys 0.61.2`
+as a direct dependency for the feature-gated Windows fallback hardening module; it was
+already present in the locked graph, so no new package or license exception was added.
+Verbatim upstream license texts for the direct keyring/rustix/windows-sys
+dependencies are preserved under `licenses/keyring-core/`,
 `licenses/windows-native-keyring-store/`, `licenses/apple-native-keyring-store/`,
-`licenses/zbus-secret-service-keyring-store/` and `licenses/rustix/`; `licenses/README.md`
-records provenance and SHA-256 checksums. The 2.0.0 adapter's `LICENSE-APACHE` and
+`licenses/zbus-secret-service-keyring-store/`, `licenses/rustix/` and (WP-R8)
+`licenses/windows-sys/`; `licenses/README.md` records provenance and SHA-256 checksums. The 2.0.0 adapter's `LICENSE-APACHE` and
 `LICENSE-MIT` files are byte-identical to the preserved 1.0.1 texts (hashes unchanged).
 Local `cargo deny check` on 2026-12-28 (WP-R6A) passes with `advisories ok, bans ok,
 licenses ok, sources ok`; remaining informational warnings are the inactive SQLCipher

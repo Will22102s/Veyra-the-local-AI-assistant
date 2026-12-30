@@ -7,9 +7,14 @@ use veyra_core::testing::InMemorySecretStore;
 use veyra_platform::secret_store::MAX_SECRET_BYTES;
 #[cfg(feature = "keychain")]
 use veyra_platform::secret_store::OsKeychainSecretStore;
+#[cfg(any(
+    target_os = "linux",
+    target_os = "macos",
+    not(all(target_os = "windows", feature = "windows-file-fallback"))
+))]
+use veyra_platform::secret_store::{FileFallbackSecretStore, SecretPassphrase};
 use veyra_platform::secret_store::{
-    FileFallbackSecretStore, OS_SECURE_STORAGE_UNAVAILABLE_REASON, SecretPassphrase,
-    select_secret_store_with_probe,
+    OS_SECURE_STORAGE_UNAVAILABLE_REASON, select_secret_store_with_probe,
 };
 
 #[allow(clippy::expect_used)]
@@ -97,7 +102,11 @@ fn file_fallback_satisfies_shared_contract_and_reopens() {
     );
 }
 
-#[cfg(not(any(target_os = "linux", target_os = "macos")))]
+#[cfg(not(any(
+    target_os = "linux",
+    target_os = "macos",
+    all(target_os = "windows", feature = "windows-file-fallback")
+)))]
 #[test]
 fn file_fallback_fails_closed_on_platforms_without_owner_only_acl_handling() {
     let dir = tempfile::tempdir().expect("tempdir");
@@ -272,4 +281,69 @@ fn os_keychain_real_integration_round_trip() {
     );
     store.delete(&other_key).expect("delete other");
     assert!(store.get(&other_key).expect("get deleted other").is_none());
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+fn macos_extended_acl_is_rejected_on_root_and_key_files() {
+    use std::process::Command;
+
+    let dir = tempfile::tempdir().expect("tempdir");
+    let root = dir.path().join("secrets");
+    let store = FileFallbackSecretStore::create(
+        &root,
+        SecretPassphrase::new("correct horse battery staple").expect("passphrase"),
+    )
+    .expect("create fallback");
+    let key = SecretKey::parse("host_identity").expect("key");
+    store
+        .set(&key, &SecretBytes::new(b"acl-secret".to_vec()))
+        .expect("set");
+    let key_file = std::fs::read_dir(&root)
+        .expect("read root")
+        .map(|entry| entry.expect("entry").path())
+        .find(|path| {
+            path.extension()
+                .and_then(|extension| extension.to_str())
+                .is_some_and(|extension| extension.eq_ignore_ascii_case("vkey"))
+        })
+        .expect("key file");
+    let status = Command::new("/bin/chmod")
+        .args([
+            "+a",
+            "everyone deny delete",
+            key_file.to_str().expect("utf8 key path"),
+        ])
+        .status()
+        .expect("chmod +a key");
+    assert!(status.success());
+    assert!(matches!(store.get(&key), Err(PlatformError::Invalid(_))));
+    assert!(matches!(
+        store.set(&key, &SecretBytes::new(b"replacement".to_vec())),
+        Err(PlatformError::Invalid(_))
+    ));
+    assert!(matches!(store.delete(&key), Err(PlatformError::Invalid(_))));
+
+    let acl_root = dir.path().join("secrets-root-acl");
+    let _root_store = FileFallbackSecretStore::create(
+        &acl_root,
+        SecretPassphrase::new("correct horse battery staple").expect("passphrase"),
+    )
+    .expect("create root");
+    let status = Command::new("/bin/chmod")
+        .args([
+            "+a",
+            "everyone deny list",
+            acl_root.to_str().expect("utf8 root path"),
+        ])
+        .status()
+        .expect("chmod +a root");
+    assert!(status.success());
+    assert!(matches!(
+        FileFallbackSecretStore::open(
+            &acl_root,
+            SecretPassphrase::new("correct horse battery staple").expect("passphrase")
+        ),
+        Err(PlatformError::Invalid(_))
+    ));
 }

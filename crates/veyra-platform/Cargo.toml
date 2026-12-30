@@ -18,6 +18,10 @@ keychain = [
     "dep:apple-native-keyring-store",
     "dep:zbus-secret-service-keyring-store",
 ]
+# WP-R8: Windows passphrase file fallback implementation is compiled and
+# exercised only when this non-default feature is enabled, and remains disabled
+# by default until native Windows 11 runtime verification exists.
+windows-file-fallback = ["dep:argon2", "dep:chacha20poly1305", "dep:sha2", "dep:windows-sys"]
 
 [dependencies]
 getrandom = { workspace = true }
@@ -36,7 +40,11 @@ rustix = { workspace = true }
 sha2 = { workspace = true }
 
 [target.'cfg(target_os = "windows")'.dependencies]
+argon2 = { workspace = true, optional = true }
+chacha20poly1305 = { workspace = true, optional = true }
+sha2 = { workspace = true, optional = true }
 windows-native-keyring-store = { workspace = true, optional = true }
+windows-sys = { workspace = true, optional = true }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 apple-native-keyring-store = { workspace = true, optional = true }

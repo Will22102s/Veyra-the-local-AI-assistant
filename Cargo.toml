@@ -54,6 +54,15 @@ windows-native-keyring-store = "=1.1.0"
 apple-native-keyring-store = { version = "=1.0.2", features = ["keychain"] }
 zbus-secret-service-keyring-store = { version = "=2.0.0", features = ["crypto-rust"] }
 rustix = { version = "1.1.7", features = ["fs", "process"] }
+# WP-R8 Windows file-fallback hardening (owner-only DACL/reparse checks; already
+# present transitively via keyring/tracing/tempfile; direct use for audited ACL FFI).
+windows-sys = { version = "=0.61.2", features = [
+    "Win32_Foundation",
+    "Win32_Security",
+    "Win32_Security_Authorization",
+    "Win32_Storage_FileSystem",
+    "Win32_System_Threading",
+] }
 
 [workspace.lints.rust]
 unsafe_code = "deny"

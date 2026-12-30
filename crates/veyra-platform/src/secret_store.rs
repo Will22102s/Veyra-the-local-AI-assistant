@@ -86,7 +86,12 @@ impl SecretPassphrase {
         Ok(Self(passphrase))
     }
 
-    #[cfg(any(target_os = "linux", target_os = "macos", test))]
+    #[cfg(any(
+        target_os = "linux",
+        target_os = "macos",
+        all(target_os = "windows", feature = "windows-file-fallback"),
+        test
+    ))]
     pub(crate) fn as_bytes(&self) -> &[u8] {
         self.0.as_bytes()
     }

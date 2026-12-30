@@ -1,6 +1,6 @@
 # Verbatim Upstream License Texts
 
-- **Status:** Maintained third-party license text archive (created 2026-12-25; updated 2026-12-28 for WP-R6A `zbus-secret-service-keyring-store 2.0.0` — same MIT/Apache-2.0 texts)
+- **Status:** Maintained third-party license text archive (created 2026-12-25; updated 2026-12-28 for WP-R6A `zbus-secret-service-keyring-store 2.0.0` and WP-R8 direct `windows-sys 0.61.2` hardening dependency)
 - **Index and obligations:** [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md)
 - **Related:** [NOTICE](../NOTICE), [LICENSE](../LICENSE), [docs/reviews/SECURITY_DECISIONS_APPROVAL_RECORD.md](../docs/reviews/SECURITY_DECISIONS_APPROVAL_RECORD.md)
 
@@ -38,6 +38,8 @@ its exact upstream files added here before distribution.
 | `rustix/LICENSE-APACHE` | `rustix 1.1.7` (`LICENSE-APACHE`) | Apache-2.0 |
 | `rustix/LICENSE-Apache-2.0_WITH_LLVM-exception` | `rustix 1.1.7` (`LICENSE-Apache-2.0_WITH_LLVM-exception`) | Apache-2.0 WITH LLVM-exception alternative |
 | `rustix/LICENSE-MIT` | `rustix 1.1.7` (`LICENSE-MIT`) | MIT alternative |
+| `windows-sys/LICENSE-APACHE` | `windows-sys 0.61.2` (`license-apache-2.0`) | Apache-2.0; WP-R8 direct Windows ACL/reparse FFI dependency (already transitively locked) |
+| `windows-sys/LICENSE-MIT` | `windows-sys 0.61.2` (`license-mit`) | MIT — Copyright (c) Microsoft Corporation; WP-R8 direct Windows ACL/reparse FFI dependency |
 
 The M1-06 files were copied verbatim from the cargo registry sources resolved in
 `Cargo.lock` for the platform secret-storage dependency set (`keyring-core`,
@@ -48,6 +50,9 @@ WP-R6A (2026-12-28) re-verified the `zbus-secret-service-keyring-store 2.0.0` cr
 and confirmed its `LICENSE-APACHE`/`LICENSE-MIT` files are byte-identical to the preserved
 1.0.1 files, so the checksums below remain unchanged; `secret-service 6.0.0` and `zbus 6.9.0`
 are transitive and recorded in `Cargo.lock` (MIT OR Apache-2.0 and MIT respectively).
+WP-R8 (2026-12-28) added `windows-sys 0.61.2` as a direct dependency for the feature-gated
+Windows ACL/DACL/reparse hardening module; its verbatim upstream `license-apache-2.0` and
+`license-mit` files were copied from the locked crate source and indexed below.
 
 ## Integrity checksums (SHA-256, recorded 2026-12-25)
 
@@ -71,6 +76,8 @@ c50e49cbc9917204c7e1d9c046342069e839c4947ef8c6027d23a3184ae73706  licenses/windo
 a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2  licenses/rustix/LICENSE-APACHE
 268872b9816f90fd8e85db5a28d33f8150ebb8dd016653fb39ef1f94f2686bc5  licenses/rustix/LICENSE-Apache-2.0_WITH_LLVM-exception
 23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3  licenses/rustix/LICENSE-MIT
+c16f8dcf1a368b83be78d826ea23de4079fe1b4469a0ab9ee20563f37ff3d44b  licenses/windows-sys/LICENSE-APACHE
+c2cfccb812fe482101a8f04597dfc5a9991a6b2748266c47ac91b6a5aae15383  licenses/windows-sys/LICENSE-MIT
 ```
 
 When dependencies or versions change, replace these files with the exact upstream files for

@@ -26,15 +26,23 @@
 //! `0700` directory / `0600` file modes), bounded reads and same-directory
 //! temp-file publication. New metadata is published with `linkat(2)` so concurrent
 //! `create` calls cannot clobber each other; per-key updates use `renameat(2)` and
-//! are last-writer-wins. Callers must supply a root path whose ancestor directories
-//! are owner-controlled (the store verifies the final directory and every file it
-//! opens/creates, but does not audit ancestor ACLs or symlinks).
+//! are last-writer-wins. On macOS, an audited `acl_get_fd_np` check rejects any
+//! extended ACL on the root directory and every opened/created file, failing closed
+//! when ACL state cannot be verified. Callers must supply a root path whose ancestor
+//! directories are owner-controlled (the store verifies the final directory and
+//! every file it opens/creates, but does not audit ancestor ACLs or symlinks).
 //!
-//! Windows and other non-Linux/macOS targets are intentionally fail-closed pending
-//! owner-only ACL/reparse-point hardening (Credential Manager is the primary
-//! Windows mechanism; this is a recorded D-15 condition). macOS extended ACLs are
-//! likewise not inspected by the POSIX mode check and remain an explicit
-//! condition/M7 native-evidence item.
+//! On Windows, the passphrase-wrapped fallback is compiled only with the non-default
+//! `windows-file-fallback` feature and remains fail-closed (`Unsupported`) by default
+//! until native Windows 11 runtime verification is recorded. The feature-gated
+//! implementation requires a local fixed NTFS volume, rejects reparse points and
+//! unsafe path forms, bounds the root path so fixed store file names fit within
+//! `MAX_PATH`, requires an existing parent directory on `create` (missing ancestors
+//! are not created), creates objects with a protected owner-only DACL, verifies
+//! owner/DACL on every opened/created handle, and uses handle-based renames/deletes.
+//! Other non-Linux/macOS/Windows targets remain fail-closed. Windows Credential
+//! Manager is the primary Windows mechanism. Native Windows/macOS runtime evidence
+//! remains an explicit D-15/M1-06/M7 condition.
 //!
 //! Rollback of a previously valid ciphertext file is not cryptographically
 //! prevented; D-22 host identity checks/M6 flows must detect identity mismatches.
@@ -42,6 +50,7 @@
 //! backups (D-22 identity restoration is distinct from data restoration).
 
 use std::fmt;
+#[cfg(not(all(target_os = "windows", feature = "windows-file-fallback")))]
 use std::path::Path;
 
 use veyra_core::error::PlatformError;
@@ -49,6 +58,13 @@ use veyra_core::ports::{SecretBytes, SecretKey, SecretStore, SecretStoreCapabili
 
 use super::SecretPassphrase;
 
+#[cfg(all(target_os = "windows", feature = "windows-file-fallback"))]
+mod windows;
+#[cfg(any(test, all(target_os = "windows", feature = "windows-file-fallback")))]
+mod windows_path;
+
+#[cfg(all(target_os = "windows", feature = "windows-file-fallback"))]
+use std::fs::File;
 #[cfg(any(target_os = "linux", target_os = "macos"))]
 use std::fs::{DirBuilder, File};
 #[cfg(any(target_os = "linux", target_os = "macos"))]
@@ -56,101 +72,282 @@ use std::io::{Read as _, Write as _};
 #[cfg(any(target_os = "linux", target_os = "macos"))]
 use std::os::unix::fs::{DirBuilderExt as _, MetadataExt as _};
 
-#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[cfg(any(
+    target_os = "linux",
+    target_os = "macos",
+    all(target_os = "windows", feature = "windows-file-fallback")
+))]
 use argon2::{Algorithm, Argon2, Params, Version};
-#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[cfg(any(
+    target_os = "linux",
+    target_os = "macos",
+    all(target_os = "windows", feature = "windows-file-fallback")
+))]
 use chacha20poly1305::aead::{Aead, Payload};
-#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[cfg(any(
+    target_os = "linux",
+    target_os = "macos",
+    all(target_os = "windows", feature = "windows-file-fallback")
+))]
 use chacha20poly1305::{KeyInit, XChaCha20Poly1305, XNonce};
 #[cfg(any(target_os = "linux", target_os = "macos"))]
 use rustix::fs::{AtFlags, Dir, Mode, OFlags};
 #[cfg(any(target_os = "linux", target_os = "macos"))]
 use rustix::io::Errno;
-#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[cfg(any(
+    target_os = "linux",
+    target_os = "macos",
+    all(target_os = "windows", feature = "windows-file-fallback")
+))]
 use sha2::{Digest as _, Sha256};
-#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[cfg(any(
+    target_os = "linux",
+    target_os = "macos",
+    all(target_os = "windows", feature = "windows-file-fallback")
+))]
 use zeroize::{Zeroize as _, Zeroizing};
 
-#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[cfg(any(
+    target_os = "linux",
+    target_os = "macos",
+    all(target_os = "windows", feature = "windows-file-fallback")
+))]
 use super::MAX_SECRET_BYTES;
-#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[cfg(any(
+    target_os = "linux",
+    target_os = "macos",
+    all(target_os = "windows", feature = "windows-file-fallback")
+))]
 use crate::secure_random::SecureRandom;
 
-#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[cfg(any(
+    target_os = "linux",
+    target_os = "macos",
+    all(target_os = "windows", feature = "windows-file-fallback")
+))]
 const META_MAGIC: &[u8; 8] = b"VYRSMET1";
-#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[cfg(any(
+    target_os = "linux",
+    target_os = "macos",
+    all(target_os = "windows", feature = "windows-file-fallback")
+))]
 const FILE_MAGIC: &[u8; 8] = b"VYRKEY01";
-#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[cfg(any(
+    target_os = "linux",
+    target_os = "macos",
+    all(target_os = "windows", feature = "windows-file-fallback")
+))]
 const FORMAT_VERSION: u8 = 1;
-#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[cfg(any(
+    target_os = "linux",
+    target_os = "macos",
+    all(target_os = "windows", feature = "windows-file-fallback")
+))]
 const CIPHER_XCHACHA20_POLY1305: u8 = 1;
-#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[cfg(any(
+    target_os = "linux",
+    target_os = "macos",
+    all(target_os = "windows", feature = "windows-file-fallback")
+))]
 const KDF_ARGON2ID_V13: u8 = 1;
-#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[cfg(any(
+    target_os = "linux",
+    target_os = "macos",
+    all(target_os = "windows", feature = "windows-file-fallback")
+))]
 const KDF_PROFILE_BASELINE_V1: u8 = 1;
-#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[cfg(any(
+    target_os = "linux",
+    target_os = "macos",
+    all(target_os = "windows", feature = "windows-file-fallback")
+))]
 const ARGON2_M_COST_KIB: u32 = 65_536;
-#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[cfg(any(
+    target_os = "linux",
+    target_os = "macos",
+    all(target_os = "windows", feature = "windows-file-fallback")
+))]
 const ARGON2_T_COST: u32 = 3;
-#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[cfg(any(
+    target_os = "linux",
+    target_os = "macos",
+    all(target_os = "windows", feature = "windows-file-fallback")
+))]
 const ARGON2_P_COST: u32 = 1;
-#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[cfg(any(
+    target_os = "linux",
+    target_os = "macos",
+    all(target_os = "windows", feature = "windows-file-fallback")
+))]
 const SALT_LEN: usize = 16;
-#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[cfg(any(
+    target_os = "linux",
+    target_os = "macos",
+    all(target_os = "windows", feature = "windows-file-fallback")
+))]
 const NONCE_LEN: usize = 24;
-#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[cfg(any(
+    target_os = "linux",
+    target_os = "macos",
+    all(target_os = "windows", feature = "windows-file-fallback")
+))]
 const STORE_ID_LEN: usize = 16;
-#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[cfg(any(
+    target_os = "linux",
+    target_os = "macos",
+    all(target_os = "windows", feature = "windows-file-fallback")
+))]
 const MASTER_KEY_LEN: usize = 32;
-#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[cfg(any(
+    target_os = "linux",
+    target_os = "macos",
+    all(target_os = "windows", feature = "windows-file-fallback")
+))]
 const DEK_LEN: usize = 32;
-#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[cfg(any(
+    target_os = "linux",
+    target_os = "macos",
+    all(target_os = "windows", feature = "windows-file-fallback")
+))]
 const TAG_LEN: usize = 16;
-#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[cfg(any(
+    target_os = "linux",
+    target_os = "macos",
+    all(target_os = "windows", feature = "windows-file-fallback")
+))]
 const META_HEADER_LEN: usize = 8 + 1 + 1 + 1 + 1 + 1 + 4 + 4 + 4 + SALT_LEN + NONCE_LEN + 4;
-#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[cfg(any(
+    target_os = "linux",
+    target_os = "macos",
+    all(target_os = "windows", feature = "windows-file-fallback")
+))]
 const META_PLAINTEXT_LEN: usize = STORE_ID_LEN + MASTER_KEY_LEN;
-#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[cfg(any(
+    target_os = "linux",
+    target_os = "macos",
+    all(target_os = "windows", feature = "windows-file-fallback")
+))]
 const META_FILE_LEN: usize = META_HEADER_LEN + META_PLAINTEXT_LEN + TAG_LEN;
-#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[cfg(any(
+    target_os = "linux",
+    target_os = "macos",
+    all(target_os = "windows", feature = "windows-file-fallback")
+))]
 const FILE_PREFIX_LEN: usize = 8 + 1 + 1 + 1 + 4 + NONCE_LEN;
-#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[cfg(any(
+    target_os = "linux",
+    target_os = "macos",
+    all(target_os = "windows", feature = "windows-file-fallback")
+))]
 const FILE_HEADER_LEN: usize = FILE_PREFIX_LEN + DEK_LEN + TAG_LEN + NONCE_LEN;
-#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[cfg(any(
+    target_os = "linux",
+    target_os = "macos",
+    all(target_os = "windows", feature = "windows-file-fallback")
+))]
 const FILE_OVERHEAD: usize = FILE_HEADER_LEN + TAG_LEN;
-#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[cfg(any(
+    target_os = "linux",
+    target_os = "macos",
+    all(target_os = "windows", feature = "windows-file-fallback")
+))]
 const MAX_FILE_LEN: usize = FILE_OVERHEAD + MAX_SECRET_BYTES;
-#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[cfg(any(
+    target_os = "linux",
+    target_os = "macos",
+    all(target_os = "windows", feature = "windows-file-fallback")
+))]
 const META_FILE_NAME: &str = "store.meta";
-#[cfg(not(any(target_os = "linux", target_os = "macos")))]
-const UNSUPPORTED_PLATFORM_REASON: &str = "passphrase-wrapped file fallback is not enabled on this platform until owner-only ACL hardening is implemented";
-#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[cfg(not(any(
+    target_os = "linux",
+    target_os = "macos",
+    all(target_os = "windows", feature = "windows-file-fallback")
+)))]
+const UNSUPPORTED_PLATFORM_REASON: &str =
+    "passphrase-wrapped file fallback is not enabled on this platform";
+#[cfg(any(
+    target_os = "linux",
+    target_os = "macos",
+    all(target_os = "windows", feature = "windows-file-fallback")
+))]
 const AUTH_FAILED_REASON: &str = "secret store file is invalid or authentication failed";
-#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[cfg(any(
+    target_os = "linux",
+    target_os = "macos",
+    all(target_os = "windows", feature = "windows-file-fallback")
+))]
 const UNSAFE_PATH_REASON: &str = "secret store path is unsafe";
-#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[cfg(any(
+    target_os = "linux",
+    target_os = "macos",
+    all(target_os = "windows", feature = "windows-file-fallback")
+))]
 const UNSAFE_PERMISSIONS_REASON: &str = "secret store permissions are not owner-only";
-#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[cfg(any(
+    target_os = "linux",
+    target_os = "macos",
+    all(target_os = "windows", feature = "windows-file-fallback")
+))]
 const FILE_READ_FAILED_REASON: &str = "secret store file read failed";
-#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[cfg(any(
+    target_os = "linux",
+    target_os = "macos",
+    all(target_os = "windows", feature = "windows-file-fallback")
+))]
 const FILE_WRITE_FAILED_REASON: &str = "secret store file operation failed";
-#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[cfg(any(
+    target_os = "linux",
+    target_os = "macos",
+    all(target_os = "windows", feature = "windows-file-fallback")
+))]
 const NOT_INITIALIZED_REASON: &str = "secret store is not initialized";
-#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[cfg(any(
+    target_os = "linux",
+    target_os = "macos",
+    all(target_os = "windows", feature = "windows-file-fallback")
+))]
 const NOT_EMPTY_REASON: &str = "secret store directory is not empty";
-#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[cfg(any(
+    target_os = "linux",
+    target_os = "macos",
+    all(target_os = "windows", feature = "windows-file-fallback")
+))]
 const ENTRY_EXISTS_REASON: &str = "secret store entry already exists";
-#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[cfg(any(
+    target_os = "linux",
+    target_os = "macos",
+    all(target_os = "windows", feature = "windows-file-fallback")
+))]
 const CRYPTO_FAILED_REASON: &str = "secret store cryptographic operation failed";
-#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[cfg(any(
+    target_os = "linux",
+    target_os = "macos",
+    all(target_os = "windows", feature = "windows-file-fallback")
+))]
 const SECURE_RANDOM_REASON: &str = "secure random is unavailable";
-#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[cfg(any(
+    target_os = "linux",
+    target_os = "macos",
+    all(target_os = "windows", feature = "windows-file-fallback")
+))]
 const META_AAD_DOMAIN: &[u8] = b"veyra-secret-store-meta-v1\0";
-#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[cfg(any(
+    target_os = "linux",
+    target_os = "macos",
+    all(target_os = "windows", feature = "windows-file-fallback")
+))]
 const FILE_DEK_AAD_DOMAIN: &[u8] = b"veyra-secret-store-dek-v1\0";
-#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[cfg(any(
+    target_os = "linux",
+    target_os = "macos",
+    all(target_os = "windows", feature = "windows-file-fallback")
+))]
 const FILE_VALUE_AAD_DOMAIN: &[u8] = b"veyra-secret-store-value-v1\0";
-#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[cfg(any(
+    target_os = "linux",
+    target_os = "macos",
+    all(target_os = "windows", feature = "windows-file-fallback")
+))]
 const HEX: &[u8; 16] = b"0123456789abcdef";
 
 /// Passphrase-protected file fallback for the approved D-15 policy.
@@ -160,13 +357,31 @@ const HEX: &[u8; 16] = b"0123456789abcdef";
 /// unwrap/wrap and is not retained inside the store. The unlocked in-memory store
 /// holds only the wrapped-metadata-derived master key and store identifier.
 pub struct FileFallbackSecretStore {
-    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    #[cfg(any(
+        target_os = "linux",
+        target_os = "macos",
+        all(target_os = "windows", feature = "windows-file-fallback")
+    ))]
     root_dir: File,
-    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    #[cfg(all(target_os = "windows", feature = "windows-file-fallback"))]
+    root_path: std::path::PathBuf,
+    #[cfg(any(
+        target_os = "linux",
+        target_os = "macos",
+        all(target_os = "windows", feature = "windows-file-fallback")
+    ))]
     store_id: [u8; STORE_ID_LEN],
-    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    #[cfg(any(
+        target_os = "linux",
+        target_os = "macos",
+        all(target_os = "windows", feature = "windows-file-fallback")
+    ))]
     master_key: Zeroizing<[u8; MASTER_KEY_LEN]>,
-    #[cfg(not(any(target_os = "linux", target_os = "macos")))]
+    #[cfg(not(any(
+        target_os = "linux",
+        target_os = "macos",
+        all(target_os = "windows", feature = "windows-file-fallback")
+    )))]
     _private: (),
 }
 
@@ -221,7 +436,11 @@ impl FileFallbackSecretStore {
     ///
     /// Always returns [`PlatformError::Unsupported`] on platforms where the
     /// owner-only file fallback is not enabled.
-    #[cfg(not(any(target_os = "linux", target_os = "macos")))]
+    #[cfg(not(any(
+        target_os = "linux",
+        target_os = "macos",
+        all(target_os = "windows", feature = "windows-file-fallback")
+    )))]
     pub fn create(
         _root: impl AsRef<Path>,
         _passphrase: SecretPassphrase,
@@ -279,7 +498,11 @@ impl FileFallbackSecretStore {
     ///
     /// Always returns [`PlatformError::Unsupported`] on platforms where the
     /// owner-only file fallback is not enabled.
-    #[cfg(not(any(target_os = "linux", target_os = "macos")))]
+    #[cfg(not(any(
+        target_os = "linux",
+        target_os = "macos",
+        all(target_os = "windows", feature = "windows-file-fallback")
+    )))]
     pub fn open(
         _root: impl AsRef<Path>,
         _passphrase: SecretPassphrase,
@@ -358,11 +581,19 @@ impl FileFallbackSecretStore {
 
 impl SecretStore for FileFallbackSecretStore {
     fn get(&self, key: &SecretKey) -> Result<Option<SecretBytes>, PlatformError> {
-        #[cfg(any(target_os = "linux", target_os = "macos"))]
+        #[cfg(any(
+            target_os = "linux",
+            target_os = "macos",
+            all(target_os = "windows", feature = "windows-file-fallback")
+        ))]
         {
             self.get_inner(key)
         }
-        #[cfg(not(any(target_os = "linux", target_os = "macos")))]
+        #[cfg(not(any(
+            target_os = "linux",
+            target_os = "macos",
+            all(target_os = "windows", feature = "windows-file-fallback")
+        )))]
         {
             let _ = key;
             Err(PlatformError::Unsupported(
@@ -372,11 +603,19 @@ impl SecretStore for FileFallbackSecretStore {
     }
 
     fn set(&self, key: &SecretKey, value: &SecretBytes) -> Result<(), PlatformError> {
-        #[cfg(any(target_os = "linux", target_os = "macos"))]
+        #[cfg(any(
+            target_os = "linux",
+            target_os = "macos",
+            all(target_os = "windows", feature = "windows-file-fallback")
+        ))]
         {
             self.set_inner(key, value)
         }
-        #[cfg(not(any(target_os = "linux", target_os = "macos")))]
+        #[cfg(not(any(
+            target_os = "linux",
+            target_os = "macos",
+            all(target_os = "windows", feature = "windows-file-fallback")
+        )))]
         {
             let _ = (key, value);
             Err(PlatformError::Unsupported(
@@ -386,11 +625,19 @@ impl SecretStore for FileFallbackSecretStore {
     }
 
     fn delete(&self, key: &SecretKey) -> Result<(), PlatformError> {
-        #[cfg(any(target_os = "linux", target_os = "macos"))]
+        #[cfg(any(
+            target_os = "linux",
+            target_os = "macos",
+            all(target_os = "windows", feature = "windows-file-fallback")
+        ))]
         {
             self.delete_inner(key)
         }
-        #[cfg(not(any(target_os = "linux", target_os = "macos")))]
+        #[cfg(not(any(
+            target_os = "linux",
+            target_os = "macos",
+            all(target_os = "windows", feature = "windows-file-fallback")
+        )))]
         {
             let _ = key;
             Err(PlatformError::Unsupported(
@@ -400,18 +647,30 @@ impl SecretStore for FileFallbackSecretStore {
     }
 
     fn capability(&self) -> SecretStoreCapability {
-        #[cfg(any(target_os = "linux", target_os = "macos"))]
+        #[cfg(any(
+            target_os = "linux",
+            target_os = "macos",
+            all(target_os = "windows", feature = "windows-file-fallback")
+        ))]
         {
             SecretStoreCapability::FileFallback
         }
-        #[cfg(not(any(target_os = "linux", target_os = "macos")))]
+        #[cfg(not(any(
+            target_os = "linux",
+            target_os = "macos",
+            all(target_os = "windows", feature = "windows-file-fallback")
+        )))]
         {
             SecretStoreCapability::None
         }
     }
 }
 
-#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[cfg(any(
+    target_os = "linux",
+    target_os = "macos",
+    all(target_os = "windows", feature = "windows-file-fallback")
+))]
 enum ReadFailure {
     NotFound,
     UnsafePath,
@@ -420,7 +679,11 @@ enum ReadFailure {
     Io,
 }
 
-#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[cfg(any(
+    target_os = "linux",
+    target_os = "macos",
+    all(target_os = "windows", feature = "windows-file-fallback")
+))]
 impl ReadFailure {
     fn into_platform(self) -> PlatformError {
         match self {
@@ -432,12 +695,20 @@ impl ReadFailure {
     }
 }
 
-#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[cfg(any(
+    target_os = "linux",
+    target_os = "macos",
+    all(target_os = "windows", feature = "windows-file-fallback")
+))]
 fn auth_error() -> PlatformError {
     PlatformError::Io(AUTH_FAILED_REASON.to_owned())
 }
 
-#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[cfg(any(
+    target_os = "linux",
+    target_os = "macos",
+    all(target_os = "windows", feature = "windows-file-fallback")
+))]
 fn crypto_error() -> PlatformError {
     PlatformError::Io(CRYPTO_FAILED_REASON.to_owned())
 }
@@ -458,6 +729,38 @@ fn validate_root_path(root: &Path) -> Result<(), PlatformError> {
     Ok(())
 }
 
+#[cfg(target_os = "macos")]
+#[allow(unsafe_code)]
+fn verify_no_extended_acl(file: &File) -> Result<(), ReadFailure> {
+    use std::ffi::{c_int, c_void};
+    use std::os::fd::AsRawFd as _;
+
+    unsafe extern "C" {
+        fn acl_get_fd_np(fd: c_int, acl_type: c_int) -> *mut c_void;
+        fn acl_free(acl: *mut c_void) -> c_int;
+    }
+    // From Apple's <sys/acl.h>: the only ACL type macOS supports for files.
+    const ACL_TYPE_EXTENDED: c_int = 0x0000_0100;
+
+    // SAFETY: `file.as_raw_fd()` is a valid open descriptor for the duration of
+    // the call. `acl_get_fd_np` returns either null (with errno) or an allocated
+    // ACL handle; no borrowed pointers escape this block.
+    let acl = unsafe { acl_get_fd_np(file.as_raw_fd(), ACL_TYPE_EXTENDED) };
+    if acl.is_null() {
+        let error = std::io::Error::last_os_error();
+        // Apple documents ENOENT when the object has no extended ACL. Every
+        // other failure is treated as "cannot verify" and fails closed.
+        if error.kind() == std::io::ErrorKind::NotFound {
+            return Ok(());
+        }
+        return Err(ReadFailure::Io);
+    }
+    // SAFETY: `acl` is a non-null handle returned by `acl_get_fd_np`; it is
+    // freed exactly once and its return value is ignored.
+    let _ = unsafe { acl_free(acl) };
+    Err(ReadFailure::UnsafePermissions)
+}
+
 #[cfg(any(target_os = "linux", target_os = "macos"))]
 fn validate_root_file(file: &File) -> Result<(), ReadFailure> {
     let metadata = file.metadata().map_err(|_| ReadFailure::Io)?;
@@ -470,6 +773,8 @@ fn validate_root_file(file: &File) -> Result<(), ReadFailure> {
     if metadata.mode() & 0o7777 != 0o700 {
         return Err(ReadFailure::UnsafePermissions);
     }
+    #[cfg(target_os = "macos")]
+    verify_no_extended_acl(file)?;
     Ok(())
 }
 
@@ -485,6 +790,8 @@ fn validate_regular_file(file: &File) -> Result<(), ReadFailure> {
     if metadata.mode() & 0o7777 != 0o600 {
         return Err(ReadFailure::UnsafePermissions);
     }
+    #[cfg(target_os = "macos")]
+    verify_no_extended_acl(file)?;
     Ok(())
 }
 
@@ -602,6 +909,12 @@ fn write_atomic(root: &File, target: &str, bytes: &[u8]) -> Result<(), PlatformE
         let _ = rustix::fs::unlinkat(root, &temp_name, AtFlags::empty());
         return Err(PlatformError::Io(FILE_WRITE_FAILED_REASON.to_owned()));
     }
+    #[cfg(target_os = "macos")]
+    if verify_no_extended_acl(&file).is_err() {
+        drop(file);
+        let _ = rustix::fs::unlinkat(root, &temp_name, AtFlags::empty());
+        return Err(PlatformError::Invalid(UNSAFE_PERMISSIONS_REASON.to_owned()));
+    }
     drop(file);
     if rustix::fs::renameat(root, &temp_name, root, target).is_err() {
         let _ = rustix::fs::unlinkat(root, &temp_name, AtFlags::empty());
@@ -619,6 +932,12 @@ fn write_new_atomic(root: &File, target: &str, bytes: &[u8]) -> Result<(), Platf
         drop(file);
         let _ = rustix::fs::unlinkat(root, &temp_name, AtFlags::empty());
         return Err(PlatformError::Io(FILE_WRITE_FAILED_REASON.to_owned()));
+    }
+    #[cfg(target_os = "macos")]
+    if verify_no_extended_acl(&file).is_err() {
+        drop(file);
+        let _ = rustix::fs::unlinkat(root, &temp_name, AtFlags::empty());
+        return Err(PlatformError::Invalid(UNSAFE_PERMISSIONS_REASON.to_owned()));
     }
     drop(file);
     match rustix::fs::linkat(root, &temp_name, root, target, AtFlags::empty()) {
@@ -668,6 +987,12 @@ fn create_temp_file(root: &File) -> Result<(String, File), PlatformError> {
                     let _ = rustix::fs::unlinkat(root, &temp_name, AtFlags::empty());
                     return Err(PlatformError::Invalid(UNSAFE_PERMISSIONS_REASON.to_owned()));
                 }
+                #[cfg(target_os = "macos")]
+                if verify_no_extended_acl(&file).is_err() {
+                    drop(file);
+                    let _ = rustix::fs::unlinkat(root, &temp_name, AtFlags::empty());
+                    return Err(PlatformError::Invalid(UNSAFE_PERMISSIONS_REASON.to_owned()));
+                }
                 return Ok((temp_name, file));
             }
             Err(Errno::EXIST) => {}
@@ -680,21 +1005,33 @@ fn create_temp_file(root: &File) -> Result<(String, File), PlatformError> {
     Err(PlatformError::Io(FILE_WRITE_FAILED_REASON.to_owned()))
 }
 
-#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[cfg(any(
+    target_os = "linux",
+    target_os = "macos",
+    all(target_os = "windows", feature = "windows-file-fallback")
+))]
 fn fill_random(destination: &mut [u8]) -> Result<(), PlatformError> {
     SecureRandom::new()
         .fill(destination)
         .map_err(|_| PlatformError::Unavailable(SECURE_RANDOM_REASON.to_owned()))
 }
 
-#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[cfg(any(
+    target_os = "linux",
+    target_os = "macos",
+    all(target_os = "windows", feature = "windows-file-fallback")
+))]
 fn random_array<const N: usize>() -> Result<[u8; N], PlatformError> {
     let mut bytes = [0_u8; N];
     fill_random(&mut bytes)?;
     Ok(bytes)
 }
 
-#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[cfg(any(
+    target_os = "linux",
+    target_os = "macos",
+    all(target_os = "windows", feature = "windows-file-fallback")
+))]
 fn hex_encode(bytes: &[u8]) -> String {
     let mut output = String::with_capacity(bytes.len() * 2);
     for &byte in bytes {
@@ -704,7 +1041,11 @@ fn hex_encode(bytes: &[u8]) -> String {
     output
 }
 
-#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[cfg(any(
+    target_os = "linux",
+    target_os = "macos",
+    all(target_os = "windows", feature = "windows-file-fallback")
+))]
 fn secret_file_name(key: &SecretKey) -> String {
     let digest = Sha256::digest(key.as_str().as_bytes());
     let mut name = String::with_capacity(4 + digest.len() * 2 + 5);
@@ -714,7 +1055,11 @@ fn secret_file_name(key: &SecretKey) -> String {
     name
 }
 
-#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[cfg(any(
+    target_os = "linux",
+    target_os = "macos",
+    all(target_os = "windows", feature = "windows-file-fallback")
+))]
 fn derive_kek(
     passphrase: &SecretPassphrase,
     salt: &[u8; SALT_LEN],
@@ -729,7 +1074,11 @@ fn derive_kek(
     Ok(key)
 }
 
-#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[cfg(any(
+    target_os = "linux",
+    target_os = "macos",
+    all(target_os = "windows", feature = "windows-file-fallback")
+))]
 fn build_file_aad(
     domain: &[u8],
     store_id: &[u8; STORE_ID_LEN],
@@ -746,13 +1095,21 @@ fn build_file_aad(
     aad
 }
 
-#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[cfg(any(
+    target_os = "linux",
+    target_os = "macos",
+    all(target_os = "windows", feature = "windows-file-fallback")
+))]
 struct MetaHeader {
     salt: [u8; SALT_LEN],
     nonce: [u8; NONCE_LEN],
 }
 
-#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[cfg(any(
+    target_os = "linux",
+    target_os = "macos",
+    all(target_os = "windows", feature = "windows-file-fallback")
+))]
 impl MetaHeader {
     fn encode(&self) -> [u8; META_HEADER_LEN] {
         let mut bytes = [0_u8; META_HEADER_LEN];
@@ -804,7 +1161,11 @@ impl MetaHeader {
     }
 }
 
-#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[cfg(any(
+    target_os = "linux",
+    target_os = "macos",
+    all(target_os = "windows", feature = "windows-file-fallback")
+))]
 fn wrap_metadata(
     passphrase: &SecretPassphrase,
     store_id: &[u8; STORE_ID_LEN],
@@ -843,7 +1204,11 @@ fn wrap_metadata(
     Ok(output)
 }
 
-#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[cfg(any(
+    target_os = "linux",
+    target_os = "macos",
+    all(target_os = "windows", feature = "windows-file-fallback")
+))]
 fn unwrap_metadata(
     bytes: &[u8],
     passphrase: &SecretPassphrase,
@@ -881,13 +1246,21 @@ fn unwrap_metadata(
     Ok((store_id, master_key))
 }
 
-#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[cfg(any(
+    target_os = "linux",
+    target_os = "macos",
+    all(target_os = "windows", feature = "windows-file-fallback")
+))]
 struct FilePrefix {
     secret_len: usize,
     wrap_nonce: [u8; NONCE_LEN],
 }
 
-#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[cfg(any(
+    target_os = "linux",
+    target_os = "macos",
+    all(target_os = "windows", feature = "windows-file-fallback")
+))]
 impl FilePrefix {
     fn encode(&self) -> [u8; FILE_PREFIX_LEN] {
         let mut bytes = [0_u8; FILE_PREFIX_LEN];
@@ -928,7 +1301,11 @@ impl FilePrefix {
     }
 }
 
-#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[cfg(any(
+    target_os = "linux",
+    target_os = "macos",
+    all(target_os = "windows", feature = "windows-file-fallback")
+))]
 fn wrap_secret(
     store_id: &[u8; STORE_ID_LEN],
     master_key: &[u8; MASTER_KEY_LEN],
@@ -981,7 +1358,11 @@ fn wrap_secret(
     Ok(output)
 }
 
-#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[cfg(any(
+    target_os = "linux",
+    target_os = "macos",
+    all(target_os = "windows", feature = "windows-file-fallback")
+))]
 fn unwrap_secret(
     store_id: &[u8; STORE_ID_LEN],
     master_key: &[u8; MASTER_KEY_LEN],
