@@ -1,8 +1,8 @@
 # Veyra — Roadmap
 
-- **Status:** Phase 0 baseline; phase order/scope owner-approved via D-03/D-23 (2026-12-24); implementation status reconciled by WP-R5 (2026-12-27) and WP-R8E platform secret-storage status reconciliation (2026-12-30): M1/M2 PARTIAL/NOT COMPLETE, Wave 1A NOT READY for exit per WP-R4; WP-R8B/C/D follow-up verified (`zbus 6.10.0`, native macOS 15 ACL test; macOS Keychain integration and native Windows 11 runtime remain unverified); WP-R9A (2026-12-30) added the documentation-only cross-phase security assessment program (no assessment completed; proposed gates await owner approval; no new authorization)
-- **Date:** 2026-12-24 (updated 2026-12-27; WP-R9A program added 2026-12-30; WP-R8E platform status reconciled 2026-12-30)
-- **Related:** [PRODUCT_SCOPE.md](PRODUCT_SCOPE.md), [PHASE_0_READINESS.md](PHASE_0_READINESS.md), [PHASE_1_BACKLOG.md](PHASE_1_BACKLOG.md), [NON_GOALS.md](NON_GOALS.md), [SECURITY_ASSESSMENT_PLAN.md](SECURITY_ASSESSMENT_PLAN.md)
+- **Status:** Phase 0 baseline; phase order/scope owner-approved via D-03/D-23 (2026-12-24); implementation status reconciled by WP-R5 (2026-12-27) and WP-R8E platform secret-storage status reconciliation (2026-12-30): M1/M2 PARTIAL/NOT COMPLETE, Wave 1A NOT READY for exit per WP-R4; WP-R8B/C/D follow-up verified (`zbus 6.10.0`, native macOS 15 ACL test; macOS Keychain integration and native Windows 11 runtime remain unverified); WP-R9A (2026-12-30) added the documentation-only cross-phase security assessment program (no assessment completed; proposed gates await owner approval; no new authorization); WP-UX1 (2026-12-30) added documentation-only cross-platform UX/UI design principles and future planning direction (no implementation, decision, framework selection or phase authorization)
+- **Date:** 2026-12-24 (updated 2026-12-27; WP-R9A program added 2026-12-30; WP-R8E platform status reconciled 2026-12-30; WP-UX1 UX design principles added 2026-12-30)
+- **Related:** [PRODUCT_SCOPE.md](PRODUCT_SCOPE.md), [PHASE_0_READINESS.md](PHASE_0_READINESS.md), [PHASE_1_BACKLOG.md](PHASE_1_BACKLOG.md), [NON_GOALS.md](NON_GOALS.md), [SECURITY_ASSESSMENT_PLAN.md](SECURITY_ASSESSMENT_PLAN.md), [UX_DESIGN_PRINCIPLES.md](UX_DESIGN_PRINCIPLES.md)
 
 The roadmap is a dependency-ordered plan, not a schedule commitment. A phase starts only when
 its entry conditions are met and ends only when its exit criteria are verified.
@@ -177,6 +177,15 @@ license acceptance and storage management; memory v1 (local embeddings/keyword, 
 edit/delete); optional STT/TTS model selection and independent voice settings (voice
 pipeline/adapters per D-16). Quick Panel and Quick Invoke remain Phase 4.
 
+**Future UX planning (WP-UX1, documentation-only; not implementation authorization):**
+[UX_DESIGN_PRINCIPLES.md](UX_DESIGN_PRINCIPLES.md) records cross-platform interaction
+principles for the desktop experience: progressive onboarding and disclosure; clear
+navigation and workspace/host context; model lifecycle states and user-visible feedback;
+asynchronous task progress, cancellation and recovery; accessibility and keyboard
+interaction; coherent motion and microinteraction behavior; and UX resilience testing.
+D-08 remains unresolved, no UI framework is selected by this planning note, and these
+expectations do not expand Phase 2 scope or authorization.
+
 **Exit:** desktop client builds and runs on all three OSes (developer builds; signing,
 notarization and distribution packaging are Phase 3); onboarding/selection flow works with
 both selection modes and never bypasses validation or confirmation; cards expose all required
@@ -200,6 +209,13 @@ voice input/output where platform permissions allow (no background wake word; au
 per D-19), offline reading cache, reconnect/resume polish, packaging/signing/notarization,
 WCAG 2.2 AA pass. Mobile notifications are local/foreground only in the initial product (no
 FCM/APNs/cloud push).
+
+**Future UX planning (WP-UX1, documentation-only; not implementation authorization):**
+[UX_DESIGN_PRINCIPLES.md](UX_DESIGN_PRINCIPLES.md) records cross-platform interaction
+principles for mobile clients: touch ergonomics and appropriately sized targets; rotation
+and foldable layouts; permission-denied and permission-revoked behavior; interruption
+recovery; offline operation and reconnection; and reduced-motion and accessibility support.
+These are future quality expectations, not active Phase 3 commitments or authorization.
 
 **Exit:** both mobile clients pair, chat, stream, resume and manage devices; onboarding/
 selection works with accessible alternatives; voice input/output independently usable where
@@ -232,6 +248,18 @@ appearance, idle/interactive animations, happy/bored/curious/thinking/working st
 processing, grammar correction, clipboard assistance, cross-device content transfers and
 other permission-controlled productivity actions.
 
+**Future UX/product concepts (WP-UX1, documentation-only; not implementation
+authorization):** optional floating or docked Companion presentation; contextual
+quick-action palette; state-driven animation for idle, thinking, working, completion,
+approval and error states; separate customization of appearance, voice identity/style and
+assistant personality; user controls for visibility and animation; permission-gated
+productivity actions; and preview and confirmation before consequential file or system
+actions. Appearance, voice and personality must remain independently configurable.
+Companions must not receive privileged access to the engine, files or operating system;
+their actions must go through the host's authorization and validation mechanisms. These are
+future product concepts requiring owner approval and their existing Phase 5 gates, not
+active commitments; D-08 and all other decision states remain unchanged.
+
 **Exit:** companions can be fully disabled without affecting core functionality; companion
 has no privileged engine access; all productivity actions flow through the permission model;
 assets have documented licenses.
@@ -252,6 +280,24 @@ Every phase must pass the completion checklist in [AGENTS.md](../AGENTS.md) and 
 engineering gates in [ENGINEERING_CONVENTIONS.md](ENGINEERING_CONVENTIONS.md):
 tests/verification evidence, documentation sync, ADR updates, Obsidian sync, Graphify refresh
 when code exists, status update and an honest completion report.
+
+### Cross-phase UX quality requirements
+
+[UX_DESIGN_PRINCIPLES.md](UX_DESIGN_PRINCIPLES.md) defines the documentation-only (WP-UX1,
+2026-12-30) cross-platform UX/UI and frontend/backend interaction principles, including the
+UX resilience test matrix. Progressive UX, accessibility, clear state feedback and
+security/resilience regression testing are cross-phase quality expectations for future
+client surfaces.
+
+- **No implementation or phase authorization is created.** These are future quality
+  expectations, not active milestone commitments; Phase 1 scope, status and milestone
+  authorization are unchanged, no new phase is created, and Phase 2/3/5 concepts require
+  owner approval and their existing gates.
+- D-08 remains unresolved and no UI framework is selected; existing host/client
+  architecture, ADRs, decision states (including D-06/D-07/D-21/D-11) and the Free/Pro
+  boundary are unchanged.
+- Host-authoritative authorization, typed contracts, workspace/device isolation and
+  security/resilience review remain mandatory wherever future interfaces are implemented.
 
 ### Cross-phase security assessment program
 
