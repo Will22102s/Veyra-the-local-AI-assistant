@@ -293,3 +293,39 @@ Documentation links were checked and Graphify/Obsidian synchronized (see §8).
   evidence** (deferred, not replaced, required before M6/D-06/D-21 closure), or a separately
   authorized owner-approved package to close M1-06 Windows ACL hardening and native evidence
   conditions. Do not begin Wave 1B/M4–M7 or M1-04 schema freeze without their gates.
+
+---
+
+## 10. Subsequent-verification addendum (2026-12-30, WP-R8E)
+
+*This addendum records later evidence without altering the M1-06 implementation snapshot
+above.*
+
+- **WP-R8 (2026-12-28; commits `4f1d8db1e40f3f3e376d8eb7ca7a7668f8114041` and
+  `ba5c4f14ea6df2efd7558bf7a3852be62b4b6f8f`)** delivered the Windows feature-gated owner-only
+  DACL/reparse/path/safe-file hardening and macOS extended-ACL verification described in
+  [WP_R8_M1_06_PLATFORM_SECRET_STORAGE_CLOSURE_REPORT.md](WP_R8_M1_06_PLATFORM_SECRET_STORAGE_CLOSURE_REPORT.md).
+- **WP-R8B (2026-12-30, `5135c28639f6c7d47234f7f367ba7c8288575361`, `Cargo.lock` only)**
+  superseded the historical `zbus 6.9.0` advisory-remediation baseline with `zbus 6.10.0`
+  (`zbus_macros 6.10.0`, `zbus_utils 6.2.1`; `zocket 0.3.0`/`zruntime 0.3.1` added while
+  compatible older versions remain), removing `RUSTSEC-2026-0740` from the active graph;
+  `cargo deny check` passes, and Linux dual-toolchain plus real Linux Secret Service
+  round-trip validation passed.
+- **WP-R8C (2026-12-30; test-only diagnostic branch `diagnostic/macos-root-directory-acl`,
+  `c5afc802e1820a9f71439c444ec335998f7e12ee`, unmerged)** confirmed root ACL attachment and
+  `acl_get_file()` retrieval while protected root `open()` returned `EACCES` before a
+  descriptor existed; the protected key-file ACL path worked.
+- **WP-R8D (2026-12-30; `a3cea3accde27ffc9ab3eeab773feda2f6f2d391`, merged by PR #1 as
+  `26503a893b5c065f82b831ff2c425f0dd8949221`)** maps `Errno::ACCESS` in `open_existing_root()`
+  to `PlatformError::Invalid(UNSAFE_PERMISSIONS_REASON)` while preserving fail-closed
+  descriptor ACL validation and existing error mappings. Branch CI run #10 (`52695300023`)
+  and post-merge CI run #12 (`52723911801`) succeeded; native macOS 15 log confirms
+  `macos_extended_acl_is_rejected_on_root_and_key_files ... ok` (`6 passed; 0 failed;
+  1 ignored`; ignored test = `os_keychain_real_integration_round_trip`).
+- **Updated status:** M1-06 remains **COMPLETE WITH CONDITIONS**, not fully closed; native
+  macOS 15 ACL test **VERIFIED**; native macOS Keychain integration **NOT YET VERIFIED**;
+  native Windows 11 runtime **NOT YET VERIFIED** (`windows-2025` proxy is not Windows 11);
+  Windows file fallback **DISABLED BY DEFAULT**; M6-02 unlock/passphrase UX **OUTSTANDING**;
+  **M1 and M2 remain NOT complete**. Decisions, gates, schema v1 unfrozen status, ADR states
+  and authorization are unchanged. See
+  [WP_R8E_PLATFORM_SECRET_STORAGE_STATUS_RECONCILIATION_REPORT.md](WP_R8E_PLATFORM_SECRET_STORAGE_STATUS_RECONCILIATION_REPORT.md).

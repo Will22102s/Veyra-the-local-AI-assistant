@@ -396,3 +396,23 @@ Ignored local checkpoint:
 ```
 
 No staging, commit, push, reset, clean, stash, or destructive Git operation occurred. `git diff --cached --name-only` is empty; `git diff --check` exit 0.
+
+---
+
+## 16. Subsequent-verification addendum (2026-12-30, WP-R8E)
+
+*This addendum records later dependency-state changes without altering the WP-R6A snapshot
+above.*
+
+- The `zbus 6.9.0` version recorded in this report is **historical** and was superseded by
+  **WP-R8B** (2026-12-30, commit `5135c28639f6c7d47234f7f367ba7c8288575361`, `Cargo.lock`
+  only): `zbus` was updated to `6.10.0` with `zbus_macros 6.10.0` and `zbus_utils 6.2.1`;
+  `zocket 0.3.0` and `zruntime 0.3.1` were added while compatible older versions remain;
+  `RUSTSEC-2026-0740` was removed from the active graph; `cargo deny check` passes
+  (`advisories ok, bans ok, licenses ok, sources ok`; non-fatal warnings include the inactive
+  `sqlcipher-src@421.0.0` exception, five unmatched license allowances, and duplicate
+  `windows-link`/`windows-sys`/`zocket`/`zruntime`). `zbus-secret-service-keyring-store 2.0.0`
+  and `secret-service 6.0.0` remain unchanged; real Linux Secret Service round-trip passed.
+- This does not change the WP-R6A remediation history, decision states, gates or milestone
+  status. See
+  [WP_R8E_PLATFORM_SECRET_STORAGE_STATUS_RECONCILIATION_REPORT.md](WP_R8E_PLATFORM_SECRET_STORAGE_STATUS_RECONCILIATION_REPORT.md).
