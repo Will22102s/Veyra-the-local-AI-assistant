@@ -256,10 +256,11 @@ D-15/M1-06 conditions unchanged.
   `VYRSMET1`/`VYRKEY01` Argon2id + XChaCha20-Poly1305 wrapped fallback in an owner-only
   directory outside DB (Linux/macOS); production fails closed without an approved key source;
   no plaintext or development unencrypted mode exists; pairing secrets remain memory-only.
-  Conditions: Windows file fallback disabled/fail-closed pending ACL/reparse-point hardening;
-  macOS extended ACLs are not inspected by POSIX mode checks; native Windows/macOS keychain
-  evidence remains; M6-02 owns unlock UX/passphrase strength; D-22 reset/recovery remains
-  M6/M7.
+  WP-R8 (2026-12-28) implemented macOS extended-ACL verification and Windows feature-gated
+  owner-only DACL/reparse/path/safe-file hardening; Windows file fallback remains disabled/
+  fail-closed by default pending native Windows 11 runtime verification; native Windows/macOS
+  keychain/fallback runtime evidence remains; M6-02 owns unlock UX/passphrase strength;
+  D-22 reset/recovery remains M6/M7.
 - **D-22 approved (implementation pending):** no central escrow/undocumented backdoor;
   host key mismatch fails closed; local-admin reset creates new key/HostId/SPKI, revokes
   paired devices and requires re-pairing; optional user-controlled encrypted identity backup
@@ -270,11 +271,11 @@ D-15/M1-06 conditions unchanged.
   and hardening defaults (`cipher_memory_security`, extension-loading disablement, SQLCipher
   stderr handling), same-user malware (T-40), backup staging plaintext exposure, key loss
   and recovery UX (T-61), local-admin authentication (D-21 still open; D-22 reset depends on
-  it), secure deletion limits (T-48), and M1-06 conditions (Windows file-fallback ACL
-  hardening, macOS extended-ACL checks, native Windows/macOS keychain evidence, M6-02
-  passphrase/unlock UX; Linux Secret Service is session-bound; `VYRKEY01` rollback is not
-  cryptographically prevented; cached/swap memory and KDF-internal copies are outside the
-  application's zeroization guarantee). See
+  it), secure deletion limits (T-48), and M1-06 conditions (native Windows/macOS
+  keychain/fallback runtime evidence, Windows fallback disabled by default pending native
+  verification, M6-02 passphrase/unlock UX; Linux Secret Service is session-bound;
+  `VYRKEY01` rollback is not cryptographically prevented; cached/swap memory and KDF-internal
+  copies are outside the application's zeroization guarantee). See
   [SECURITY_DECISIONS_APPROVAL_RECORD.md](reviews/SECURITY_DECISIONS_APPROVAL_RECORD.md) and
   [PHASE_1_M1_06_PLATFORM_SECRET_STORAGE_REPORT.md](reviews/PHASE_1_M1_06_PLATFORM_SECRET_STORAGE_REPORT.md).
 
@@ -286,8 +287,10 @@ D-15/M1-06 conditions unchanged.
    where unavailable (Linux/macOS), the versioned `VYRSMET1`/`VYRKEY01` Argon2id +
    XChaCha20-Poly1305 wrapped owner-only directory fallback is used; production storage fails
    closed with no approved key source; no plaintext or development unencrypted mode exists.
-   Windows file fallback is fail-closed pending ACL hardening; macOS extended ACL verification
-   and native Windows/macOS runtime evidence remain conditions. Linux Secret Service protects
+   WP-R8 implemented Windows feature-gated owner-only DACL/reparse hardening and macOS
+   extended-ACL verification; Windows file fallback remains fail-closed by default pending
+   native Windows 11 runtime verification, and native Windows/macOS runtime evidence remains
+   a condition. Linux Secret Service protects
    at the user session/keyring boundary (not per-app isolation); same-user malware remains
    T-40 residual risk, and `VYRKEY01` rollback cannot be prevented cryptographically.
 3. The user verifies pairing prompts/QR codes from the real host; the host screen is trusted

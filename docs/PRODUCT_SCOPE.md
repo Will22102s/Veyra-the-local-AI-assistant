@@ -1,8 +1,8 @@
 # Veyra — Product Scope
 
-- **Status:** Phase 0 finalized (2026-12-24); Phase 1 scope **Approved with conditions** (D-03, ADR-0019); Phase 0 baseline otherwise **Proposed**
-- **Date:** 2026-12-24
-- **Related:** [PRODUCT_REQUIREMENTS.md](PRODUCT_REQUIREMENTS.md), [NON_GOALS.md](NON_GOALS.md), [ROADMAP.md](ROADMAP.md), [PHASE_1_BACKLOG.md](PHASE_1_BACKLOG.md)
+- **Status:** Phase 0 finalized (2026-12-24); Phase 1 scope **Approved with conditions** (D-03, ADR-0019); Phase 0 baseline otherwise **Proposed**; WP-R9A (2026-12-30) adds a proposed product-wide security assessment quality requirement (planning artifact; no assessment completed; proposed gates await owner approval; no scope/authorization change)
+- **Date:** 2026-12-24 (updated 2026-12-30)
+- **Related:** [PRODUCT_REQUIREMENTS.md](PRODUCT_REQUIREMENTS.md), [NON_GOALS.md](NON_GOALS.md), [ROADMAP.md](ROADMAP.md), [PHASE_1_BACKLOG.md](PHASE_1_BACKLOG.md), [SECURITY_ASSESSMENT_PLAN.md](SECURITY_ASSESSMENT_PLAN.md)
 
 ## 1. Scope model
 
@@ -162,3 +162,29 @@ The initial product is done when the acceptance criteria in
 [PRODUCT_REQUIREMENTS.md](PRODUCT_REQUIREMENTS.md) §3 pass on all three desktop platforms
 with recorded evidence, security review has signed off on the trust boundaries, and the
 licensing/contribution terms are approved.
+
+## 7. Product-wide security assessment quality requirement
+
+Every Veyra phase and product surface — current or future, free-core or optional Pro — must
+be assessed under [SECURITY_ASSESSMENT_PLAN.md](SECURITY_ASSESSMENT_PLAN.md) before its
+release gate can be claimed complete. The requirement covers continuous verification
+(Layer A), isolated automated assessment (Layer B), and independent review at trust-boundary
+changes and release gates (Layer C); explicit scope/authorization, synthetic data, isolated
+staging, recorded evidence and cleanup; vulnerability management with Critical/High findings
+blocking release unless a documented owner-approved exception exists; and honest reporting
+of residual risk and untested scope.
+
+**Free/Pro boundary:** security assessment is not a paid feature. Essential privacy,
+security and core local inference capabilities remain in the free open-source core (D-01/
+D-03 conditions; NFR-PRIV-03 commitment), and security fixes/assessments are not withheld
+behind Pro. Optional Pro components must meet the same assessment quality requirement and
+must not weaken core security boundaries, add mandatory cloud dependencies, or paywall
+privacy/security. Assessment tools are optional and replaceable; no tool is mandated by this
+requirement.
+
+**Status:** This is a proposed product-quality requirement added by WP-R9A planning. It does
+not mark any assessment complete, approve any proposed release gate, alter existing approved
+requirements/exit criteria, or authorize any phase (D-11 Pro boundary remains open). Proposed
+gates require owner approval as recorded in
+[SECURITY_ASSESSMENT_PLAN.md](SECURITY_ASSESSMENT_PLAN.md) §8 and
+[reviews/WP_R9A_SECURITY_ASSESSMENT_PROGRAM_REPORT.md](reviews/WP_R9A_SECURITY_ASSESSMENT_PROGRAM_REPORT.md).

@@ -1,7 +1,7 @@
 # Veyra — Rust Workspace Design
 
-- **Status:** Phase 1 Wave 1A in progress — M0 complete; WP-R1 (M2-01), WP-R2 (M1-04/M1-05), M1-06 (with conditions) and WP-R7 (M2 contract/integration hardening) implemented; workspace layout **Accepted** (ADR-0001); other crates remain M0 skeletons/gated
-- **Date:** 2026-12-28 (WP-R7 feature/testing/CI-proposal update)
+- **Status:** Phase 1 Wave 1A in progress — M0 complete; WP-R1 (M2-01), WP-R2 (M1-04/M1-05), M1-06 (with conditions; WP-R8 platform hardening), WP-R7 (M2 contract/integration hardening) and WP-R8 (M1-06 platform secret-storage closure with native-evidence conditions) implemented; workspace layout **Accepted** (ADR-0001); other crates remain M0 skeletons/gated
+- **Date:** 2026-12-28 (WP-R8 feature/dependency/testing/CI-proposal update)
 - **Related:** [ARCHITECTURE.md](ARCHITECTURE.md), [SYSTEM_COMPONENTS.md](SYSTEM_COMPONENTS.md), [INTERFACE_CONTRACTS.md](INTERFACE_CONTRACTS.md), [ENGINEERING_CONVENTIONS.md](ENGINEERING_CONVENTIONS.md), [reviews/PHASE_1_M0_COMPLETION_REPORT.md](reviews/PHASE_1_M0_COMPLETION_REPORT.md)
 
 ## 1. Goals
@@ -216,23 +216,27 @@ Feature flags are used for optional capability and build isolation, not for prod
 | `veyra-models` | `huggingface` | on | HF Hub client |
 | `veyra-storage` | `sqlcipher` | off until D-07 | Encrypted database build (pulls OpenSSL/SQLCipher) |
 | `veyra-platform` | `keychain` | on | OS secure storage integration (Windows Credential Manager/macOS Keychain/Linux Secret Service via keyring-rs components; M1-06 implemented; `--no-default-features` disables OS store and leaves explicit fallback/fail-closed behavior) |
+| `veyra-platform` | `windows-file-fallback` | off | WP-R8 Windows-only feature-gated owner-only DACL/reparse/path/safe-file fallback implementation; default Windows build remains fail-closed `Unsupported` pending native Windows 11 runtime verification; not enabled by workspace/default features |
 
 Rules: features are additive and never change wire formats; mutually exclusive backends use
 runtime configuration, not compile-time exclusivity; CI builds default and
 `--no-default-features` for core crates.
 
-**Status (updated 2026-12-28 after WP-R7):** `veyra-core`'s non-default `test-util`
+**Status (updated 2026-12-28 after WP-R8):** `veyra-core`'s non-default `test-util`
 feature (now including `ScriptedInferenceRuntime` for core-only engine tests),
-`veyra-inference`'s default-on testing-only `mock` feature (WP-R7) and `veyra-platform`'s
-default-on `keychain` feature (M1-06) are implemented; `keychain` enables opt-in
-`keyring-core` plus target-specific native store crates. `cargo test --workspace
+`veyra-inference`'s default-on testing-only `mock` feature (WP-R7), `veyra-platform`'s
+default-on `keychain` feature (M1-06) and non-default Windows-only
+`windows-file-fallback` feature (WP-R8) are implemented; `keychain` enables opt-in
+`keyring-core` plus target-specific native store crates; `windows-file-fallback` gates the
+Windows fallback implementation and its optional Windows-target crypto/`windows-sys`
+dependencies (the default Windows build does not compile them as direct deps). `cargo test --workspace
 --no-default-features` runs across all members, but feature unification still enables
 features requested by test dev-dependencies or workspace composition: `veyra-host`'s
 default `veyra-platform` dependency enables `keychain` in the workspace-wide build,
 `veyra-host`'s test-only `veyra-inference` dev-dependency explicitly requests `mock` for
 integration tests, and `veyra-engine`/`veyra-host` test dev-dependencies enable
 `veyra-core/test-util` in workspace test builds. The **platform-only** `cargo test -p veyra-platform --no-default-features`
-build verifies the keyring-free path (59 tests passed, 0 ignored at WP-R6A), and
+build verifies the keyring-free path (63 passed, 0 ignored at WP-R8), and
 `cargo test -p veyra-inference --no-default-features` verifies the mock-free inference
 library/test build (only mock-independent metadata tests run; 3 passed at WP-R7), and `RUSTDOCFLAGS="-D warnings" cargo doc -p veyra-inference --no-default-features --no-deps --locked` passes at WP-R7. Remaining
 features in the table enter with their consuming milestone. `sqlcipher` remains gated by
@@ -341,14 +345,15 @@ composition so the testing-only mock cannot enter a production binary by default
 | `tempfile` | 3.27.0 (runtime in `veyra-storage` backup staging; dev elsewhere) | `veyra-storage` (private snapshot staging dir), `veyra-platform`/`veyra-storage` tests | Isolated temporary directories/databases |
 | `tokio` | 1.55.0 (`rt`, `macros`; dev) | `veyra-inference`, `veyra-storage` tests | Async test runtime only; libraries do not spawn their own runtimes |
 | `rusqlite` | 0.44.0 (`default-features = false`, `bundled`) | `veyra-storage` | SQLite system of record (ADR-0006); no SQLCipher feature before S-3/D-07 |
-| `chacha20poly1305` | 0.11.0 (`zeroize`) | `veyra-storage`, `veyra-platform` (Linux/macOS target) | XChaCha20-Poly1305 backup/export archive encryption (M1-05, WP-R2; isolated from D-07 database encryption) and M1-06 secret-store metadata/envelope encryption |
-| `argon2` | 0.6.0 (`zeroize`) | `veyra-storage`, `veyra-platform` (Linux/macOS target) | Argon2id passphrase derivation for backup/export archives (64 MiB/t3/p1 v1 profile) and M1-06 fallback metadata KEK (64 MiB/t3/p1, Argon2id v0x13) |
+| `chacha20poly1305` | 0.11.0 (`zeroize`) | `veyra-storage`, `veyra-platform` (Linux/macOS target; optional Windows target behind `windows-file-fallback`) | XChaCha20-Poly1305 backup/export archive encryption (M1-05, WP-R2; isolated from D-07 database encryption) and M1-06 secret-store metadata/envelope encryption |
+| `argon2` | 0.6.0 (`zeroize`) | `veyra-storage`, `veyra-platform` (Linux/macOS target; optional Windows target behind `windows-file-fallback`) | Argon2id passphrase derivation for backup/export archives (64 MiB/t3/p1 v1 profile) and M1-06 fallback metadata KEK (64 MiB/t3/p1, Argon2id v0x13) |
 | `zeroize` | 1.9.2 | `veyra-storage`, `veyra-platform` | Zeroizing passphrase/key material in backup crypto, M1-06 fallback keys/DEKs/passphrases and keyring buffers |
 | `keyring-core` | 1.0.0 (`keychain` feature) | `veyra-platform` | Cross-platform keyring API; direct component selection (keyring-rs README recommends this for apps controlling stores) |
 | `windows-native-keyring-store` | 1.1.0 (`keychain` feature; Windows target) | `veyra-platform` | Windows Credential Manager generic credentials; explicit `persistence = "local"` and `/` target delimiter |
 | `apple-native-keyring-store` | 1.0.2 (`keychain` feature; macOS target, `keychain`) | `veyra-platform` | macOS login/User Keychain Services integration |
 | `zbus-secret-service-keyring-store` | 2.0.0 (`keychain` feature; Linux/other Unix target, `crypto-rust`) | `veyra-platform` | Linux Secret Service via D-Bus/zbus 6; pure-Rust crypto feature, no native libdbus linkage; WP-R6A upgrade for `RUSTSEC-2026-0724` |
 | `rustix` | 1.1.7 (`fs`, `process`; Linux/macOS target) | `veyra-platform` | Safe Unix directory-fd (`openat`/`linkat`/`renameat`/`unlinkat`), `O_NOFOLLOW`/`O_NONBLOCK`, euid and permission checks for M1-06 fallback |
+| `windows-sys` | 0.61.2 (optional Windows target behind `windows-file-fallback`) | `veyra-platform` | WP-R8 direct Win32 FFI for feature-gated owner-only DACL/reparse/path/safe-file hardening; already present in the locked graph transitively, MIT OR Apache-2.0, verbatim texts under `licenses/windows-sys/` |
 
 M1-06 adds the keyring-rs component crates directly instead of the `keyring` 4.2.0 wrapper so
 Windows can request local (non-roaming) Credential Manager persistence; the direct components
@@ -363,7 +368,10 @@ allowlist-compatible (MIT/Apache/ISC; rustix's `Apache-2.0 WITH LLVM-exception` 
 satisfied by Apache-2.0/MIT), no new `deny.toml` exception was added, and `cargo deny check`
 passed on 2026-12-28 (`advisories ok, bans ok, licenses ok, sources ok`; informational
 unmatched SQLCipher exception/allowance and `windows-link`/`windows-sys` duplicate warnings
-remain). Direct license texts/provenance are in `licenses/` and `THIRD_PARTY_NOTICES.md`.
+remain). WP-R8 added `windows-sys 0.61.2` as a direct optional Windows dependency (already
+locked; no new package/exception) and macOS extended-ACL verification uses a narrow audited
+`acl_get_fd_np` FFI module. Direct license texts/provenance are in `licenses/` and
+`THIRD_PARTY_NOTICES.md`.
 MSRVs of the added dependencies are ≤1.95 (zbus/secret-service/adapter 1.89, zocket/zruntime
 1.88, keyring-core 1.85, Windows/macOS stores 1.88/1.85) and compile checks passed for Linux,
 Windows (`x86_64-pc-windows-msvc`), and macOS (`aarch64-apple-darwin`) targets; native
@@ -452,10 +460,15 @@ cargo deny check        # requires cargo-deny 0.22.x (cargo install cargo-deny -
 `cargo +stable` runs the current stable toolchain. Default commands never use
 `--all-features` because `sqlcipher` pulls OpenSSL/SQLCipher before D-07.
 
-**WP-R7 CI proposal (documentation only; `.github/workflows/ci.yml` was not modified):**
+**WP-R7/WP-R8 CI proposal (documentation only; `.github/workflows/ci.yml` was not modified):**
 because workspace-wide `--no-default-features` still enables features via composition/test
 dev-dependencies (`keychain`, `mock`), add a dedicated platform-only no-default job/step in a
-future CI package:
+future CI package; WP-R8 additionally proposes a Windows-only
+`cargo clippy -p veyra-platform --features windows-file-fallback --all-targets --locked -- -D
+warnings` / `cargo test -p veyra-platform --features windows-file-fallback --locked` step
+(not `--all-features`; `windows-file-fallback` is Windows-only and non-default) to compile and
+exercise the feature-gated Windows implementation on `windows-2025` CI (still a proxy, not
+Windows 11 native evidence):
 `cargo test -p veyra-platform --no-default-features --locked` and
 `cargo test -p veyra-inference --no-default-features --locked`,
 `cargo clippy -p veyra-inference --no-default-features --all-targets --locked -- -D

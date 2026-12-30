@@ -8,7 +8,7 @@ inference, user-controlled data, hardware-aware model recommendations and intero
 - [[AGENTS|Agent contract]] — mandatory workflow, non-negotiables, doc map, completion checklist
 - [[agent-context]] — persistent brief for agents (loaded by `opencode.json`)
 - [[ENGINEERING_CONVENTIONS]] — documentation, testing, architecture governance, knowledge management
-- [[status/CURRENT_STATUS|Current status]] — verified state (Phase 1 M0 COMPLETE; Wave 1A in progress: WP-R1/WP-R2/M1-06/WP-R3A/WP-R3B/WP-R3C/WP-R4/WP-R5/WP-R6/WP-R6A/WP-R7 recorded; M1-07 contract/storage acceptance evidence closed by WP-R6; WP-R6A resolved zbus RUSTSEC-2026-0724 and cargo-deny passes; WP-R7 hardened the 22-case inference contract suite, `mock` feature policy, core `ScriptedInferenceRuntime` and storage→inference/platform→protocol integration tests (no real adapter, CI proposal only); M1/M2 still PARTIAL and NOT complete per WP-R4; WP-R3C NO-GO for M6/production pairing on current evidence; provisional plaintext storage baseline; D-15/D-22 approved and D-07 conditionally approved 2026-12-25; schema v1 unfrozen)
+- [[status/CURRENT_STATUS|Current status]] — verified state (Phase 1 M0 COMPLETE; Wave 1A in progress: WP-R1/WP-R2/M1-06/WP-R3A/WP-R3B/WP-R3C/WP-R4/WP-R5/WP-R6/WP-R6A/WP-R7/WP-R8 recorded; M1-07 contract/storage acceptance evidence closed by WP-R6; WP-R6A resolved zbus RUSTSEC-2026-0724 and cargo-deny passes; WP-R7 hardened the 22-case inference contract suite, `mock` feature policy, core `ScriptedInferenceRuntime` and storage→inference/platform→protocol integration tests (no real adapter, CI proposal only); WP-R8 implemented macOS extended-ACL verification and Windows feature-gated ACL/DACL/reparse/safe-file hardening (Windows fallback remains fail-closed by default; native Windows/macOS runtime evidence remains); M1/M2 still PARTIAL and NOT complete per WP-R4; WP-R3C NO-GO for M6/production pairing on current evidence; provisional plaintext storage baseline; D-15/D-22 approved and D-07 conditionally approved 2026-12-25; schema v1 unfrozen)
 - [[PHASE_0_READINESS|Phase 0 readiness assessment]] — verdict: **PHASE 0 FINALIZED — PHASE 1 PARTIALLY AUTHORIZED** (M0/Wave 1A start authorized; gated milestones pending)
 - [[reviews/PHASE_0_FINALIZATION_REPORT|Phase 0 finalization report]] — owner approvals D-01/D-02/D-03/D-23 and authorization matrix
 - [[reviews/PHASE_1_M0_COMPLETION_REPORT|Phase 1 M0 completion report]] — **M0 COMPLETE** (workspace, toolchain, quality gates, CI/SBOM, verification)
@@ -48,6 +48,7 @@ inference, user-controlled data, hardware-aware model recommendations and intero
 ## Governance
 
 - [[THREAT_MODEL]] — assets, actors, trust boundaries, threats, residual risk
+- [[SECURITY_ASSESSMENT_PLAN]] — cross-phase security assessment program (Layers A/B/C, assessment environment/authorization, HexStrike candidate desk evaluation only, vulnerability management, Phase 1–11 matrix, Phase 1 M6/M7 placement, proposed release gates); documentation-only WP-R9A planning artifact — no formal assessment completed, HexStrike not installed/configured/executed, proposed gates await owner approval
 - [[RISK_REGISTER]] — likelihood/impact, mitigations, triggers
 - [[ASSUMPTIONS]] — assumptions with verification paths
 - [[OPEN_DECISIONS]] — D-01…D-24 with owners and deadlines
@@ -102,6 +103,8 @@ inference, user-controlled data, hardware-aware model recommendations and intero
 - [[reviews/WP_R6_M1_07_ACCEPTANCE_CLOSURE_REPORT|WP-R6 M1-07 acceptance closure report]] — 2026-12-27: M1-07 acceptance closure + D-06-independent contract hardening COMPLETE — 5 protocol selection/estimate/model-card golden fixtures + 4 golden tests, dedicated `ModelCardData`/subset tests, voice-profile/installation-state storage tests with M5-09 runtime boundary, `ModelRepoInfo`/`RepositoryInfo` Phase 1 subset clarification, stale source-comment corrections; Rust 1.95.0 and 1.100.1 verification 231 passed/1 ignored default and no-default, platform-only 59 passed, fmt/clippy/docs clean; at WP-R6 time `cargo deny check` advisories failed on pre-existing `zbus 5.19.0` RUSTSEC-2026-0724 (resolved by WP-R6A 2026-12-28); decision states unchanged; M1/M2 still NOT complete
 - [[reviews/WP_R6A_ZBUS_SECURITY_REMEDIATION_REPORT|WP-R6A zbus security remediation report]] — 2026-12-28: **REMEDIATION COMPLETE** — `zbus-secret-service-keyring-store 2.0.0` / `secret-service 6.0.0` / `zbus 6.9.0`; `RUSTSEC-2026-0724` removed from all active paths; lockfile 158 packages (was 190); `cargo deny check` passes (`advisories ok, bans ok, licenses ok, sources ok`) without exception/suppression; real Linux Secret Service round-trip passed on new stack (1 passed); Rust 1.95.0/1.100.1 fmt/clippy/tests/docs pass (232 passed/1 ignored default and no-default; platform-only 59 passed); Windows/macOS compile checks pass; 3 read-only reviewers PASS with limitations/no blockers; decision states unchanged
 - [[reviews/WP_R7_M2_CONTRACT_INTEGRATION_HARDENING_REPORT|WP-R7 M2 contract and integration hardening report]] — 2026-12-28: **COMPLETE** — 22-case inference contract suite (descriptor/R3 assembly/R5 all-target+stream-error exact code+retryable mapping/buffered cancellation/cooperative event cap) with negative detector tests; default-on testing-only `mock` feature and mock-free `--no-default-features` verification; core `ScriptedInferenceRuntime` behind `test-util` with engine-only-core test proof; `veyra-host` storage→inference integration test and typed platform→protocol capability reconciliation; CI no-default proposal only (no workflow edit); Rust 1.95.0/1.100.1 fmt/clippy/tests/docs pass (252 passed/1 ignored default and no-default; platform-only 59; inference-only no-default 3); `cargo deny check` passes; 3 read-only reviewers completed; decision states unchanged; M1/M2 still NOT complete and no later authorization
+- [[reviews/WP_R8_M1_06_PLATFORM_SECRET_STORAGE_CLOSURE_REPORT|WP-R8 M1-06 platform secret-storage closure report]] — 2026-12-28: **COMPLETE WITH CONDITIONS** — macOS extended-ACL verification (`acl_get_fd_np`, fail-closed) and Windows feature-gated owner-only protected-DACL/reparse/path/safe-file hardening (`windows-file-fallback`, default fail-closed); pure Windows path tests + macOS/Windows negative tests (native runs unavailable locally); Linux Rust 1.95.0/1.100.1 fmt/clippy/tests/docs pass (256 passed/1 ignored default and no-default; platform-only no-default 63; platform default 64 passed/1 ignored; real Linux Secret Service round-trip 1 passed); cross-target compile/clippy Windows default + feature and macOS pass; `cargo deny check` passes; `licenses/windows-sys` added; post-implementation security/code reviews closed 2026-12-29 (A2 PASS WITH REQUIRED FIXES; A3 PASS WITH FIXES, 4 Low findings fixed); native Windows 11/macOS 14+ runtime evidence remains an open M1-06/M7 condition; decision states unchanged; M1/M2 still NOT complete
+- [[reviews/WP_R9A_SECURITY_ASSESSMENT_PROGRAM_REPORT|WP-R9A security assessment program report]] — 2026-12-30: **documentation-only planning complete** — created `SECURITY_ASSESSMENT_PLAN.md`, reconciled ROADMAP/PRODUCT_SCOPE/navigation/status, documented Layers A/B/C, environment/authorization, vulnerability management, Phase 1–11 matrix, Phase 1 M6/M7 placement and proposed release gates; HexStrike MCP evaluated by read-only public-source desk review only (**unevaluated candidate; not installed/configured/launched/executed; not approved**); **no security assessment completed**; decision states/authorization unchanged; proposed gates await owner approval
 
 - [[phases/PHASE_0_FOUNDATION|Phase 0 — Foundation, Research & Architectural Blueprint]] — complete 2026-12-24
 
@@ -139,12 +142,18 @@ No paid API, Graphify Cloud or external upload is enabled.
   `windows-2025` is a Windows Server 2025 proxy, not Windows 11 verification; `macos-15` CI
   is not M7 native evidence. See [[reviews/PHASE_1_M0_COMPLETION_REPORT]],
   [[reviews/PHASE_1_M0_CLOSURE_UPDATE]] and [[status/CURRENT_STATUS]].
+- **WP-R9A (2026-12-30, documentation-only) added the security assessment program planning
+  artifact** (`SECURITY_ASSESSMENT_PLAN.md`) and reconciled roadmap/product-scope/navigation/
+  status references. **No security assessment has been performed**, HexStrike is an
+  unevaluated candidate only (not installed/configured/launched/executed), and proposed
+  release gates await owner approval. Decision states, WP-R8/M1-06 conditions, M1/M2
+  incomplete status, CI/native-evidence state and authorization boundaries are unchanged.
 - **Phase 0 finalized (2026-12-24), including the Model Intelligence & Selection addendum,
   closure review and owner approvals.** All required documents, research notes, ADRs (20 files:
   14 accepted, 6 proposed) and governance registers exist; verification performed (see
   [[status/CURRENT_STATUS]]).
 - **Wave 1A in progress (2026-12-28): M0 complete; WP-R1/WP-R2/M1-06/WP-R3A/WP-R3B/WP-R3C/
-  WP-R4/WP-R5/WP-R6/WP-R6A/WP-R7 recorded; M1 and M2 PARTIAL and NOT complete per WP-R4; Wave 1A NOT READY
+  WP-R4/WP-R5/WP-R6/WP-R6A/WP-R7/WP-R8 recorded; M1 and M2 PARTIAL and NOT complete per WP-R4; Wave 1A NOT READY
   for exit.** WP-R6 closed the M1-07 contract/storage acceptance evidence gaps (selection/
   estimate/model-card golden fixtures/tests, `ModelCardData` tests, voice-profile storage
   tests; runtime voice-blocked-only behavior remains M5-09). **WP-R6A (2026-12-28) resolved
@@ -152,8 +161,10 @@ No paid API, Graphify Cloud or external upload is enabled.
   6.0.0`, `zbus 6.9.0`); `cargo deny check` passes and the real Linux Secret Service round-trip
   passes on the new stack. M1-04/M1-05 provisional storage baseline is unfrozen and plaintext at rest; M1-06
   D-15 secret-storage implementation is complete with conditions (OS adapters, explicit
-  wrapped fallback, fail-closed selection, tests; Windows file fallback ACL hardening, macOS
-  extended ACL check, native Windows/macOS evidence and M6-02 UX remain). **Owner decisions
+  wrapped fallback, fail-closed selection, tests; WP-R8 implemented macOS extended-ACL
+  verification and Windows feature-gated ACL/DACL/reparse/safe-file hardening; Windows
+  file fallback remains fail-closed by default pending native Windows 11 runtime verification;
+  native Windows/macOS runtime evidence and M6-02 UX remain). **Owner decisions
   recorded 2026-12-25: D-15 approved, D-22 approved, D-07 conditionally approved (Option A
   SQLCipher direction; NOT closed; ADR-0011 remains Proposed; schema v1 unfrozen).**
   **WP-R3B (2026-12-26):** S-2 investigation complete (CONDITIONAL GO; 55/55 harness tests,
@@ -175,21 +186,26 @@ No paid API, Graphify Cloud or external upload is enabled.
   22-case contract suite, default-on testing-only `mock` feature, core `ScriptedInferenceRuntime`
   behind `test-util`, storage→inference and platform→protocol integration tests, CI
   no-default proposal only (no workflow edit); no real adapter/M3–M7/schema/SQLCipher/
-  ADR/owner-decision changes; M2 still NOT complete. Wave 1B (M3) starts after M2 and the M1 schema freeze
+  ADR/owner-decision changes; M2 still NOT complete. **WP-R8 (2026-12-28):** M1-06 platform
+  secret-storage closure complete with conditions — macOS extended-ACL verification and
+  Windows feature-gated owner-only DACL/reparse/path/safe-file hardening implemented; native
+  Windows 11/macOS 14+ runtime evidence remains open; Windows file fallback remains disabled
+  by default pending native verification; M6-02 UX remains. Wave 1B (M3) starts after M2 and the M1 schema freeze
   (S-3 complete; D-07 mandatory conditions resolved and ADR-0011 accepted) and D-18
   provisional constants; M4/M5/M6/M7 and Phase 1 completion remain gated by S-1/D-05 (M4),
   S-2/WP-R3B/WP-R3C/D-06/D-21 (M6), D-07 conditions + ADR-0011 acceptance (schema freeze/M7),
-  and M1-06 conditions/D-22 M6/M7 work. HEAD `41f201de` equals `origin/main` and remote CI
-  run `52205441715` succeeded on `41f201de`; WP-R7 local commits (owner push pending) have no
-  remote CI evidence. See [[reviews/SECURITY_DECISIONS_APPROVAL_RECORD]],
+  and M1-06 native-evidence conditions/D-22 M6/M7 work. HEAD `219e414` equals `origin/main`;
+  remote CI run `52205441715` succeeded on `41f201de`; no remote CI evidence for `219e414`
+  or WP-R8 uncommitted changes is recorded here. See [[reviews/SECURITY_DECISIONS_APPROVAL_RECORD]],
   [[reviews/PHASE_1_M1_06_PLATFORM_SECRET_STORAGE_REPORT]],
   [[reviews/WP_R3B_S2_PAIRING_TLS_COMPLETION_REPORT]],
   [[reviews/WP_R3C_CRYPTOGRAPHIC_REMEDIATION_REPORT]],
   [[reviews/WP_R4_M1_M2_INTEGRATION_REVIEW]],
   [[reviews/WP_R5_GOVERNANCE_STATUS_RECONCILIATION_REPORT]],
   [[reviews/WP_R6_M1_07_ACCEPTANCE_CLOSURE_REPORT]],
-  [[reviews/WP_R6A_ZBUS_SECURITY_REMEDIATION_REPORT]] and
-  [[reviews/WP_R7_M2_CONTRACT_INTEGRATION_HARDENING_REPORT]].
+  [[reviews/WP_R6A_ZBUS_SECURITY_REMEDIATION_REPORT]],
+  [[reviews/WP_R7_M2_CONTRACT_INTEGRATION_HARDENING_REPORT]] and
+  [[reviews/WP_R8_M1_06_PLATFORM_SECRET_STORAGE_CLOSURE_REPORT]].
 - **Verdict: PHASE 0 FINALIZED — PHASE 1 PARTIALLY AUTHORIZED** (M0 now complete with
   conditions). See [[PHASE_0_READINESS]] §5, [[reviews/PHASE_0_FINALIZATION_REPORT]] and
   [[reviews/PHASE_1_M0_COMPLETION_REPORT]].

@@ -511,13 +511,16 @@ pub trait VerificationService { /* see §4.1 */ }
 **Ownership resolution:** core defines the `SecretStore` port, `SecretKey` (1..=128 ASCII
 chars from `[a-z0-9_.-]`), `SecretBytes` (redacted `Debug`/`Display`, zeroized on drop),
 `SecretStoreCapability`, and `PlatformError` so platform implementations can depend on core
-without a cycle. `veyra-platform` implements the trait (M1-06 complete with conditions,
-2026-12-25): `OsKeychainSecretStore` (Windows Credential Manager with local persistence,
-macOS login Keychain, Linux Secret Service via `keyring-core` + native store crates behind
-the default-on `keychain` feature; Linux secrets use bounded UTF-8 hex encoding for KDE
-Wallet compatibility), `FileFallbackSecretStore` (explicit `create`/`open` D-15 fallback:
-`VYRSMET1` wrapped random master key + `VYRKEY01` XChaCha20-Poly1305 envelope files outside
-the database; Linux/macOS only, Windows fail-closed pending ACL hardening), and
+without a cycle. `veyra-platform` implements the trait (M1-06 complete with conditions
+2026-12-25; WP-R8 hardening 2026-12-28): `OsKeychainSecretStore` (Windows Credential Manager
+with local persistence, macOS login Keychain, Linux Secret Service via `keyring-core` +
+native store crates behind the default-on `keychain` feature; Linux secrets use bounded
+UTF-8 hex encoding for KDE Wallet compatibility), `FileFallbackSecretStore` (explicit
+`create`/`open` D-15 fallback: `VYRSMET1` wrapped random master key + `VYRKEY01`
+XChaCha20-Poly1305 envelope files outside the database; Linux/macOS plus feature-gated
+Windows `windows-file-fallback`; macOS rejects extended ACLs; Windows requires local fixed
+NTFS and owner-only protected DACL/reparse checks; default Windows build remains fail-closed
+pending native Windows 11 verification), and
 `UnavailableSecretStore` (fail-closed when no approved key source exists). Values are
 bounded to `MAX_SECRET_BYTES` (2048); missing entries are `Ok(None)`/idempotent delete;
 locked/denied native failures map to `PlatformError::Unavailable`, invalid format/inputs to
@@ -526,7 +529,7 @@ included. `SecretPassphrase` is opaque/redacted/zeroized; selection uses
 `select_platform_secret_store`/`select_secret_store_with_probe` with an explicit fallback
 closure and no automatic plaintext mode; capability reporting exposes OS-store probe status
 and `detect_with_secret_capability`/`detect_for_secret_store` project an active fallback.
-See [reviews/PHASE_1_M1_06_PLATFORM_SECRET_STORAGE_REPORT.md](reviews/PHASE_1_M1_06_PLATFORM_SECRET_STORAGE_REPORT.md).
+See [reviews/PHASE_1_M1_06_PLATFORM_SECRET_STORAGE_REPORT.md](reviews/PHASE_1_M1_06_PLATFORM_SECRET_STORAGE_REPORT.md) and [reviews/WP_R8_M1_06_PLATFORM_SECRET_STORAGE_CLOSURE_REPORT.md](reviews/WP_R8_M1_06_PLATFORM_SECRET_STORAGE_CLOSURE_REPORT.md).
 Other platform services **implemented in `veyra-platform` (M1-06)** are `Paths` (including
 `secret_fallback_dir`), `PlatformOsInfo`/`detect_os_info` (a concrete platform type distinct
 from the core `OsInfo` data struct — there is no `OsInfo` trait), `SecureRandom`/

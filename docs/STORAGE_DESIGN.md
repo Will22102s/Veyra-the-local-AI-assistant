@@ -446,10 +446,12 @@ authorized by this record; see [SECURITY_DECISIONS_APPROVAL_RECORD.md](reviews/S
   `VYRKEY01` XChaCha20-Poly1305 envelope-encrypted files under an owner-only directory
   outside the database; explicit `create`/`open` lifecycle and fail-closed selection.
   Pairing secrets remain memory-only; production fails closed when no approved key source is
-  available; no plaintext/development unencrypted mode exists. Conditions: Windows file
-  fallback is currently fail-closed pending owner-only ACL/reparse-point hardening; macOS
-  extended ACL checks and native Windows/macOS runtime evidence remain open; M6-02 owns
-  passphrase/unlock UX and strength guidance.
+  available; no plaintext/development unencrypted mode exists. WP-R8 (2026-12-28)
+  implemented macOS extended-ACL verification and Windows feature-gated owner-only
+  DACL/reparse/path/safe-file hardening (`windows-file-fallback`); Windows file fallback
+  remains fail-closed by default pending native Windows 11 runtime verification; native
+  Windows/macOS runtime evidence remains open; M6-02 owns passphrase/unlock UX and strength
+  guidance.
 - **D-22 — approved (implementation pending M6/M7):** no central escrow; no undocumented
   recovery backdoors; host key mismatch fails closed; explicit local-admin reset creates a
   new key, HostId and SPKI; previously paired devices are revoked and must re-pair; optional

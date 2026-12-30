@@ -192,7 +192,7 @@ Ports live in `veyra-core::ports` (full signatures in [INTERFACE_CONTRACTS.md](I
 | `HardwareProbe` | Produce `HardwareProfile` facts/budgets + fingerprint/snapshot | OS probes in `veyra-hardware` |
 | `ModelSource` | Search/inspect/resolve model artifacts (discovery only) | Hugging Face client / local file source |
 | `ResourceEstimator`, `RecommendationEngine`, `SelectionService`, `DownloadManager`, `VerificationService`, `ModelRegistry` | Model selection/install responsibilities (ADR-0015/0018) | `veyra-models` + storage (SQLite registration/installation/profile persistence in `veyra-storage` M1-04); pure estimator/recommender |
-| `SecretStore` | Device keys and data keys | Trait/types in `veyra-core::ports`; implementations in `veyra-platform`: `OsKeychainSecretStore` (Windows Credential Manager, macOS Keychain, Linux Secret Service) and explicit `FileFallbackSecretStore` (D-15; M1-06 complete with conditions) |
+| `SecretStore` | Device keys and data keys | Trait/types in `veyra-core::ports`; implementations in `veyra-platform`: `OsKeychainSecretStore` (Windows Credential Manager, macOS Keychain, Linux Secret Service) and explicit `FileFallbackSecretStore` (D-15; M1-06 complete with conditions; WP-R8 platform hardening) |
 | `Clock`, `IdGenerator` | Deterministic time and IDs | System (UUIDv7) / fake in tests |
 
 Idempotency records, settings, audit events, metadata/hardware-profile caches, selection
@@ -274,9 +274,11 @@ change.
   SQLite baseline (`veyra-storage`, M1-04/M1-05: migrations, repositories, `ExportBundle` in
   `veyra-core::export`, passphrase-encrypted backup/export archive isolated from database
   at-rest encryption) and platform secret-storage services (M1-06 complete with conditions
-  2026-12-25: Windows Credential Manager/macOS Keychain/Linux Secret Service adapters,
-  explicit D-15 wrapped fallback, fail-closed selection; Windows file fallback ACL hardening,
-  macOS extended ACL check and native Windows/macOS evidence remain conditions). The `StorageCipher`
+  2026-12-25; WP-R8 hardening 2026-12-28: Windows Credential Manager/macOS Keychain/Linux
+  Secret Service adapters, explicit D-15 wrapped fallback, fail-closed selection, macOS
+  extended-ACL verification and Windows feature-gated owner-only DACL/reparse/path/safe-file
+  hardening; default Windows fallback remains fail-closed pending native Windows 11 runtime
+  verification and native Windows/macOS runtime evidence remains a condition). The `StorageCipher`
   boundary and database encryption at rest are **not implemented** (planned/pending
   D-07/M7-01; D-07 is conditionally approved for the SQLCipher direction 2026-12-25 but NOT
   closed, and ADR-0011 remains Proposed); schema v1 is not frozen and no real user data may
@@ -316,10 +318,13 @@ change.
   is unavailable, explicit `create`/`open` fallback uses versioned `VYRSMET1`/`VYRKEY01`
   metadata + envelope files (Argon2id + XChaCha20-Poly1305, owner-only directory outside the
   SQLite database) with fail-closed selection and no plaintext/development unencrypted mode.
-  Windows file fallback is currently fail-closed pending ACL hardening; macOS ACL checks and
-  native Windows/macOS runtime evidence remain conditions (see
-  [OPEN_DECISIONS.md](OPEN_DECISIONS.md) D-15, [SYSTEM_COMPONENTS.md](SYSTEM_COMPONENTS.md) §9 and
-  [reviews/PHASE_1_M1_06_PLATFORM_SECRET_STORAGE_REPORT.md](reviews/PHASE_1_M1_06_PLATFORM_SECRET_STORAGE_REPORT.md)).
+  Windows file fallback is compiled only behind the non-default `windows-file-fallback`
+  feature and remains fail-closed by default pending native Windows 11 runtime verification;
+  macOS extended-ACL verification is implemented and native Windows/macOS runtime evidence
+  remains a condition (see [OPEN_DECISIONS.md](OPEN_DECISIONS.md) D-15,
+  [SYSTEM_COMPONENTS.md](SYSTEM_COMPONENTS.md) §9,
+  [reviews/PHASE_1_M1_06_PLATFORM_SECRET_STORAGE_REPORT.md](reviews/PHASE_1_M1_06_PLATFORM_SECRET_STORAGE_REPORT.md)
+  and [reviews/WP_R8_M1_06_PLATFORM_SECRET_STORAGE_CLOSURE_REPORT.md](reviews/WP_R8_M1_06_PLATFORM_SECRET_STORAGE_CLOSURE_REPORT.md)).
 - **Host network defaults:** `bind = "127.0.0.1"`, `lan_enabled = false`, no UPnP, no remote
   exposure. Enabling LAN requires an explicit setting and displays the listening addresses.
 

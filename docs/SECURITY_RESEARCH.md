@@ -331,8 +331,13 @@ client) or a device that was paired and later lost/stolen.
   and must re-pair; optional user-controlled encrypted identity backup is a future
   capability; keep database encryption keys, host identity keys, device identity keys and
   backup encryption keys separate; distinguish data restoration from host identity
-  restoration. Implementation of D-15/D-22 remains pending (M1-06/M6/M7). See
-  [SECURITY_DECISIONS_APPROVAL_RECORD.md](reviews/SECURITY_DECISIONS_APPROVAL_RECORD.md).
+  restoration. D-15 M1-06 secret-storage implementation is complete with conditions (WP-R8
+  2026-12-28 implemented Windows feature-gated owner-only DACL/reparse hardening and macOS
+  extended-ACL verification; Windows fallback remains fail-closed by default pending native
+  Windows 11 runtime verification; native Windows/macOS runtime evidence and M6-02 UX
+  remain); D-22 implementation remains M6/M7. See
+  [SECURITY_DECISIONS_APPROVAL_RECORD.md](reviews/SECURITY_DECISIONS_APPROVAL_RECORD.md)
+  and [WP_R8_M1_06_PLATFORM_SECRET_STORAGE_CLOSURE_REPORT.md](reviews/WP_R8_M1_06_PLATFORM_SECRET_STORAGE_CLOSURE_REPORT.md).
 - **In transit:** TLS 1.3 to clients; loopback HTTP to the inference sidecar (same machine,
   per-launch token); TLS to Hugging Face for metadata/downloads.
 - **In memory:** prompts/conversations exist in host memory during a turn; cannot be fully

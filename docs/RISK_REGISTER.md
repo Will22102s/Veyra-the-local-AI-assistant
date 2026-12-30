@@ -61,10 +61,11 @@ register, not a security threat list (security threats live in
   risk remains:** OS secure storage adapters (Windows Credential Manager, macOS Keychain,
   Linux Secret Service) and the explicit `VYRSMET1`/`VYRKEY01` Argon2id + XChaCha20-Poly1305
   owner-only directory fallback are implemented; production fails closed with no approved
-  key source and no plaintext/development unencrypted mode exists. Conditions: Windows file
-  fallback is fail-closed pending ACL/reparse-point hardening; macOS extended ACLs are not
-  checked; native Windows/macOS keychain evidence remains; M6-02 owns passphrase/unlock
-  strength UX. Loss of OS keys/passphrase remains unrecoverable without a user-controlled
+  key source and no plaintext/development unencrypted mode exists. WP-R8 (2026-12-28)
+  implemented Windows feature-gated owner-only DACL/reparse/path/safe-file hardening and
+  macOS extended-ACL verification; Windows fallback remains disabled/fail-closed by default
+  pending native Windows 11 runtime verification; native Windows/macOS keychain/fallback
+  runtime evidence remains; M6-02 owns passphrase/unlock strength UX. Loss of OS keys/passphrase remains unrecoverable without a user-controlled
   encrypted identity backup (D-22); same-user malware, swap/core dumps and `VYRKEY01`
   rollback remain residual risks.
 - **D-22 approved — recovery/operational risk remains:** no escrow or undocumented backdoor;

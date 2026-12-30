@@ -28,8 +28,10 @@ operating systems. Provisional slogan: **"Private by design. Local by default."*
 2026-12-25); Wave 1A in progress (WP-R1 M2-01 contract foundation complete; WP-R2
 M1-04/M1-05 provisional storage baseline complete; M1-06 complete with conditions
 2026-12-25 — OS secure-storage adapters, explicit D-15 wrapped fallback, fail-closed
-selection and tests implemented; Windows file fallback ACL hardening, macOS extended ACL
-check, native Windows/macOS keychain evidence and M6-02 unlock UX remain conditions;
+selection and tests implemented; WP-R8 (2026-12-28) implemented macOS extended-ACL
+verification and Windows feature-gated ACL/DACL/reparse/safe-file hardening
+(`windows-file-fallback`, default fail-closed); native Windows/macOS keychain/runtime
+evidence and M6-02 unlock UX remain conditions;
 WP-R3A cargo-deny verification complete; S-2/WP-R3B pairing/TLS/local-admin investigation
 complete 2026-12-26 — CONDITIONAL GO, 55/55 isolated harness tests + 38/38 independent
 Python reference checks, no production code; WP-R3C research complete 2026-12-27 — NO-GO
@@ -54,7 +56,14 @@ event cap), default-on testing-only `mock` feature with mock-free `--no-default-
 verification, core `ScriptedInferenceRuntime` behind `test-util` with engine-only-core test
 proof, `veyra-host` storage→inference and platform→protocol integration tests/helper, and
 CI no-default proposal only (no workflow edit); no real adapter/M3–M7/schema/SQLCipher/ADR/
-owner-decision changes). ADR-0009/0010/0011 remain Proposed; D-05/D-06/D-21
+owner-decision changes; WP-R8 M1-06 platform secret-storage closure complete with conditions
+2026-12-28 — macOS extended-ACL verification (`acl_get_fd_np`, fail-closed) and Windows
+feature-gated owner-only DACL/reparse/path/safe-file hardening (`windows-file-fallback`,
+default fail-closed), Linux dual-toolchain/real Secret Service and cross-target
+compile/clippy verification, post-implementation A2 security and A3 code reviews closed
+2026-12-29 (A3 Low findings fixed), native Windows 11/macOS 14+ runtime evidence remains an
+open condition and Windows fallback remains disabled by default pending it; no decision/
+schema/M3–M7 changes). ADR-0009/0010/0011 remain Proposed; D-05/D-06/D-21
 remain OPEN; D-07 conditionally approved but NOT closed; schema v1 unfrozen; M1/M2 milestones
 NOT complete. Wave 1B/M3 and gated milestones M4–M7 remain gated; Phase 1 completion is not
 yet authorized.**
@@ -75,13 +84,13 @@ secret storage/M2-01 inference abstraction and a provisional, unfrozen,
 **plaintext-at-rest** `veyra-storage` baseline (schema v1 not frozen; no `StorageCipher`/
 SQLCipher; no real user data until D-07 conditions are closed), plus architecture guard
 tests, CI/SBOM workflows, `LICENSE`/`NOTICE`, `THIRD_PARTY_NOTICES.md`/`licenses/`, and
-M0/WP-R1/WP-R2/M1-06/WP-R3A/WP-R3B/WP-R3C/WP-R4/WP-R5/WP-R6/WP-R6A/WP-R7/approval-record reports. Engine,
+M0/WP-R1/WP-R2/M1-06/WP-R3A/WP-R3B/WP-R3C/WP-R4/WP-R5/WP-R6/WP-R6A/WP-R7/WP-R8/WP-R9A/approval-record reports. Engine,
 hardware, models, client, CLI commands, real runtime adapters, production pairing and
 UI remain unimplemented or gated (M3–M7); host has only a typed capability helper and
-integration tests. HEAD `41f201de` equals `origin/main`; remote CI run `52205441715`
-succeeded on `41f201de`; WP-R7 local commits (owner push pending) have no remote CI
-evidence; `windows-2025` is a Windows Server 2025 proxy, not Windows 11 verification, and
-`macos-15` CI is not M7 native evidence. Do not describe planned behavior as implemented.
+integration tests. HEAD `219e414` equals `origin/main`; remote CI run `52205441715`
+succeeded on `41f201de`; no remote CI evidence for `219e414` or WP-R8 uncommitted changes
+is recorded here; `windows-2025` is a Windows Server 2025 proxy, not Windows 11 verification,
+and `macos-15` CI is not M7 native evidence. Do not describe planned behavior as implemented.
 
 ## Non-negotiables
 
@@ -154,6 +163,7 @@ evidence; `windows-2025` is a Windows Server 2025 proxy, not Windows 11 verifica
 | What closed the M1-07 evidence gaps? | `docs/reviews/WP_R6_M1_07_ACCEPTANCE_CLOSURE_REPORT.md` |
 | How was the zbus advisory remediated? | `docs/reviews/WP_R6A_ZBUS_SECURITY_REMEDIATION_REPORT.md` |
 | What hardened M2 contract/integration coverage? | `docs/reviews/WP_R7_M2_CONTRACT_INTEGRATION_HARDENING_REPORT.md` |
+| What is the security assessment program and HexStrike status? | `docs/SECURITY_ASSESSMENT_PLAN.md` + `docs/reviews/WP_R9A_SECURITY_ASSESSMENT_PROGRAM_REPORT.md` (planning artifact only — no formal assessment performed; HexStrike is an unapproved candidate only; proposed release gates await owner approval) |
 | What did M0 deliver and how was it verified? | `docs/reviews/PHASE_1_M0_COMPLETION_REPORT.md` + `docs/reviews/PHASE_1_M0_CLOSURE_UPDATE.md` |
 | How do I write docs, test, and govern architecture? | `docs/ENGINEERING_CONVENTIONS.md` |
 | Where do I start in the vault? | `docs/Home.md` |
@@ -314,7 +324,7 @@ Never claim a check passed unless you ran it and saw the output.
   (`51626324679`) on commit `8ffe06c` concluded `success` (attempt 4; six executed jobs
   succeeded, two skipped by design). `windows-2025` is a Windows Server 2025 proxy, not
   Windows 11 verification; `macos-15` CI is not M7 native evidence.
-- **Phase 1 — Wave 1A in progress (updated 2026-12-28 after WP-R4/WP-R5/WP-R6/WP-R6A/WP-R7).** M0 complete;
+- **Phase 1 — Wave 1A in progress (updated 2026-12-28 after WP-R4/WP-R5/WP-R6/WP-R6A/WP-R7/WP-R8).** M0 complete;
   **WP-R1 (P1-M2-01) complete** — `veyra-inference` runtime port helpers, `RuntimeManager`,
   testing-only mock and contract suite; **WP-R2 (P1-M1-04/P1-M1-05) complete** —
   `veyra-storage` provisional, unfrozen, plaintext-at-rest SQLite schema v1, migration
@@ -323,14 +333,16 @@ Never claim a check passed unless you ran it and saw the output.
   recorded M1-07 PARTIAL; **WP-R6 closed M1-07 contract/storage acceptance evidence
   2026-12-27** — selection/estimate/model-card golden fixtures/tests, `ModelCardData` tests,
   voice-profile/installation-state storage tests; runtime voice-blocked-only behavior
-  remains M5-09); **M1-06 complete with conditions 2026-12-25** — OS secure-storage
-  adapters (Windows Credential Manager local persistence, macOS Keychain, Linux Secret
-  Service), explicit `VYRSMET1`/`VYRKEY01` Argon2id + XChaCha20-Poly1305 wrapped fallback
-  (Linux/macOS; Windows file fallback disabled/fail-closed pending ACL hardening),
-  fail-closed selection, capability reporting and tests (including historical real Linux
-  Secret Service round-trip); macOS extended ACL checks/native Windows/macOS keychain
-  evidence remain conditions — see
-  `docs/reviews/PHASE_1_M1_06_PLATFORM_SECRET_STORAGE_REPORT.md`; **WP-R3A cargo-deny
+  remains M5-09); **M1-06 complete with conditions 2026-12-25; WP-R8 hardening 2026-12-28**
+  — OS secure-storage adapters (Windows Credential Manager local persistence, macOS Keychain,
+  Linux Secret Service), explicit `VYRSMET1`/`VYRKEY01` Argon2id + XChaCha20-Poly1305 wrapped
+  fallback (Linux/macOS and feature-gated Windows; default Windows build remains
+  disabled/fail-closed pending native verification), fail-closed selection, capability
+  reporting and tests (including real Linux Secret Service round-trip); WP-R8 implemented
+  macOS extended-ACL verification and Windows feature-gated owner-only DACL/reparse/path/
+  safe-file hardening; native Windows/macOS runtime evidence remains an open condition — see
+  `docs/reviews/PHASE_1_M1_06_PLATFORM_SECRET_STORAGE_REPORT.md` and
+  `docs/reviews/WP_R8_M1_06_PLATFORM_SECRET_STORAGE_CLOSURE_REPORT.md`; **WP-R3A cargo-deny
   verification complete** (local 0.22.2 passed; exact `sqlcipher-src@421.0.0` exception
   verified); **S-1/S-3 reports complete** (ADR-0009/0011 Proposed; D-05 open; D-07
   conditionally approved but not closed); **S-2/WP-R3B investigation complete 2026-12-26 —
@@ -363,7 +375,19 @@ Never claim a check passed unless you ran it and saw the output.
   verification, core `ScriptedInferenceRuntime` behind `test-util` with engine-only-core
   test proof, `veyra-host` storage→inference and platform→protocol integration tests/helper,
   and a documentation-only CI no-default proposal (no workflow edit); no real adapter/
-  M3–M7/schema/SQLCipher/ADR/owner-decision changes. **Owner decisions
+  M3–M7/schema/SQLCipher/ADR/owner-decision changes; **WP-R8 M1-06 platform secret-storage
+  closure complete with conditions 2026-12-28** — macOS extended-ACL verification
+  (`acl_get_fd_np`, fail-closed) and Windows feature-gated owner-only DACL/reparse/path/
+  safe-file hardening (`windows-file-fallback`, default fail-closed); native Windows 11/
+  macOS 14+ runtime evidence remains outstanding; Windows fallback remains disabled by
+  default pending it; no decision/schema/M3–M7 changes. **WP-R9A (2026-12-30,
+  documentation-only) added the security assessment program planning artifact**
+  (`docs/SECURITY_ASSESSMENT_PLAN.md`) and report
+  (`docs/reviews/WP_R9A_SECURITY_ASSESSMENT_PROGRAM_REPORT.md`): no formal security
+  assessment performed; HexStrike MCP is an unapproved candidate only (read-only
+  public-source desk review; not installed/configured/integrated/launched/executed);
+  proposed release gates await owner approval; decision/ADR/authorization/Free-Pro scope and
+  WP-R8/M1/M2/CI/native-evidence state unchanged. **Owner decisions
   recorded 2026-12-25:** D-15 approved (OS secure storage primary; versioned Argon2id +
   XChaCha20-Poly1305 passphrase-wrapped key fallback in owner-only file outside DB;
   production fails closed; no ordinary plaintext production fallback; no dev-only
@@ -376,23 +400,27 @@ Never claim a check passed unless you ran it and saw the output.
   ADR-0011 remains Proposed**; mandatory licensing/notice/cargo-deny, pin, key-check/
   hardening, and Windows/macOS/M7 conditions remain). SQLCipher candidate licensing verified
   at crate level; notice structure in `THIRD_PARTY_NOTICES.md`/`licenses/` (including M1-06
-  keyring-rs/rustix notices), narrow `deny.toml` exception for `sqlcipher-src =421.0.0`
+  keyring-rs/rustix/windows-sys notices), narrow `deny.toml` exception for `sqlcipher-src =421.0.0`
   only; schema v1 remains unfrozen and the live DB plaintext at rest (no `StorageCipher`/
   SQLCipher; no real user data until D-07 conditions are closed). **Verification at current
-  working tree (Linux only; WP-R7):** Rust 1.95.0 and Rust 1.100.1 (`RUSTUP_TOOLCHAIN=stable`)
-  fmt/clippy/tests/docs pass — **252 passed, 0 failed, 1 ignored** default and
+  working tree (Linux only; WP-R8):** Rust 1.95.0 and Rust 1.100.1 (`RUSTUP_TOOLCHAIN=stable`)
+  fmt/clippy/tests/docs pass — **256 passed, 0 failed, 1 ignored** default and
   `--no-default-features` (feature unification caveat documented); platform-only
-  `-p veyra-platform --no-default-features` 59 passed, 0 ignored; inference-only
+  `-p veyra-platform --no-default-features` 63 passed, 0 ignored; platform default 64 passed,
+  1 ignored; inference-only
   `-p veyra-inference --no-default-features` 3 passed, 0 ignored; `git diff --check` exit 0. `cargo deny check` (0.22.2) **passes** (`advisories
   ok, bans ok, licenses ok, sources ok`) after WP-R6A upgraded `zbus-secret-service-keyring-store`
   to 2.0.0 (`secret-service 6.0.0`, `zbus 6.9.0`, `keyring-core 1.0.0`); `zbus 5.19.0` and
   RUSTSEC-2026-0724 are removed. Non-fatal deny warnings remain: unmatched
   `sqlcipher-src@421.0.0` exception, five unmatched license allowances, duplicate
   `windows-link`/`windows-sys` (the prior `syn` duplicate was removed). Real Linux Secret
-  Service round-trip passed explicitly on the new stack (1 passed); Windows/macOS
-  `cargo check` pass. WP-R4 baseline was 222 passed/1 ignored. **CI:** run #3 (`51891443224`) succeeded on
-  `4c5bd3d`; HEAD `41f201de` equals `origin/main` and remote CI run `52205441715` succeeded
-  on `41f201de`; WP-R7 local commits (owner push pending) have no remote CI evidence.
+  Service round-trip passed explicitly on the new stack (1 passed); cross-target
+  `cargo clippy`/check pass for Windows default, Windows `--features windows-file-fallback`,
+  and macOS (compile-only; no native Windows/macOS runtime evidence). WP-R4 baseline was
+  222 passed/1 ignored. **CI:** run #3 (`51891443224`) succeeded on
+  `4c5bd3d`; HEAD `219e414` equals `origin/main`; remote CI run `52205441715` succeeded
+  on `41f201de`; no remote CI evidence for `219e414` or WP-R8 uncommitted changes is
+  recorded here.
   Never bypass gates (D-07 conditions + ADR-0011 acceptance before
   M1-04 schema v1 freeze / real user data; S-1 + D-05 before M4; **S-2/WP-R3B/WP-R3C
   evidence + D-06/D-21 owner approvals + PAKE/provider/schema/contract/secret-DTO/

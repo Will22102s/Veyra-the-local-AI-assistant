@@ -231,7 +231,7 @@ own migration test matrix.
 
 ## 9. `veyra-platform` — OS services
 
-**Implemented in M1-06 (complete with conditions, 2026-12-25):** path resolution (including
+**Implemented in M1-06 (complete with conditions, 2026-12-25; WP-R8 platform hardening 2026-12-28):** path resolution (including
 `Paths::secret_fallback_dir` under the user state directory, outside the SQLite data
 directory), basic OS info, secure random wrapper over `getrandom`, platform-capability
 reporting, logging initialization, and the approved D-15 secret-storage stack:
@@ -250,6 +250,12 @@ reporting, logging initialization, and the approved D-15 secret-storage stack:
   bounded sizes/parameters, generic authentication errors, zeroization/redaction, owner-only
   `0700`/`0600` checks, rustix dirfd `openat`/`O_NOFOLLOW`/`O_NONBLOCK`, no-clobber `linkat`
   metadata publication, atomic `renameat` updates, and symlink/FIFO/directory rejection.
+  On macOS an audited `acl_get_fd_np` check rejects extended ACLs on the root and every
+  opened/created file (fail-closed). On Windows the implementation is compiled only behind
+  the non-default `windows-file-fallback` feature: local fixed NTFS volume required, strict
+  path/ADS/reserved-name validation, reparse checks, protected owner-only DACL via SDDL/
+  `SECURITY_ATTRIBUTES`, owner/DACL/ACE bounds verification on every handle, handle-based
+  rename/delete; the default Windows build remains fail-closed `Unsupported`.
 - `select_platform_secret_store` / `select_secret_store_with_probe`: OS store if the
   read-only probe succeeds, otherwise an explicit caller-supplied fallback, otherwise
   fail-closed `UnavailableSecretStore`; no automatic plaintext fallback and no development
@@ -259,12 +265,15 @@ reporting, logging initialization, and the approved D-15 secret-storage stack:
   `FileFallback`/`None` honestly (fallback-active is `Unsupported` for the OS-keychain
   capability with an explicit fallback-active reason).
 
-**Conditions:** Windows (and other non-Linux/macOS) file fallback is intentionally fail-closed
-pending owner-only ACL/reparse-point hardening; macOS extended ACLs are not inspected by
-POSIX mode checks; native Windows/macOS keychain runtime evidence remains M7/CI work (local
-Linux real Secret Service round-trip passed); M6-02 owns passphrase-strength/unlock UX and
-D-22 reset/recovery remains M6/M7. Pairing secrets remain memory-only. See
-[reviews/PHASE_1_M1_06_PLATFORM_SECRET_STORAGE_REPORT.md](reviews/PHASE_1_M1_06_PLATFORM_SECRET_STORAGE_REPORT.md).
+**Conditions:** WP-R8 (2026-12-28) implemented the Windows owner-only ACL/DACL/reparse/path/
+safe-file hardening behind the non-default `windows-file-fallback` feature and the macOS
+extended-ACL check; Windows file fallback remains disabled/fail-closed by default pending
+native Windows 11 runtime verification, and native Windows/macOS keychain/fallback runtime
+evidence remains M7/CI work (local Linux real Secret Service round-trip passed). M6-02 owns
+passphrase-strength/unlock UX and D-22 reset/recovery remains M6/M7. Pairing secrets remain
+memory-only. See
+[reviews/PHASE_1_M1_06_PLATFORM_SECRET_STORAGE_REPORT.md](reviews/PHASE_1_M1_06_PLATFORM_SECRET_STORAGE_REPORT.md)
+and [reviews/WP_R8_M1_06_PLATFORM_SECRET_STORAGE_CLOSURE_REPORT.md](reviews/WP_R8_M1_06_PLATFORM_SECRET_STORAGE_CLOSURE_REPORT.md).
 
 **Remaining responsibilities:** single-instance guard, power/network change hints, and
 other OS integrations remain later work. Existing logging initialization from M0 is

@@ -1,8 +1,8 @@
 # Veyra — Roadmap
 
-- **Status:** Phase 0 baseline; phase order/scope owner-approved via D-03/D-23 (2026-12-24); implementation status reconciled by WP-R5 (2026-12-27): M1/M2 PARTIAL, Wave 1A NOT READY for exit per WP-R4; no new authorization
-- **Date:** 2026-12-24 (updated 2026-12-27)
-- **Related:** [PRODUCT_SCOPE.md](PRODUCT_SCOPE.md), [PHASE_0_READINESS.md](PHASE_0_READINESS.md), [PHASE_1_BACKLOG.md](PHASE_1_BACKLOG.md), [NON_GOALS.md](NON_GOALS.md)
+- **Status:** Phase 0 baseline; phase order/scope owner-approved via D-03/D-23 (2026-12-24); implementation status reconciled by WP-R5 (2026-12-27): M1/M2 PARTIAL, Wave 1A NOT READY for exit per WP-R4; WP-R9A (2026-12-30) added the documentation-only cross-phase security assessment program (no assessment completed; proposed gates await owner approval; no new authorization)
+- **Date:** 2026-12-24 (updated 2026-12-27; WP-R9A program added 2026-12-30)
+- **Related:** [PRODUCT_SCOPE.md](PRODUCT_SCOPE.md), [PHASE_0_READINESS.md](PHASE_0_READINESS.md), [PHASE_1_BACKLOG.md](PHASE_1_BACKLOG.md), [NON_GOALS.md](NON_GOALS.md), [SECURITY_ASSESSMENT_PLAN.md](SECURITY_ASSESSMENT_PLAN.md)
 
 The roadmap is a dependency-ordered plan, not a schedule commitment. A phase starts only when
 its entry conditions are met and ends only when its exit criteria are verified.
@@ -238,3 +238,28 @@ Every phase must pass the completion checklist in [AGENTS.md](../AGENTS.md) and 
 engineering gates in [ENGINEERING_CONVENTIONS.md](ENGINEERING_CONVENTIONS.md):
 tests/verification evidence, documentation sync, ADR updates, Obsidian sync, Graphify refresh
 when code exists, status update and an honest completion report.
+
+### Cross-phase security assessment program
+
+[SECURITY_ASSESSMENT_PLAN.md](SECURITY_ASSESSMENT_PLAN.md) defines the documentation-only
+(WP-R9A, 2026-12-30) security assessment program across product surfaces: continuous
+verification (Layer A), automated assessment in authorized isolated staging (Layer B), and
+independent review (Layer C); environment/authorization rules; vulnerability/finding
+management; the Phase 1–11 assessment matrix; Phase 1 placement (incremental during M6 once
+eligible surfaces exist and gates are satisfied; comprehensive during M7 hardening/Phase 1
+closure — testing is not deferred entirely to M7); and proposed release gates.
+
+- **No security assessment is claimed complete by this roadmap update.** Existing approved
+  requirements, engineering rules (including security review at every trust-boundary change),
+  phase exit criteria, gates, and decision states are unchanged.
+- Phase 6–11 labels in the assessment matrix are assessment-planning labels for future
+  surfaces; they do not define or authorize roadmap phases or Pro scope (D-11 remains open).
+- Proposed release gates in [SECURITY_ASSESSMENT_PLAN.md](SECURITY_ASSESSMENT_PLAN.md) §8
+  require owner approval before becoming binding and supplement, not replace, existing
+  requirements.
+- HexStrike MCP is an unevaluated optional candidate only: not installed, configured,
+  integrated, or executed; the program works without it and any tool remains replaceable.
+- Pairing/transport assessment execution remains gated by D-06/D-21/WP-R3C conditions;
+  native Windows 11/macOS 14+ runtime evidence remains outstanding; WP-R8 stays COMPLETE
+  WITH CONDITIONS, M1-06 complete with conditions, M1/M2 NOT complete, and no Wave 1B/M3 or
+  M4–M7 authorization is created by this program.
